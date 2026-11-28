@@ -526,7 +526,9 @@ struct conn_req {
     int64_t id;
     char address[PATH_MAX], user[256], domain[128], pass[256];
     bool remember, creds;
-    char code[32], err[512], uuid[OSD_VOLID_MAX], mnt[PATH_MAX], remembered[PATH_MAX];
+    int answer;                /* gio's question answered with this choice (-1: none yet: asked back) */
+    char keyfile[PATH_MAX], keypass[256];   /* sftp: a key added to the SSH agent first */
+    char code[32], err[1024], uuid[OSD_VOLID_MAX], mnt[PATH_MAX], remembered[PATH_MAX];
     bool open_reply;   /* (an open of a remembered share: answered as an open, {folder}) */
 };
 
@@ -616,6 +618,23 @@ static int run_gio_mount(struct conn_req *q, char *out, size_t on, bool *asked_p
         } else if (open_in && strstr(tail, "Domain [")) {
             snprintf(ans, sizeof ans, "%s\n", q->domain);
             nl = strstr(tail, "Domain [");
+        } else if (open_in && strstr(tail, "Choice")) {
+            /* a question ("the identity of the remote computer is unknown"):
+             * answered as the user chose; else asked back, with its choices */
+            nl = strstr(tail, "Choice");
+            if (q->answer < 0) {
+                if (q->answer == -1) {
+                    snprintf(q->code, sizeof q->code, "question");
+                    snprintf(q->err, sizeof q->err, "%.*s", (int)(nl - tail), tail);
+                }
+                close(in[1]);
+                open_in = false;
+                kill(pid, SIGTERM);
+                seen = (size_t)(nl - out) + 6;
+                continue;
+            }
+            snprintf(ans, sizeof ans, "%d\n", q->answer);
+            q->answer = -2;   /* (once: asked again, it is not answered again) */
         } else if (open_in && ends_with_prompt(tail, "Password:")) {
             *asked_pass = true;
             (*passes)++;
@@ -719,6 +738,86 @@ static void explain(struct conn_req *q, const char *out, bool asked, int passes)
     }
 }
 
+/* a server's shares (gio list smb://server/), the hidden ones ($) left
+ * out: "choose share", the names one per line */
+static void list_shares(struct conn_req *q)
+{
+    char addr[PATH_MAX + 2];
+    snprintf(addr, sizeof addr, "%s%s", q->address, q->address[strlen(q->address) - 1] == '/' ? "" : "/");
+    int o[2];
+    if (pipe2(o, O_CLOEXEC)) return;
+    posix_spawn_file_actions_t fa;
+    posix_spawn_file_actions_init(&fa);
+    posix_spawn_file_actions_addopen(&fa, 0, "/dev/null", O_RDONLY, 0);
+    posix_spawn_file_actions_adddup2(&fa, o[1], 1);
+    posix_spawn_file_actions_addopen(&fa, 2, "/dev/null", O_WRONLY, 0);
+    char *argv[] = { "gio", "list", addr, NULL };
+    pid_t pid;
+    int e = posix_spawnp(&pid, "gio", &fa, NULL, argv, environ);
+    posix_spawn_file_actions_destroy(&fa);
+    close(o[1]);
+    char buf[4096] = "";
+    size_t len = 0;
+    ssize_t k;
+    while (!e && len + 1 < sizeof buf && (k = read(o[0], buf + len, sizeof buf - len - 1)) > 0) len += (size_t)k;
+    buf[len] = 0;
+    close(o[0]);
+    if (!e) waitpid(pid, NULL, 0);
+    size_t w = 0;
+    q->err[0] = 0;
+    for (char *l = buf, *n; *l; l = n + 1) {
+        n = strchr(l, '\n');
+        if (!n) n = l + strlen(l);
+        size_t ll = (size_t)(n - l);
+        if (ll && l[ll - 1] != '$' && w + ll + 2 < sizeof q->err) w += (size_t)snprintf(q->err + w, sizeof q->err - w, "%.*s\n", (int)ll, l);
+        if (!*n) break;
+    }
+    if (!q->err[0]) { snprintf(q->code, sizeof q->code, "no share"); snprintf(q->err, sizeof q->err, "The server shows no shares."); return; }
+    snprintf(q->code, sizeof q->code, "choose share");
+}
+
+/* sftp: the key file added to the SSH agent (GNOME's, gcr), its
+ * passphrase given through SSH_ASKPASS (a helper reading it from its
+ * environment), so gvfs's ssh finds it */
+static bool add_key(struct conn_req *q)
+{
+    char helper[PATH_MAX];
+    snprintf(helper, sizeof helper, "%s/osd-askpass", env.runtime_dir);
+    FILE *f = fopen(helper, "w");
+    if (!f) { snprintf(q->code, sizeof q->code, "failed"); snprintf(q->err, sizeof q->err, "The key could not be given to the SSH agent."); return false; }
+    fputs("#!/bin/sh\nprintf '%s\\n' \"$OSD_KEY_PASS\"\n", f);
+    fclose(f);
+    chmod(helper, 0700);
+    const char *sock = getenv("SSH_AUTH_SOCK");
+    char gcr[PATH_MAX];
+    if (!sock || !*sock) { snprintf(gcr, sizeof gcr, "%s/gcr/ssh", getenv("XDG_RUNTIME_DIR") ? getenv("XDG_RUNTIME_DIR") : ""); sock = gcr; }
+    char e1[PATH_MAX + 16], e2[PATH_MAX + 32], e3[300], e4[] = "SSH_ASKPASS_REQUIRE=force", e5[] = "DISPLAY=:0";
+    snprintf(e1, sizeof e1, "SSH_AUTH_SOCK=%s", sock);
+    snprintf(e2, sizeof e2, "SSH_ASKPASS=%s", helper);
+    snprintf(e3, sizeof e3, "OSD_KEY_PASS=%s", q->keypass);
+    char *envp[] = { e1, e2, e3, e4, e5, NULL };
+    char *argv[] = { "ssh-add", q->keyfile, NULL };
+    posix_spawn_file_actions_t fa;
+    posix_spawn_file_actions_init(&fa);
+    posix_spawn_file_actions_addopen(&fa, 0, "/dev/null", O_RDONLY, 0);
+    posix_spawn_file_actions_addopen(&fa, 1, "/dev/null", O_WRONLY, 0);
+    posix_spawn_file_actions_addopen(&fa, 2, "/dev/null", O_WRONLY, 0);
+    pid_t pid;
+    int e = posix_spawnp(&pid, "ssh-add", &fa, NULL, argv, envp);
+    posix_spawn_file_actions_destroy(&fa);
+    int st = 1;
+    if (!e) waitpid(pid, &st, 0);
+    explicit_bzero(e3, sizeof e3);
+    explicit_bzero(q->keypass, sizeof q->keypass);
+    unlink(helper);
+    if (e || !WIFEXITED(st) || WEXITSTATUS(st)) {
+        snprintf(q->code, sizeof q->code, "refused");
+        snprintf(q->err, sizeof q->err, "The key file could not be used (its passphrase, or the file).");
+        return false;
+    }
+    return true;
+}
+
 static void connect_work(void *arg)
 {
     struct conn_req *q = arg;
@@ -738,14 +837,19 @@ static void connect_work(void *arg)
     }
     snprintf(q->remembered, sizeof q->remembered, "%s://%s%s%s%s%s%s", scheme, dom[0] ? dom : "", dom[0] ? ";" : "", user, user[0] ? "@" : "",
              host, rest);
+    /* sftp, dav, ftp: the user given in the address (gio asks only SMB
+     * for one; the owner's: sftp://localhost waited, sftp://user@localhost did not) */
+    if (strcmp(scheme, "smb") && !strchr(q->address, '@') && user[0]) snprintf(q->address, sizeof q->address, "%s", q->remembered);
+    if (q->keyfile[0] && !add_key(q)) return;   /* (sftp: the key in the SSH agent first) */
     char before[8192], after[8192], out[8192];
     gvfs_names(before, sizeof before);
     bool asked = false;
     int passes = 0;
     int rc = run_gio_mount(q, out, sizeof out, &asked, &passes);
-    if (rc != 0) {
+    if (rc != 0 && !q->code[0] && strcasestr(out, "already mounted")) rc = 0;   /* (connected before: as good) */
+    if (rc != 0 || !strcmp(q->code, "question")) {
         if (!q->code[0]) explain(q, out, asked, passes);
-        else snprintf(q->err, sizeof q->err, "It took too long; the server did not answer.");
+        else if (!q->err[0]) snprintf(q->err, sizeof q->err, "It took too long; the server did not answer.");
         explicit_bzero(q->pass, sizeof q->pass);
         return;
     }
@@ -766,7 +870,8 @@ static void connect_work(void *arg)
             break;
         }
     }
-    if (!q->uuid[0]) {   /* (connected already) */
+    bool server_only = !strcmp(scheme, "smb") && (!rest[0] || !strcmp(rest, "/"));
+    if (!q->uuid[0] && !server_only) {   /* (connected already) */
         osd_volumes vs;
         osd_volumes_scan(&vs, &env);
         char lhost[256];
@@ -780,6 +885,13 @@ static void connect_work(void *arg)
             }
         }
         osd_volumes_free(&vs);
+    }
+    if (!q->uuid[0] && !strcmp(scheme, "smb") && (!rest[0] || !strcmp(rest, "/"))) {
+        /* a server's address alone (the owner's: smb://10.0.0.201): its
+         * shares listed, to choose one (as GNOME's Files shows them) */
+        list_shares(q);
+        explicit_bzero(q->pass, sizeof q->pass);
+        return;
     }
     if (q->remember && q->creds && q->pass[0]) keyring(true, q->remembered, q->pass);
     explicit_bzero(q->pass, sizeof q->pass);
@@ -821,6 +933,7 @@ static struct conn_req *new_conn(struct client *c, int64_t id, const char *addre
     q->c = c; c->refs++;
     q->id = id;
     snprintf(q->address, sizeof q->address, "%s", address);
+    q->answer = -1;
     size_t l = strlen(q->address);   /* (trimmed) */
     while (l && (q->address[l - 1] == ' ' || q->address[l - 1] == '\n')) q->address[--l] = 0;
     return q;
@@ -849,6 +962,11 @@ bool op_connect(struct client *c, int64_t id, const char *op, cv *msg)
     if (!address || strlen(address) >= PATH_MAX) { reply_error(c, id, "bad request", "connect needs an address (or a share's target)"); return false; }
     struct conn_req *q = new_conn(c, id, address);
     q->remember = rem && rem->k == CV_BOOL && rem->b;
+    const cv *ans = cv_get(msg, "answer");
+    if (ans && ans->k == CV_INT) q->answer = (int)ans->i;
+    const char *kf = cv_text(msg, "keyfile"), *kp = cv_text(msg, "keypass");
+    if (kf) snprintf(q->keyfile, sizeof q->keyfile, "%s", kf);
+    if (kp) snprintf(q->keypass, sizeof q->keypass, "%s", kp);
     if (user || pass) {
         q->creds = true;
         snprintf(q->user, sizeof q->user, "%s", user ? user : "");

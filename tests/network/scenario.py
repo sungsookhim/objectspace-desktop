@@ -179,6 +179,17 @@ check("Forget: its password out of the keyring", r.get("ok") and "user alice" no
 time.sleep(1.5)
 it = listing(c, NET)
 check("... and, still connected, shown as any share (not remembered)", "secure on filer" in it, sorted(it))
+
+# the owner's: a server's address alone, an unknown computer, the user from the dialog
+r = c.request(op="connect", address="smb://filer", remember=False)
+check("a Windows server's address alone: its shares to choose from (not the hidden ones)", r.get("error") == "choose share"
+      and r.get("message", "").split() == ["public", "secure"], r)
+r = c.request(op="connect", address="sftp://newhost", remember=False)
+check("an unknown computer: its question asked back, with its choices", r.get("error") == "question" and "[1] Log In Anyway" in r.get("message", ""), r)
+r = c.request(op="connect", address="sftp://newhost", remember=False, answer=1)
+check("... answered (Log In Anyway): connected", r.get("ok") and r["result"]["folder"].endswith("sftp:host=newhost"), r)
+r = c.request(op="connect", address="sftp://pwhost", user="alice", password="secret", remember=False)
+check("sftp: the user from the dialog put in the address (sftp://alice@pwhost)", r.get("ok") and "user=alice" in r["result"]["folder"], r)
 stop(p)
 osdd_log = open(T + "/osdd.log").read()
 check("no sanitizer reports", "Sanitizer" not in osdd_log and "runtime error" not in osdd_log)

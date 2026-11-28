@@ -97,6 +97,9 @@ void svc_drive(const char *target, const char *action, const char *pass, svc_fn 
 void svc_share(const char *target, const char *action, svc_fn fn, void *arg);   /* a network share: "disconnect", "forget" (0.8) */
 /* Connect to a share (0.8): by its address, or a remembered share's object; user and password when asked */
 void svc_connect(const char *address, const char *target, const char *user, const char *password, bool remember, svc_fn fn, void *arg);
+/* ... with gio's question answered (choice; -1 none), an SSH key file (sftp) and its passphrase */
+void svc_connect_ex(const char *address, const char *target, const char *user, const char *password, bool remember, int answer,
+                    const char *keyfile, const char *keypass, svc_fn fn, void *arg);
 void svc_restore(const char *target, svc_fn fn, void *arg);
 void svc_empty_trash(svc_fn fn, void *arg);
 void svc_setup(svc_fn fn, void *arg);

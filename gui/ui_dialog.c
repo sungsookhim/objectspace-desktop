@@ -34,6 +34,7 @@ struct ui_dialog {
     bool done;
     ui_entry *entry;          /* a text field (NULL: none) */
     bool secret;
+    bool entry_held;          /* a press in the field: its drag selects */
 };
 
 #define ENTRY_H (26 + ui_dialog_grow())
@@ -166,6 +167,19 @@ static void dlg_pointer(ui_surface *s, const ui_pointer_event *e)
     ui_dialog *d = ui_surface_data(s);
     if (e->kind != UI_PRESS || ui_frame_hit(s, e->x, e->y) != UI_HIT_CLIENT)
         if (ui_frame_pointer(s, e) && e->kind == UI_PRESS) return;
+    /* the field: a click places the cursor, a drag selects (the owner's:
+     * it took no clicks); a secret one takes none (no selecting, as no copying) */
+    if (d->entry && !d->secret) {
+        ui_rect er = entry_rect(d);
+        bool in = ui_rect_has(er, e->x, e->y);
+        if ((e->kind == UI_PRESS && in && e->button == ui_mouse_button(UI_ACT_SELECT)) ||
+            (d->entry_held && (e->kind == UI_MOTION || e->kind == UI_RELEASE))) {
+            if (e->kind == UI_PRESS) d->entry_held = true;
+            if (e->kind == UI_RELEASE) d->entry_held = false;
+            if (ui_entry_pointer(d->entry, e, er) != UI_ENTRY_NONE || e->kind == UI_PRESS) ui_surface_damage_all(s);
+            return;
+        }
+    }
     if (e->kind == UI_PRESS && e->button == ui_mouse_button(UI_ACT_SELECT)) {
         for (size_t i = 0; i < d->nbuttons; i++)
             if (ui_rect_has(button_rect(d, i), e->x, e->y)) {

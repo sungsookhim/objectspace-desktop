@@ -31,12 +31,41 @@ if me == "secret-tool":
             f.writelines(l + "\n" for l in lines if not l.startswith(key))
     sys.exit(0)
 
+if sys.argv[1] == "list":   # a server's shares
+    if "filer" in sys.argv[2]:
+        print("IPC$\npublic\nsecure")
+        sys.exit(0)
+    sys.exit(2)
 if sys.argv[1:3] == ["mount", "-u"]:
     os.rename(sys.argv[3], T + "/unmounted-" + os.path.basename(sys.argv[3]))
     sys.exit(0)
 addr = sys.argv[2]
 if "nohost" in addr:
     print("gio: %s: Failed to retrieve share list from server: Name or service not known" % addr, flush=True)
+    sys.exit(2)
+if addr.rstrip("/") == "smb://filer":   # a server alone: its shares to browse, no folder (as gvfs)
+    sys.exit(0)
+if "newhost" in addr:   # an unknown computer: asked about first
+    print("The identity of the remote computer (newhost) is unknown.\nThis happens when you log in to a computer the first time.", flush=True)
+    print("[1] Log In Anyway\n[2] Cancel Login", flush=True)   # (as gio shows it: from 1)
+    sys.stdout.write("Choice: "); sys.stdout.flush()
+    a = sys.stdin.readline().strip()
+    if a != "1":
+        print("gio: %s: Operation was cancelled" % addr, flush=True)
+        sys.exit(2)
+    os.makedirs(GVFS + "/sftp:host=newhost", exist_ok=True)
+    sys.exit(0)
+if addr.startswith("sftp://") and "pwhost" in addr:   # a user in the address, and a password
+    if "alice@" not in addr:
+        sys.stdout.write("Password: "); sys.stdout.flush()   # (for the wrong user: refused)
+        sys.stdin.readline()
+        print("gio: %s: Permission denied" % addr, flush=True)
+        sys.exit(2)
+    sys.stdout.write("Password: "); sys.stdout.flush()
+    if sys.stdin.readline().strip() == "secret":
+        os.makedirs(GVFS + "/sftp:host=pwhost,user=alice", exist_ok=True)
+        sys.exit(0)
+    print("gio: %s: Permission denied" % addr, flush=True)
     sys.exit(2)
 if addr.endswith("/public"):
     os.makedirs(GVFS + "/smb-share:server=filer,share=public", exist_ok=True)
