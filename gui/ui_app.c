@@ -665,6 +665,11 @@ static void p_enter(void *d, struct wl_pointer *p, uint32_t serial, struct wl_su
     ui_app *a = d;
     a->ptr_focus = w ? wl_surface_get_user_data(w) : NULL;
     a->enter_serial = serial;
+    /* No button counts as held on entering: one let go elsewhere (a drag's,
+     * whose release the drop took) was never heard here, and with it held
+     * every click was a chord (the owner's: left+right edit title, so each
+     * click on an icon after a drag from Templates began a rename). */
+    a->held_buttons = 0;
     a->cursor_name = NULL;
     a->px = wl_fixed_to_double(x);
     a->py = wl_fixed_to_double(y);
@@ -679,6 +684,7 @@ static void p_leave(void *d, struct wl_pointer *p, uint32_t serial, struct wl_su
     ui_pointer_event e = { .kind = UI_LEAVE, .serial = serial };
     send_ptr(a, &e);
     a->ptr_focus = NULL;
+    a->held_buttons = 0;   /* (as on entering: a release elsewhere is not heard) */
 }
 static void p_motion(void *d, struct wl_pointer *p, uint32_t t, wl_fixed_t x, wl_fixed_t y)
 {

@@ -129,14 +129,22 @@ static void s_cancelled(void *x, struct wl_data_source *s)
 {
     (void)s;
     struct drag *d = x;
+    d->app->held_buttons = 0;   /* (the drag's button: its release went to the drop, never here) */
     if (d->end) d->end(d->ctx, d->dropped, d->action);
     drag_free(d);
 }
-static void s_drop_performed(void *x, struct wl_data_source *s) { (void)s; ((struct drag *)x)->dropped = true; }
+static void s_drop_performed(void *x, struct wl_data_source *s)
+{
+    (void)s;
+    struct drag *d = x;
+    d->dropped = true;
+    d->app->held_buttons = 0;   /* (as cancelled) */
+}
 static void s_finished(void *x, struct wl_data_source *s)
 {
     (void)s;
     struct drag *d = x;
+    d->app->held_buttons = 0;
     if (d->end) d->end(d->ctx, true, d->action);
     drag_free(d);
 }
@@ -346,6 +354,7 @@ static void d_drop(void *x, struct wl_data_device *dd)
     ui_app *a = x;
     struct offer *f = a->drag_offer;
     ui_surface *s = a->drag_focus;
+    a->held_buttons = 0;   /* a drop here: the button that dropped is let go */
     if (s && s->ops->drag_leave) s->ops->drag_leave(s);
     a->drag_offer = NULL;
     a->drag_focus = NULL;
