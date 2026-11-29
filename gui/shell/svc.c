@@ -403,16 +403,17 @@ void svc_share(const char *target, const char *action, svc_fn fn, void *arg)
 
 void svc_connect(const char *address, const char *target, const char *user, const char *password, bool remember, svc_fn fn, void *arg)
 {
-    svc_connect_ex(address, target, user, password, remember, -1, NULL, NULL, NULL, fn, arg);
+    svc_connect_ex(address, target, user, password, remember, -1, NULL, NULL, NULL, false, fn, arg);
 }
 
 void svc_connect_ex(const char *address, const char *target, const char *user, const char *password, bool remember, int answer,
-                    const char *keyfile, const char *keypass, const char *shadow_in, svc_fn fn, void *arg)
+                    const char *keyfile, const char *keypass, const char *shadow_in, bool remount, svc_fn fn, void *arg)
 {
     int64_t id;
     size_t n = (address ? 1 : 0) + (target ? 1 : 0) + (user ? 1 : 0) + (password ? 1 : 0) + 1 + (answer >= 0) + (keyfile ? 1 : 0) +
-               (keypass ? 1 : 0) + (shadow_in ? 1 : 0);
+               (keypass ? 1 : 0) + (shadow_in ? 1 : 0) + remount;
     struct out *o = begin("connect", n, &id);
+    if (remount) { cb_text(&o->b, "remount"); cb_bool(&o->b, true); }
     if (shadow_in) { cb_text(&o->b, "shadow_in"); cb_text(&o->b, shadow_in); }
     if (answer >= 0) { cb_text(&o->b, "answer"); cb_int(&o->b, answer); }
     if (keyfile) { cb_text(&o->b, "keyfile"); cb_text(&o->b, keyfile); }

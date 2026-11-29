@@ -20,6 +20,7 @@ struct conn {
     char user[256];
     char keyfile[PATH_MAX];
     char shadow_in[PATH_MAX]; /* a template dropped there (0.8): a shadow of the share there */
+    bool remount;             /* "already connected": that connection let go first (the user's) */
     char pass[256];           /* (kept for a question's answer or a share chosen after; wiped at the end) */
     bool creds, remember;
     char choices[8][128];     /* a question's */
@@ -42,7 +43,7 @@ static void send(struct conn *k, int answer, const char *keypass)
     k->tries++;
     svc_connect_ex(k->address[0] ? k->address : NULL, k->target[0] ? k->target : NULL, k->creds ? k->user : NULL,
                    k->creds && !k->keyfile[0] ? k->pass : NULL, k->remember, answer, k->keyfile[0] ? k->keyfile : NULL, keypass,
-                   k->shadow_in[0] ? k->shadow_in : NULL, connected, k);
+                   k->shadow_in[0] ? k->shadow_in : NULL, k->remount, connected, k);
 }
 
 static bool is_sftp(struct conn *k) { return !strncmp(k->address, "sftp://", 7) || !strncmp(k->address, "ssh://", 6); }
@@ -115,6 +116,16 @@ static void choose_share(struct conn *k, const char *names)
     last_dialog = k->dlg;
 }
 
+/* "already connected" (a connection half made, or one GNOME keeps): let it
+ * go and connect again, or not */
+static void already_chosen(void *arg, int choice)
+{
+    struct conn *k = arg;
+    if (choice != 0) { done(k); return; }
+    k->remount = true;
+    send(k, -1, NULL);
+}
+
 static void connected(void *arg, const cv *reply)
 {
     struct conn *k = arg;
@@ -130,6 +141,15 @@ static void connected(void *arg, const cv *reply)
     const char *e = reply ? cv_text(reply, "error") : NULL, *msg = reply ? cv_text(reply, "message") : NULL;
     if (e && !strcmp(e, "question") && msg) { ask_question(k, msg); return; }
     if (e && !strcmp(e, "choose share") && msg) { choose_share(k, msg); return; }
+    if (e && !strcmp(e, "already") && !k->remount) {
+        char m[PATH_MAX + 300];
+        snprintf(m, sizeof m, "%s\nDisconnect that connection, and connect again?", msg ? msg : "It is already connected.");
+        const char *b[] = { "Disconnect and connect again", "Cancel" };
+        events_raise("alert.warning", "", "", (ui_rect){ 0, 0, 0, 0 });
+        k->dlg = ui_dialog_open(app, "Connect to a share", m, b, 2, 0, already_chosen, k);
+        last_dialog = k->dlg;
+        return;
+    }
     if (e && (!strcmp(e, "password needed") || (!strcmp(e, "refused") && k->tries < 4))) {
         if (!strcmp(e, "refused")) {   /* (said, then asked again) */
             const char *b[] = { "OK" };

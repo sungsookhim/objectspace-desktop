@@ -316,6 +316,30 @@ struct share_req { struct client *c; int64_t id; char target[PATH_MAX], uuid[OSD
 
 static void keyring(bool store, const char *address, const char *pass);
 static void disconnect_work(void *arg);
+static bool same_share(const char *a, const char *b);
+
+/* gio mount -u LOCATION (an address or a folder), its answer not waited on
+ * past 10 s; any failure ignored (worker) */
+static void unmount_location(const char *loc)
+{
+    char *argv[] = { "gio", "mount", "-u", (char *)loc, NULL };
+    posix_spawn_file_actions_t fa;
+    posix_spawn_file_actions_init(&fa);
+    posix_spawn_file_actions_addopen(&fa, 0, "/dev/null", O_RDONLY, 0);
+    posix_spawn_file_actions_addopen(&fa, 1, "/dev/null", O_WRONLY, 0);
+    posix_spawn_file_actions_addopen(&fa, 2, "/dev/null", O_WRONLY, 0);
+    pid_t pid;
+    int e = posix_spawnp(&pid, "gio", &fa, NULL, argv, environ);
+    posix_spawn_file_actions_destroy(&fa);
+    if (e) return;
+    for (int i = 0; i < 100; i++) {
+        int st;
+        if (waitpid(pid, &st, WNOHANG) == pid) return;
+        usleep(100000);
+    }
+    kill(pid, SIGKILL);
+    waitpid(pid, NULL, 0);
+}
 
 /* A share put in the Trash Can or deleted (0.8, the owner's): disconnected
  * (left connected, the next sync made it an object again in Network), and,
@@ -633,6 +657,7 @@ struct conn_req {
     char code[32], err[1024], uuid[OSD_VOLID_MAX], mnt[PATH_MAX], remembered[PATH_MAX];
     bool open_reply;   /* (an open of a remembered share: answered as an open, {folder}) */
     char shadow_in[PATH_MAX];   /* (a template's: a shadow of the share there, 0.8) */
+    bool remount;               /* (the user's: "already connected": what is there disconnected first) */
 };
 
 /* scheme, host, user and the rest of an address ("smb://dom;u@host/share") */
@@ -970,12 +995,23 @@ static void connect_work(void *arg)
     }
     if (strcmp(scheme, "smb") && !strchr(q->address, '@') && user[0]) snprintf(q->address, sizeof q->address, "%s", q->remembered);
     if (q->keyfile[0] && !add_key(q)) return;   /* (sftp: the key in the SSH agent first) */
+    if (q->remount) {
+        /* "already connected" (a connection half made, or GNOME's own):
+         * that location, and any mount of the same share, let go first */
+        unmount_location(q->address);
+        osd_volumes vs;
+        osd_volumes_scan(&vs, &env);
+        for (size_t i = 0; i < vs.n; i++)
+            if (osd_volume_is_net(&vs.v[i]) && same_share(vs.v[i].uuid, q->address)) unmount_location(vs.v[i].mnt);
+        osd_volumes_free(&vs);
+    }
     char before[8192], after[8192], out[8192];
     gvfs_names(before, sizeof before);
     bool asked = false;
     int passes = 0;
     int rc = run_gio_mount(q, out, sizeof out, &asked, &passes);
-    if (rc != 0 && !q->code[0] && strcasestr(out, "already mounted")) rc = 0;   /* (connected before: as good) */
+    bool already = strcasestr(out, "already mounted") != NULL;
+    if (rc != 0 && !q->code[0] && already) rc = 0;   /* (connected before: as good, if its folder is found) */
     if (rc != 0 || !strcmp(q->code, "question")) {
         if (!q->code[0]) explain(q, out, asked, passes);
         else if (!q->err[0]) snprintf(q->err, sizeof q->err, "It took too long; the server did not answer.");
@@ -1008,7 +1044,8 @@ static void connect_work(void *arg)
         for (char *c = lhost; *c; c++) *c = (char)tolower((unsigned char)*c);
         for (size_t i = 0; i < vs.n && !q->uuid[0]; i++) {
             const osd_volume *v = &vs.v[i];
-            if (osd_volume_is_net(v) && strstr(v->uuid, lhost) && (!rest[0] || strstr(v->uuid, rest))) {
+            /* (the same share, whoever it was connected as) */
+            if (osd_volume_is_net(v) && (same_share(v->uuid, q->address) || (strstr(v->uuid, lhost) && rest[0] && strstr(v->uuid, rest)))) {
                 snprintf(q->uuid, sizeof q->uuid, "%s", v->uuid);
                 snprintf(q->mnt, sizeof q->mnt, "%s", v->mnt);
             }
@@ -1024,7 +1061,12 @@ static void connect_work(void *arg)
     }
     if (q->remember && q->creds && q->pass[0]) keyring(true, q->remembered, q->pass);
     explicit_bzero(q->pass, sizeof q->pass);
-    if (!q->mnt[0]) { snprintf(q->code, sizeof q->code, "failed"); snprintf(q->err, sizeof q->err, "It connected, but its folder was not found."); }
+    if (!q->mnt[0] && already) {
+        /* GNOME says it is connected, and no folder of it is to be found (a
+         * connection half made): the user may let it go, and connect again */
+        snprintf(q->code, sizeof q->code, "already");
+        snprintf(q->err, sizeof q->err, "%s is already connected (a connection left half made?), but its folder cannot be found.", q->address);
+    } else if (!q->mnt[0]) { snprintf(q->code, sizeof q->code, "failed"); snprintf(q->err, sizeof q->err, "It connected, but its folder was not found."); }
 }
 
 static void connect_done(void *arg)
@@ -1094,6 +1136,8 @@ bool op_connect(struct client *c, int64_t id, const char *op, cv *msg)
     q->remember = rem && rem->k == CV_BOOL && rem->b;
     const cv *ans = cv_get(msg, "answer");
     if (ans && ans->k == CV_INT) q->answer = (int)ans->i;
+    const cv *rm = cv_get(msg, "remount");
+    q->remount = rm && rm->k == CV_BOOL && rm->b;
     const char *si = cv_text(msg, "shadow_in");
     char nd[PATH_MAX];
     network_dir(nd, sizeof nd);

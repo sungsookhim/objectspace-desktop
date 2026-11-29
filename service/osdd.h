@@ -208,6 +208,7 @@ struct vmove_job {
     bool trash;             /* vtrash: into the Trash Can, its folder noted (restore) */
     char new_id[OSD_ID_LEN + 1];
     char made[PATH_MAX];    /* into a folder that keeps files: the .osdobj file it became (0.8) */
+    bool as_shadow;         /* a share dragged out of Network: a shadow of it made there instead (0.8, the owner's) */
     int err;
 };
 

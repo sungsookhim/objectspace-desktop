@@ -250,6 +250,19 @@ void vmove_work(void *arg)
         osd_load(fid, false, &from);
         if (!from.err) snprintf(j->from_folder, sizeof j->from_folder, "%s", from.path);
         osd_loaded_free(&from);
+        char nd[PATH_MAX];
+        network_dir(nd, sizeof nd);
+        if (!j->trash && !strcmp(ld.obj_class, "OsdShare") && strcmp(dst.path, nd)) {
+            /* a share dragged out of Network (moved or copied): a shadow of
+             * it there, the share staying in Network (the owner's, 0.8) */
+            j->as_shadow = true;
+            j->err = osd_central_create(dst.vol, dst.id, "OsdShadow", NULL, ld.id, j->new_id);
+            if (!j->err && osd_folder_keeps_files(&dst) && osd_central_to_file(j->new_id, dst.path, false, j->made, sizeof j->made) != 0)
+                j->made[0] = 0;
+            osd_loaded_free(&ld);
+            osd_loaded_free(&dst);
+            return;
+        }
         /* a folder that keeps objects as files: a file there (0.8; no
          * attributes there: it stays central) */
         if (!j->trash && osd_folder_keeps_files(&dst) && osd_central_to_file(ld.id, dst.path, j->copy, j->made, sizeof j->made) == 0) {
@@ -276,6 +289,8 @@ void vmove_done(void *arg)
     if (!j->err && j->del) {
         osd_central_forget(j->target + 5);
         if (j->from_folder[0]) on_central_change(j->from_folder, j->target + 5, 'd');
+    } else if (!j->err && j->as_shadow) {   /* a shadow of the share made there: the share where it was */
+        if (!j->made[0]) on_central_change(j->dest, j->new_id, 'c');
     } else if (!j->err && j->made[0]) {   /* became a file (its folder hears of it as of any file) */
         if (!j->copy) {
             osd_central_forget(j->target + 5);

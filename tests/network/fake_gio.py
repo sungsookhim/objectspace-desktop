@@ -38,6 +38,12 @@ if sys.argv[1] == "list":   # a server's shares
         sys.exit(0)
     sys.exit(2)
 if sys.argv[1:3] == ["mount", "-u"]:
+    if "://" in sys.argv[3]:   # by its address (a connection half made: let go)
+        if "half" in sys.argv[3] and os.path.exists(T + "/half-mounted"):
+            os.remove(T + "/half-mounted")
+            sys.exit(0)
+        print("gio: %s: Could not find enclosing mount" % sys.argv[3], flush=True)
+        sys.exit(2)
     os.rename(sys.argv[3], T + "/unmounted-" + os.path.basename(sys.argv[3]))
     sys.exit(0)
 addr = sys.argv[2]
@@ -87,6 +93,12 @@ if addr.startswith("sftp://") and "pwhost" in addr:   # a user in the address, a
         sys.exit(0)
     print("gio: %s: Permission denied" % addr, flush=True)
     sys.exit(2)
+if addr.endswith("filer/half"):   # mounted, its folder never made (the owner's: half connected)
+    if os.path.exists(T + "/half-mounted"):
+        print("gio: %s: Location is already mounted" % addr, flush=True)
+        sys.exit(2)
+    os.makedirs(GVFS + "/smb-share:server=filer,share=half", exist_ok=True)
+    sys.exit(0)
 if addr.endswith("/public"):
     os.makedirs(GVFS + "/smb-share:server=filer,share=public", exist_ok=True)
     sys.exit(0)

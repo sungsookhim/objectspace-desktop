@@ -244,6 +244,21 @@ time.sleep(2)
 it = listing(c, NET)
 cls = [c.request(op="resolve", target=x["name"].lstrip("\x01")).get("result", {}).get("class") for x in it.values() if x.get("title") == "public on filer"]
 check("a template dropped on Network: its share, no shadow of it there", cls == ["OsdShare"], cls)
+# a share dragged out of Network: a shadow of it there, the share staying
+it = listing(c, NET)
+pub = it.get("public on filer", {})
+r = c.request(op="vmove", target=pub.get("name", "").lstrip("\x01"), folder=T + "/desk")
+info = c.request(op="resolve", target=r.get("result", "")).get("result") or {}
+time.sleep(1)
+check("a share dragged out of Network: a shadow of it there", r.get("ok") and info.get("class") == "OsdShadow", (r, info))
+check("... the share still in Network", "public on filer" in listing(c, NET), sorted(listing(c, NET)))
+# a connection half made (GNOME says mounted, no folder): asked; let go, connected again
+open(T + "/half-mounted", "w").close()
+r = c.request(op="connect", address="smb://filer/half", remember=False)
+check("a connection half made: said to be there already (to be let go)", r.get("error") == "already", r)
+r = c.request(op="connect", address="smb://filer/half", remember=False, remount=True)
+check("... let go and connected again", r.get("ok") and "share=half" in (r.get("result") or {}).get("folder", "")
+      and "mount -u smb://filer/half" in open(T + "/gio.log").read(), r)
 t0 = time.time()
 r = c.request(op="connect", address="sftp://hanghost", remember=False)
 check("sftp without a user: the login's put in (sftp://me@host), at once", r.get("ok") and time.time() - t0 < 10, r)
