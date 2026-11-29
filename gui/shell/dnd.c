@@ -332,6 +332,14 @@ void set_status(long folder, const char *msg)
     damage_status(f);
 }
 
+/* The status line cleared, if it still says what was under way (begins with
+ * prefix): a job's own message done with, a newer one left */
+void clear_status_if(long folder, const char *prefix)
+{
+    struct folder *f = folder_by_id(folder);
+    if (f && !strncmp(f->error, prefix, strlen(prefix))) set_status(folder, "");
+}
+
 /* An action event about a folder window (or an object in it). */
 void raise_in(struct folder *f, const char *name, const char *object, const char *cls)
 {
@@ -799,6 +807,7 @@ void made_new(void *arg, const cv *reply)
     const cv *res = reply ? cv_get(reply, "result") : NULL;
     const char *addr = res ? cv_text(res, "address") : NULL, *path = res ? cv_text(res, "path") : NULL;
     const char *view = res ? cv_text(res, "view") : NULL;
+    if (res) clear_status_if(l->folder, "Making ");   /* ("Making 1 new object...": done) */
     if (view && !strcmp(view, "connect")) {   /* a network resource's template (0.8): its address asked, then connected */
         netconnect_open_at(addr, l->dest);
         free(l);

@@ -19,6 +19,8 @@
 #include "osdd.h"
 
 #include <pwd.h>
+#include <libintl.h>
+#include <locale.h>
 #include <ctype.h>
 #include <dirent.h>
 #include <poll.h>
@@ -851,6 +853,31 @@ static void keyring(bool store, const char *address, const char *pass)
     if (!e) waitpid(pid, NULL, 0);
 }
 
+/* "already mounted", in English or in the session's language: GNOME's
+ * daemon (gvfsd) words it in its own locale, whatever gio is run with (the
+ * owner's Korean: "위치가 이미 마운트되어 있습니다") */
+static bool says_already(const char *out)
+{
+    if (strcasestr(out, "already mounted")) return true;
+    static const char *const msgs[] = { "Location is already mounted", "Already mounted" };
+    locale_t loc = newlocale(LC_MESSAGES_MASK | LC_CTYPE_MASK, "", (locale_t)0);
+    if (!loc) return false;
+    locale_t was = uselocale(loc);
+    bindtextdomain("gvfs", "/usr/share/locale");
+    bind_textdomain_codeset("gvfs", "UTF-8");
+    bindtextdomain("glib20", "/usr/share/locale");
+    bind_textdomain_codeset("glib20", "UTF-8");
+    bool found = false;
+    for (size_t i = 0; i < sizeof msgs / sizeof *msgs && !found; i++) {
+        const char *t[2] = { dgettext("gvfs", msgs[i]), dgettext("glib20", msgs[i]) };
+        for (int k = 0; k < 2 && !found; k++)
+            if (t[k] != msgs[i] && *t[k] && strstr(out, t[k])) found = true;
+    }
+    uselocale(was);
+    freelocale(loc);
+    return found;
+}
+
 /* gio's message in words a person reads */
 static void explain(struct conn_req *q, const char *out, bool asked, int passes)
 {
@@ -1010,7 +1037,7 @@ static void connect_work(void *arg)
     bool asked = false;
     int passes = 0;
     int rc = run_gio_mount(q, out, sizeof out, &asked, &passes);
-    bool already = strcasestr(out, "already mounted") != NULL;
+    bool already = says_already(out);
     /* connected before (or a connection half made: a password asked, then
      * left; GNOME's still under way): as good, if its folder is found;
      * else said as "already", to be let go (the owner's) */

@@ -840,7 +840,9 @@ static void refreshed(void *arg, const cv *reply)
 {
     (void)reply;
     struct folder *f = from_arg(arg);
-    if (f && !f->closing) reload(f);
+    if (!f || f->closing) return;
+    clear_status_if(f->id, "Refreshing...");
+    reload(f);
 }
 
 void refresh_folder(struct folder *f)

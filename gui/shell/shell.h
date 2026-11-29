@@ -465,6 +465,7 @@ void shell_drag_paths(ui_surface *win, uint32_t serial, const char *const *paths
 uint32_t win_drag_motion(ui_surface *s, double x, double y, const char *const *mimes, size_t n, uint32_t src_actions, unsigned mods, const char **mime);
 void win_drag_leave(ui_surface *s);
 void set_status(long folder, const char *msg);
+void clear_status_if(long folder, const char *prefix);
 /* undo (undo.c): the menu item's words ("" nothing to undo), kept as the service tells */
 extern char undo_label[300];
 void undo_refresh(void);

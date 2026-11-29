@@ -97,7 +97,10 @@ if addr.endswith("filer/half"):   # mounted, its folder never made (the owner's:
     if os.path.exists(T + "/half-mounted") and os.path.exists(T + "/half-asks"):   # (a password asked first, then "already")
         sys.stdout.write("Password: "); sys.stdout.flush()
         sys.stdin.readline()
-        print("gio: %s: Location is already mounted" % addr, flush=True)
+        if os.path.exists(T + "/half-ko"):   # (gvfsd words it in the session's language, the owner's Korean)
+            print("gio: %s: 위치가 이미 마운트되어 있습니다" % addr, flush=True)
+        else:
+            print("gio: %s: Location is already mounted" % addr, flush=True)
         sys.exit(2)
     if os.path.exists(T + "/half-mounted"):
         print("gio: %s: Location is already mounted" % addr, flush=True)
