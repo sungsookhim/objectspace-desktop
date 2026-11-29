@@ -550,6 +550,7 @@ void qtpalette_update(void);   /* the System's other programs' icons: Objectspac
 /* Connect to a share (netconnect.c, 0.8): the address asked for; a
  * remembered share's password asked for (its object's target). */
 void netconnect_open(void);
+void netconnect_open_at(const char *start, const char *folder);   /* (a template's: a shadow there once connected) */
 void netconnect_password(const char *target);
 
 /* The Screens object (screens.c, 0.7): the compositor's M lines read;

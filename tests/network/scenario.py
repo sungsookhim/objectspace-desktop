@@ -201,6 +201,25 @@ it = listing(c, NET)
 n = sum(1 for x in it.values() if x.get("title") == "team on filer")
 check("connected again from its object (the address now with the user): still one object, lit", r.get("ok") and n == 1
       and it["team on filer"].get("icon") == "theme:drive-net", (r, n, it.get("team on filer")))
+# network resources as templates (0.8 step 10)
+TPL = os.environ["OSD_TEMPLATES_DIR"]
+tl = listing(c, TPL)
+check("Templates: Windows share, SFTP server, WebDAV folder, NFS export", all(t in tl for t in
+      ("Windows share", "SFTP server", "WebDAV folder", "NFS export")), sorted(tl))
+ws = tl.get("Windows share", {})
+r = c.request(op="from_template", target=ws.get("name", "").lstrip("\x01"), folder=T + "/desk")
+res = r.get("result") or {}
+check("... one dropped: its address asked (the connect view, smb:// filled in), where it was dropped", res.get("view") == "connect"
+      and res.get("address") == "smb://" and res.get("folder") == T + "/desk", r)
+r = c.request(op="from_template", target=tl.get("SFTP server", {}).get("name", "").lstrip("\x01"), folder=T + "/desk")
+check("... SFTP's: sftp://", (r.get("result") or {}).get("address") == "sftp://", r)
+os.rename(T + "/gvfs2/smb-share:server=filer,share=public", T + "/away-public") if os.path.exists(T + "/gvfs2/smb-share:server=filer,share=public") else None
+r = c.request(op="connect", address="smb://filer/public", remember=False, shadow_in=T + "/desk")
+check("... connected", r.get("ok"), r)
+dk = wait_list(c, T + "/desk", lambda it: "public on filer" in it, secs=8)
+sh = dk.get("public on filer", {})
+info = c.request(op="resolve", target=sh.get("name", "").lstrip("\x01")).get("result") or {} if sh else {}
+check("... a shadow of the share where it was dropped", info.get("class") == "OsdShadow", (sorted(dk), info))
 t0 = time.time()
 r = c.request(op="connect", address="sftp://hanghost", remember=False)
 check("sftp without a user: the login's put in (sftp://me@host), at once", r.get("ok") and time.time() - t0 < 10, r)

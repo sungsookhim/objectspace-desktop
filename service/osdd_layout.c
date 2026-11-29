@@ -466,6 +466,29 @@ void do_from_template(struct req *r, osdo_object *o)
     if (!tpl) { free(makes); reply_error(r->c, r->id, "bad request", "not a template"); return; }
     if (!folder) { free(makes); reply_error(r->c, r->id, "bad request", "from_template needs a folder"); return; }
     char *t = OsdObject_osdQueryTitle(o);
+    if (makes && !strcmp(makes, "OsdShare")) {
+        /* a network resource's template (0.8): the desktop asks for its
+         * address (its kind's start), connects, and a shadow of the share
+         * comes where it was dropped */
+        char *scheme = NULL;
+        osd_state_get_str(o, "Objectspace", "connect_scheme", &scheme);
+        cbuf b;
+        cb_init(&b);
+        cb_map(&b, 3);
+        cb_text(&b, "id"); cb_int(&b, r->id);
+        cb_text(&b, "ok"); cb_bool(&b, true);
+        cb_text(&b, "result");
+        cb_map(&b, 3);
+        cb_text(&b, "view"); cb_text(&b, "connect");
+        cb_text(&b, "address"); cb_text(&b, scheme && *scheme ? scheme : "smb://");
+        cb_text(&b, "folder"); cb_text(&b, folder);
+        send_frame(r->c, &b);
+        cb_free(&b);
+        free(scheme);
+        free(makes);
+        free(t);
+        return;
+    }
     if (makes && *makes) {
         /* A built-in template (Folder, Data File, Program): a new, empty
          * object of the class it makes, titled like the template. */
@@ -588,6 +611,24 @@ void builtin_templates_work(void *arg)
     int64_t v = 0;
     bool made = osd_db_get_class(db, fl.vol, loc, "Objectspace", &done) > 0 && osd_props_int(&done, "builtin", &v) && v;
     osd_props_free(&done);
+    if (!made || v < 2) {   /* (2, 0.8: the network resources too, once) */
+        /* network resources (0.8, the owner's; OS/2's): dropped, each asks
+         * for its address (its kind's start filled in) and connects */
+        static const char *const net[][2] = { { "smb://", "Windows share" }, { "sftp://", "SFTP server" },
+                                              { "dav://", "WebDAV folder" }, { "nfs://", "NFS export" } };
+        for (size_t i = 0; i < 4; i++) {
+            char id[OSD_ID_LEN + 1], vl[64];
+            if (osd_central_create(fl.vol, fl.id, "OsdAbstract", net[i][1], NULL, id)) continue;
+            snprintf(vl, sizeof vl, "vobj:%s", id);
+            osd_db_key(key, sizeof key, vl, "Objectspace", "makes");
+            osd_db_put(db, fl.vol, key, 's', "OsdShare", 8);
+            osd_db_key(key, sizeof key, vl, "Objectspace", "connect_scheme");
+            osd_db_put(db, fl.vol, key, 's', net[i][0], (uint32_t)strlen(net[i][0]));
+            unsigned char one[8] = { 1 };
+            osd_db_key(key, sizeof key, vl, "OsdObject", "template");
+            osd_db_put(db, fl.vol, key, 'i', one, 8);
+        }
+    }
     if (!made) {
         static const char *const builtins[][2] = { { "OsdFolder", "Folder" }, { "OsdDataFile", "Data File" }, { "OsdProgram", "Program" } };
         for (size_t i = 0; i < 3; i++) {
@@ -600,9 +641,11 @@ void builtin_templates_work(void *arg)
             osd_db_key(key, sizeof key, vl, "OsdObject", "template");
             osd_db_put(db, fl.vol, key, 'i', one, 8);
         }
-        unsigned char one[8] = { 1 };
+    }
+    if (!made || v < 2) {
+        unsigned char two[8] = { 2 };
         osd_db_key(key, sizeof key, loc, "Objectspace", "builtin");
-        osd_db_put(db, fl.vol, key, 'i', one, 8);
+        osd_db_put(db, fl.vol, key, 'i', two, 8);
     }
     osd_loaded_free(&fl);
 }

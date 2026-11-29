@@ -254,6 +254,13 @@ void ui_dialog_set_text(ui_dialog *d, const char *text)
     ui_surface_damage_all(d->win);
 }
 
+void ui_dialog_set_text_end(ui_dialog *d, const char *text)
+{
+    if (!d->entry) return;
+    ui_entry_set_text(d->entry, text);   /* (the cursor after it, nothing selected) */
+    ui_surface_damage_all(d->win);
+}
+
 ui_dialog *ui_dialog_open(ui_app *a, const char *title, const char *message, const char *const *buttons, size_t n,
                           int default_button, ui_dialog_fn fn, void *ctx)
 {

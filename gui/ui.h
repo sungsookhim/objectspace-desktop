@@ -614,6 +614,7 @@ ui_dialog *ui_dialog_open_entry(ui_app *a, const char *title, const char *messag
                                 size_t n, int default_button, ui_dialog_fn fn, void *ctx);
 const char *ui_dialog_text(ui_dialog *d);
 void ui_dialog_set_text(ui_dialog *d, const char *text);   /* the field's text, selected */
+void ui_dialog_set_text_end(ui_dialog *d, const char *text);   /* ... the cursor after it (a start to type on: "smb://") */
 ui_surface *ui_dialog_surface(ui_dialog *d);
 /* As if the button were pressed (a time run out: the Screens object's
  * "keep this?"); the message changed (as many lines as it had, or fewer). */

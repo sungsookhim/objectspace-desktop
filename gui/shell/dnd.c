@@ -798,6 +798,12 @@ void made_new(void *arg, const cv *reply)
     struct land *l = arg;
     const cv *res = reply ? cv_get(reply, "result") : NULL;
     const char *addr = res ? cv_text(res, "address") : NULL, *path = res ? cv_text(res, "path") : NULL;
+    const char *view = res ? cv_text(res, "view") : NULL;
+    if (view && !strcmp(view, "connect")) {   /* a network resource's template (0.8): its address asked, then connected */
+        netconnect_open_at(addr, l->dest);
+        free(l);
+        return;
+    }
     if (!addr || !*addr) addr = path;
     if (!res || !addr || !*addr) {
         char m[300];

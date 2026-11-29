@@ -105,7 +105,7 @@ void svc_share(const char *target, const char *action, svc_fn fn, void *arg);   
 void svc_connect(const char *address, const char *target, const char *user, const char *password, bool remember, svc_fn fn, void *arg);
 /* ... with gio's question answered (choice; -1 none), an SSH key file (sftp) and its passphrase */
 void svc_connect_ex(const char *address, const char *target, const char *user, const char *password, bool remember, int answer,
-                    const char *keyfile, const char *keypass, svc_fn fn, void *arg);
+                    const char *keyfile, const char *keypass, const char *shadow_in, svc_fn fn, void *arg);
 void svc_restore(const char *target, svc_fn fn, void *arg);
 void svc_undo(bool peek, svc_fn fn, void *arg);   /* (peek: what it would undo) */
 void svc_empty_trash(svc_fn fn, void *arg);

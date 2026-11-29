@@ -516,6 +516,7 @@ static bool store(struct model *m, const cv *res, size_t *off_out, size_t *n_out
             }
             const char *mk = cv_text(it, "makes");   /* a built-in template: looks like what it makes */
             if (mk) dst->kind = !strcmp(mk, "OsdFolder") ? UI_KIND_FOLDER : !strcmp(mk, "OsdProgram") ? UI_KIND_PROGRAM : UI_KIND_FILE;
+            if (mk && !strcmp(mk, "OsdShare") && !dst->icon) dst->icon = strdup("theme:drive-net");   /* a network resource's (0.8) */
             const char *tt = cv_text(it, "target"), *tp = cv_text(it, "target_path");
             if (dst->shadow || (dst->link && tt && strcmp(tt, "missing"))) {
                 /* drawn as what it points to */

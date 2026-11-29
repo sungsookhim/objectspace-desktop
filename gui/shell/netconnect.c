@@ -19,6 +19,7 @@ struct conn {
     char target[PATH_MAX];    /* a remembered share's object ("vobj:ID"), or "" */
     char user[256];
     char keyfile[PATH_MAX];
+    char shadow_in[PATH_MAX]; /* a template dropped there (0.8): a shadow of the share there */
     char pass[256];           /* (kept for a question's answer or a share chosen after; wiped at the end) */
     bool creds, remember;
     char choices[8][128];     /* a question's */
@@ -41,7 +42,7 @@ static void send(struct conn *k, int answer, const char *keypass)
     k->tries++;
     svc_connect_ex(k->address[0] ? k->address : NULL, k->target[0] ? k->target : NULL, k->creds ? k->user : NULL,
                    k->creds && !k->keyfile[0] ? k->pass : NULL, k->remember, answer, k->keyfile[0] ? k->keyfile : NULL, keypass,
-                   connected, k);
+                   k->shadow_in[0] ? k->shadow_in : NULL, connected, k);
 }
 
 static bool is_sftp(struct conn *k) { return !strncmp(k->address, "sftp://", 7) || !strncmp(k->address, "ssh://", 6); }
@@ -237,15 +238,20 @@ static void address_chosen(void *arg, int choice)
     send(k, -1, NULL);
 }
 
-void netconnect_open(void)
+void netconnect_open(void) { netconnect_open_at("smb://", NULL); }
+
+/* A network resource's template dropped (0.8): its kind's start filled in;
+ * connected, a shadow of the share where it was dropped */
+void netconnect_open_at(const char *start, const char *folder)
 {
     struct conn *k = calloc(1, sizeof *k);
+    if (folder) snprintf(k->shadow_in, sizeof k->shadow_in, "%s", folder);
     const char *b[] = { "Connect", "Cancel" };
     k->dlg = ui_dialog_open_entry(app, "Connect to a share",
                                   "The share's or server's address: smb://server or smb://server/share (Windows), nfs://server/export, "
                                   "sftp://host/folder, dav://host/folder (WebDAV) or ftp://host",
                                   false, b, 2, 0, address_chosen, k);
-    ui_dialog_set_text(k->dlg, "smb://");
+    ui_dialog_set_text_end(k->dlg, start && *start ? start : "smb://");   /* (typed on after: the server) */
     last_dialog = k->dlg;
     events_raise("window.open", "Connect to a share", "window", (ui_rect){ 0, 0, 0, 0 });
 }

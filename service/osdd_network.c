@@ -79,10 +79,11 @@ bool share_query(const char *uuid, osd_drive_state *st, bool details)
  * when not connected, its address to connect to again (with its user) */
 struct share_obj { char id[OSD_ID_LEN + 1], uuid[OSD_VOLID_MAX], connect[PATH_MAX]; bool parked, seen; };
 /* connections just made: their share's object marked when the sync meets it */
-struct mark { char uuid[OSD_VOLID_MAX], address[PATH_MAX]; };
+struct mark { char uuid[OSD_VOLID_MAX], address[PATH_MAX], shadow_in[PATH_MAX]; };   /* shadow_in: a template's drop (0.8) */
 static struct mark *marks;
 static size_t nmarks;
 struct net_event { char folder[PATH_MAX]; char id[OSD_ID_LEN + 1]; char kind; };
+struct net_shadow { char id[OSD_ID_LEN + 1], folder[PATH_MAX]; };
 struct net_sync {
     char dir[PATH_MAX], vol[OSD_VOLID_MAX], fid[OSD_ID_LEN + 1];
     osd_volumes vs;
@@ -91,6 +92,8 @@ struct net_sync {
     bool collecting_parked;
     struct net_event *ev;
     size_t nev;
+    struct net_shadow *shadows;   /* (loop, when done: made) */
+    size_t nshadows;
     struct mark *marks;
     size_t nmarks;
 };
@@ -152,6 +155,20 @@ static bool same_share(const char *a, const char *b)
     return !strcmp(ka, kb);
 }
 
+static void shadow_later(struct net_sync *j, const char *id, const char *folder)
+{
+    j->shadows = realloc(j->shadows, (j->nshadows + 1) * sizeof *j->shadows);
+    snprintf(j->shadows[j->nshadows].id, sizeof j->shadows[0].id, "%s", id);
+    snprintf(j->shadows[j->nshadows].folder, sizeof j->shadows[0].folder, "%s", folder);
+    j->nshadows++;
+}
+
+static void shadow_made_net(void *arg, const char *link, const char *error)
+{
+    (void)arg;
+    if (!link) log_msg("network: a share's shadow not made: %s", error ? error : "?");
+}
+
 static void net_event(struct net_sync *j, const char *id, char kind)
 {
     j->ev = realloc(j->ev, (j->nev + 1) * sizeof *j->ev);
@@ -202,7 +219,9 @@ static void net_sync_work(void *arg)
             }
         char newid[OSD_ID_LEN + 1];
         const char *mark = NULL;   /* (a connection just made from Objectspace: remembered) */
-        for (size_t m = 0; m < j->nmarks && !mark; m++) if (!strcmp(j->marks[m].uuid, v->uuid)) mark = j->marks[m].address;
+        const char *shadow_in = NULL;   /* (... from a template: a shadow of it where it was dropped) */
+        for (size_t m = 0; m < j->nmarks && !mark; m++)
+            if (!strcmp(j->marks[m].uuid, v->uuid)) { mark = j->marks[m].address; shadow_in = j->marks[m].shadow_in[0] ? j->marks[m].shadow_in : NULL; }
         if (!o) {   /* a share not seen before: its object */
             char title[300];
             share_title(v->uuid + 4, title, sizeof title);
@@ -210,10 +229,12 @@ static void net_sync_work(void *arg)
             put_str(j->vol, newid, "OsdDrive", "uuid", v->uuid);
             if (mark) put_str(j->vol, newid, "OsdShare", "connect", mark);
             net_event(j, newid, 'c');
+            if (shadow_in) shadow_later(j, newid, shadow_in);
             continue;
         }
         o->seen = true;
         if (mark && strcmp(o->connect, mark)) { put_str(j->vol, o->id, "OsdShare", "connect", mark); net_event(j, o->id, 't'); }
+        if (shadow_in) shadow_later(j, o->id, shadow_in);
         if (o->parked && osd_central_move(o->id, j->vol, j->fid, false, newid) == 0) net_event(j, o->id, 'c');   /* back */
     }
     for (size_t k = 0; k < j->nobjs; k++) {
@@ -253,6 +274,12 @@ static void net_sync_done(void *arg)
         }
         if (j->ev[i].kind != 't') on_central_change(j->ev[i].folder, j->ev[i].id, j->ev[i].kind);
     }
+    for (size_t i = 0; i < j->nshadows; i++) {   /* a template's connection: a shadow where it was dropped */
+        char t[OSD_ID_LEN + 8];
+        snprintf(t, sizeof t, "vobj:%s", j->shadows[i].id);
+        osd_shadow_create(t, j->shadows[i].folder, shadow_made_net, NULL);
+    }
+    free(j->shadows);
     for (size_t m = 0; m < j->nmarks; m++)   /* (met: done with) */
         for (size_t k = 0; k < nmarks; k++)
             if (!strcmp(marks[k].uuid, j->marks[m].uuid)) { marks[k] = marks[--nmarks]; break; }
@@ -576,6 +603,7 @@ struct conn_req {
     char keyfile[PATH_MAX], keypass[256];   /* sftp: a key added to the SSH agent first */
     char code[32], err[1024], uuid[OSD_VOLID_MAX], mnt[PATH_MAX], remembered[PATH_MAX];
     bool open_reply;   /* (an open of a remembered share: answered as an open, {folder}) */
+    char shadow_in[PATH_MAX];   /* (a template's: a shadow of the share there, 0.8) */
 };
 
 /* scheme, host, user and the rest of an address ("smb://dom;u@host/share") */
@@ -977,6 +1005,7 @@ static void connect_done(void *arg)
         marks = realloc(marks, (nmarks + 1) * sizeof *marks);
         snprintf(marks[nmarks].uuid, sizeof marks[nmarks].uuid, "%s", q->uuid);
         snprintf(marks[nmarks].address, sizeof marks[nmarks].address, "%s", q->remembered);
+        snprintf(marks[nmarks].shadow_in, sizeof marks[nmarks].shadow_in, "%s", q->shadow_in);
         nmarks++;
         start_volume_job(NULL);
     }
@@ -1036,6 +1065,8 @@ bool op_connect(struct client *c, int64_t id, const char *op, cv *msg)
     q->remember = rem && rem->k == CV_BOOL && rem->b;
     const cv *ans = cv_get(msg, "answer");
     if (ans && ans->k == CV_INT) q->answer = (int)ans->i;
+    const char *si = cv_text(msg, "shadow_in");
+    if (si && si[0] == '/') snprintf(q->shadow_in, sizeof q->shadow_in, "%s", si);
     const char *kf = cv_text(msg, "keyfile"), *kp = cv_text(msg, "keypass");
     if (kf) snprintf(q->keyfile, sizeof q->keyfile, "%s", kf);
     if (kp) snprintf(q->keypass, sizeof q->keypass, "%s", kp);
