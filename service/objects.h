@@ -140,6 +140,10 @@ int osd_central_delete(const char *id);
  * object again (moved out of one). */
 int osd_central_to_file(const char *id, const char *folder, bool copy, char *out, size_t on);
 int osd_file_to_central(const char *path, const char *folder_vol, const char *folder_id, char id_out[OSD_ID_LEN + 1]);
+/* Worker: ... and its shadows with it (an object gone for good: deleted,
+ * the Trash Can emptied, its folder gone): central ones deleted (their
+ * folders told), shadow files as for any deleted target (0.8). */
+int osd_central_delete_all(const char *id);
 /* Loop thread: drop a deleted central object from memory. */
 void osd_central_forget(const char *id);
 /* Worker: move a central object to another folder, or copy it (a new ID). */

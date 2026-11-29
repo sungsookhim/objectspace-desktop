@@ -226,6 +226,7 @@ void vmove_work(void *arg)
 {
     struct vmove_job *j = arg;
     osd_loaded ld, dst, from;
+    if (j->del || j->trash) share_gone(j->target, j->del);   /* (a network share: disconnected first) */
     osd_load(j->target, false, &ld);
     if (j->del) {
         if (ld.err || !ld.central) j->err = ENOENT;
@@ -235,7 +236,7 @@ void vmove_work(void *arg)
             osd_load(fid, false, &from);
             if (!from.err) snprintf(j->from_folder, sizeof j->from_folder, "%s", from.path);
             osd_loaded_free(&from);
-            j->err = osd_central_delete(ld.id);
+            j->err = osd_central_delete_all(ld.id);
         }
         osd_loaded_free(&ld);
         return;

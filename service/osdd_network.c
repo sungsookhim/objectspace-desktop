@@ -314,6 +314,35 @@ static void share_forget(struct client *c, int64_t id, const char *target);
 
 struct share_req { struct client *c; int64_t id; char target[PATH_MAX], uuid[OSD_VOLID_MAX], err[256]; };
 
+static void keyring(bool store, const char *address, const char *pass);
+static void disconnect_work(void *arg);
+
+/* A share put in the Trash Can or deleted (0.8, the owner's): disconnected
+ * (left connected, the next sync made it an object again in Network), and,
+ * deleted, its password forgotten. Worker. Not a share: nothing. */
+void share_gone(const char *target, bool deleted)
+{
+    osd_loaded ld;
+    osd_load(target, false, &ld);
+    bool share = !ld.err && !strcmp(ld.obj_class, "OsdShare");
+    char addr[PATH_MAX] = "";
+    if (share) {
+        osd_props ps;
+        osd_props_init(&ps);
+        char *a = NULL;
+        if (osd_db_get_class(db, ld.vol, ld.locator, "OsdShare", &ps) > 0 && osd_props_str(&ps, "connect", &a)) snprintf(addr, sizeof addr, "%s", a);
+        free(a);
+        osd_props_free(&ps);
+    }
+    osd_loaded_free(&ld);
+    if (!share) return;
+    struct share_req q = { 0 };
+    snprintf(q.target, sizeof q.target, "%s", target);
+    disconnect_work(&q);
+    if (q.err[0] && strcmp(q.err, "not connected")) log_msg("network: %s not disconnected: %s", target, q.err);
+    if (deleted && addr[0]) keyring(false, addr, NULL);
+}
+
 static void disconnect_work(void *arg)
 {
     struct share_req *q = arg;
@@ -1066,7 +1095,9 @@ bool op_connect(struct client *c, int64_t id, const char *op, cv *msg)
     const cv *ans = cv_get(msg, "answer");
     if (ans && ans->k == CV_INT) q->answer = (int)ans->i;
     const char *si = cv_text(msg, "shadow_in");
-    if (si && si[0] == '/') snprintf(q->shadow_in, sizeof q->shadow_in, "%s", si);
+    char nd[PATH_MAX];
+    network_dir(nd, sizeof nd);
+    if (si && si[0] == '/' && strcmp(si, nd)) snprintf(q->shadow_in, sizeof q->shadow_in, "%s", si);   /* (dropped on Network itself: the share is there) */
     const char *kf = cv_text(msg, "keyfile"), *kp = cv_text(msg, "keypass");
     if (kf) snprintf(q->keyfile, sizeof q->keyfile, "%s", kf);
     if (kp) snprintf(q->keypass, sizeof q->keypass, "%s", kp);
@@ -1099,7 +1130,7 @@ static void forget_done(void *arg)
 {
     struct forget_req *q = arg;
     osd_central_forget(q->obj);
-    osd_central_delete(q->obj);
+    osd_central_delete_all(q->obj);
     on_central_change(q->folder, q->obj, 'd');
     start_volume_job(NULL);   /* (connected still: shown again, as any share) */
     if (!q->c->dead) {

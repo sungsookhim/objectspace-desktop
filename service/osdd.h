@@ -534,6 +534,7 @@ void network_init(void);
 bool share_query(const char *uuid, osd_drive_state *st, bool details);
 bool op_share(struct client *c, int64_t id, const char *op, cv *msg);
 bool op_connect(struct client *c, int64_t id, const char *op, cv *msg);
+void share_gone(const char *target, bool deleted);   /* (worker: a share trashed or deleted: disconnected) */
 /* undo (osdd_undo.c): the history kept, and undone */
 bool op_undo(struct client *c, int64_t id, const char *op, cv *msg);
 void central_after_move(const char *kind, const char *src, const char *dest, char **done, size_t n);   /* (osdd_layout.c, 0.8) */

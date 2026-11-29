@@ -1017,7 +1017,7 @@ static void orphan_check(const char *vol, const char *id, const char *folder_id,
         struct stat st;
         snprintf(path, sizeof path, "%s%s%s", v.mnt, strcmp(v.mnt, "/") ? "/" : "", r->rel);
         if (lstat(path, &st) == 0) return;
-        if (osd_central_delete(id) == 0) {
+        if (osd_central_delete_all(id) == 0) {
             s->gone = realloc(s->gone, (s->ngone + 1) * sizeof *s->gone);
             snprintf(s->gone[s->ngone++], OSD_ID_LEN + 1, "%s", id);
         }

@@ -244,7 +244,12 @@ void empty_work(void *arg)
     osd_load(j->files, false, &fl);
     if (!fl.err && fl.id[0]) osd_central_in(fl.vol, fl.id, empty_collect, j);
     osd_loaded_free(&fl);
-    for (size_t k = 0; k < j->ngone; k++) osd_central_delete(j->gone[k]);
+    for (size_t k = 0; k < j->ngone; k++) {
+        char t[OSD_ID_LEN + 8];
+        snprintf(t, sizeof t, "vobj:%s", j->gone[k]);
+        share_gone(t, true);   /* (a share: its password forgotten too) */
+        osd_central_delete_all(j->gone[k]);
+    }
 }
 
 void empty_done(void *arg)

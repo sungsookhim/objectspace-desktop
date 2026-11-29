@@ -1230,6 +1230,66 @@ int osd_file_to_central(const char *path, const char *folder_vol, const char *fo
     return 0;
 }
 
+/* ---- an object gone for good: its central shadows with it (0.8, the
+ * owner's: a deleted share's shadow stayed, drawn as a data file; OS/2
+ * deleted a deleted object's shadows) */
+
+struct gone_shadow { char id[OSD_ID_LEN + 1], folder[PATH_MAX]; };
+
+static void gone_shadow_now(void *arg)   /* loop */
+{
+    struct gone_shadow *g = arg;
+    osd_central_forget(g->id);
+    if (g->folder[0] && osd_on_central_change) osd_on_central_change(g->folder, g->id, 'd');
+    free(g);
+}
+
+static void target_gone_now(void *arg)   /* loop: shadow files (.osdobj) of it */
+{
+    osd_shadows_target_deleted(arg);
+    free(arg);
+}
+
+struct shadow_ids { char (*ids)[OSD_ID_LEN + 1]; size_t n; };
+
+static void collect_shadow(const char *vol, const char *id, void *user)
+{
+    (void)vol;
+    struct shadow_ids *s = user;
+    s->ids = realloc(s->ids, (s->n + 1) * sizeof *s->ids);
+    snprintf(s->ids[s->n++], OSD_ID_LEN + 1, "%s", id);
+}
+
+int osd_central_delete_all(const char *id)
+{
+    int e = osd_central_delete(id);
+    if (e) return e;
+    struct shadow_ids s = { 0 };
+    osd_db_vobjs_shadowing(db, id, collect_shadow, &s);
+    for (size_t i = 0; i < s.n; i++) {
+        char t[OSD_ID_LEN + 8];
+        snprintf(t, sizeof t, "vobj:%s", s.ids[i]);
+        osd_loaded ld;
+        osd_load(t, false, &ld);
+        struct gone_shadow *g = calloc(1, sizeof *g);
+        snprintf(g->id, sizeof g->id, "%s", s.ids[i]);
+        if (!ld.err && ld.folder_id[0]) {
+            char f[OSD_ID_LEN + 8];
+            snprintf(f, sizeof f, "id:%s", ld.folder_id);
+            osd_loaded fl;
+            osd_load(f, false, &fl);
+            if (!fl.err && !fl.central) snprintf(g->folder, sizeof g->folder, "%s", fl.path);
+            osd_loaded_free(&fl);
+        }
+        osd_loaded_free(&ld);
+        if (osd_central_delete(s.ids[i]) == 0 && loop) osdo_loop_post(loop, OSDO_Q_RESULTS, "shadow of a deleted object", gone_shadow_now, g);
+        else free(g);
+    }
+    free(s.ids);
+    if (loop) osdo_loop_post(loop, OSDO_Q_RESULTS, "shadow files of a deleted object", target_gone_now, strdup(id));
+    return 0;
+}
+
 void osd_central_forget(const char *id)
 {
     sobj *s = by_central(id);
