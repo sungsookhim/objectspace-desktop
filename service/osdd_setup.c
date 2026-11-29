@@ -643,8 +643,8 @@ static void system_loaded(void *arg)
     (void)arg;
     osdo_object *o = system_ld.err ? NULL : osd_object_from_loaded(&system_ld);
     osd_loaded_free(&system_ld);
-    if (o && osdo_is_a(o, OsdSystemClass)) { system_obj = o; terminal_from_system(o); }
-    else osdo_unref(o);
+    if (o && osdo_is_a(o, OsdSystemClass)) { system_obj = o; terminal_from_system(o); findidx_from_system(o); }
+    else { osdo_unref(o); findidx_from_system(NULL); }
 }
 
 static void system_load_done(void *arg)

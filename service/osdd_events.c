@@ -152,9 +152,43 @@ void terminal_from_system(osdo_object *o)
     osd_terminal_choose(choice, cmd);
 }
 
+/* The System's Find page (0.8): the home folder indexed (on by default),
+ * and other folders ("a;b") */
+void findidx_from_system(osdo_object *o)
+{
+    char *t = o ? OsdSetup_osdQuerySettings(o) : NULL, more[PATH_MAX * 2] = "";   /* (none: the default, home) */
+    bool home = true;
+    for (char *q = t, *l; q && (l = strsep(&q, "\n"));) {
+        char *tab = strchr(l, '\t');
+        if (!tab) continue;
+        *tab = 0;
+        if (!strcmp(l, "find_index")) home = strcmp(tab + 1, "0") != 0;
+        else if (!strcmp(l, "find_index_more")) snprintf(more, sizeof more, "%s", tab + 1);
+    }
+    free(t);
+    const char *rs[17];
+    char store[16][PATH_MAX];
+    size_t n = 0;
+    const char *h = getenv("HOME");
+    if (home && h && *h) rs[n++] = h;
+    for (char *q = more, *p; (p = strsep(&q, ";")) && n < 16;) {
+        while (*p == ' ') p++;
+        size_t l = strlen(p);
+        while (l > 1 && (p[l - 1] == ' ' || p[l - 1] == '/')) p[--l] = 0;
+        if (p[0] == '~' && h) { snprintf(store[n], PATH_MAX, "%s%s", h, p + 1); rs[n] = store[n]; n++; }
+        else if (p[0] == '/') { snprintf(store[n], PATH_MAX, "%s", p); rs[n] = store[n]; n++; }
+    }
+    if (getenv("OSD_FIND_INDEX_OFF")) n = 0;   /* (tests that walk) */
+    osd_findidx_roots(rs, n);
+}
+
 void on_object_changed(osdo_object *o)
 {
-    if (osdo_is_a(o, OsdSystemClass)) terminal_from_system(o);
+    if (osdo_is_a(o, OsdSystemClass)) { terminal_from_system(o); findidx_from_system(o); }
+    {   /* its title, its settings: the index reads it again (0.8) */
+        const char *p = osd_object_path(o);
+        if (p) osd_findidx_touch(p);
+    }
     if (osdo_is_a(o, OsdTrashCanClass)) trash_broadcast(trash_was_full == 1);   /* (its icons) */
     if (osdo_is_a(o, OsdSchemeClass)) props_broadcast("schemes");   /* its colours: every window */
     sobj *rec = osd_sobj_of(o);

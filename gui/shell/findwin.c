@@ -23,14 +23,26 @@
 #define STATUS_H (20 + ui_dialog_grow())
 #define LIMIT 2000         /* results at most */
 
-enum { F_NAME, F_FOLDER, F_SUB, F_TYPE, F_FIND, F_RESULTS, F_COUNT };
+enum { F_NAME, F_FOLDER, F_SUB, F_TYPE, F_SETTING, F_VALUE, F_FIND, F_RESULTS, F_COUNT };
 
-static const char *const kinds[] = { "any", "folder", "file", "program" };
-static const char *const kind_labels[] = { "Any", "Folders", "Files", "Programs" };
+/* The kinds (0.8: classes too): the service's kind, a class, a setting */
+static const struct { const char *label, *kind, *cls, *setting, *value; } kinds_[] = {
+    { "Any", "any", NULL, NULL, NULL },
+    { "Folders", "folder", NULL, NULL, NULL },
+    { "Files", "file", NULL, NULL, NULL },
+    { "Programs", "program", NULL, NULL, NULL },
+    { "Shadows", "any", "OsdShadow", NULL, NULL },
+    { "Network shares", "any", "OsdShare", NULL, NULL },
+    { "Work areas", "folder", NULL, "work_area", "1" },
+};
+#define NKINDS ((int)(sizeof kinds_ / sizeof *kinds_))
 
 struct res {
-    char *path;
-    const char *base;      /* in path */
+    char *path;            /* a central object: its folder, then "/\x01vobj:ID" */
+    char *target;          /* what opens it: its path, or "vobj:ID" */
+    char *title;           /* its own title, if it has one */
+    bool shadow;           /* a shadow (0.8: a central one, by its class) */
+    const char *base;      /* in path, or its title */
     char *dir;             /* where it is, shown (~ for the home folder) */
     ui_kind kind;
     int64_t size, mtime;
@@ -41,7 +53,7 @@ struct fw {
     int wid;               /* for replies that come after it closed */
     ui_surface *s;
     ui_container *cont;
-    ui_entry *name, *folder;
+    ui_entry *name, *folder, *setting, *value;
     bool sub;
     int kind;              /* index into kinds */
     int focus;
@@ -51,7 +63,7 @@ struct fw {
     size_t nres, capres;
     int64_t find;          /* the running search (0: none) */
     unsigned token;        /* the latest search asked for */
-    bool searching, started, truncated;
+    bool searching, started, truncated, indexed;
     uint64_t scanned;
     char error[160];
     bool closing;
@@ -74,9 +86,9 @@ static struct fw *by_wid(int wid)
 
 static void clear(struct fw *w)
 {
-    for (size_t i = 0; i < w->nres; i++) { free(w->res[i].path); free(w->res[i].dir); }
+    for (size_t i = 0; i < w->nres; i++) { free(w->res[i].path); free(w->res[i].dir); free(w->res[i].target); free(w->res[i].title); }
     w->nres = 0;
-    w->truncated = false;
+    w->truncated = w->indexed = false;
     w->scanned = 0;
     w->error[0] = 0;
 }
@@ -136,7 +148,8 @@ static void search(struct fw *w, bool live)
     const char *name = ui_entry_text(w->name);
     char folder[PATH_MAX];
     expand_folder(ui_entry_text(w->folder), folder, sizeof folder);
-    w->started = !(live && !*name);
+    /* (a kind with a class, or a setting: found without a name too) */
+    w->started = !(live && !*name) || kinds_[w->kind].cls || kinds_[w->kind].setting || *ui_entry_text(w->setting);
     ui_container_reset(w->cont);
     ui_surface_damage_all(w->s);
     if (!w->started) return;
@@ -149,7 +162,9 @@ static void search(struct fw *w, bool live)
     r->wid = w->wid;
     r->token = w->token;
     events_raise("find.start", name, "find", (ui_rect){ 0, 0, 0, 0 });
-    svc_find(folder, name, w->sub, kinds[w->kind], LIMIT, got_find, r);
+    const char *st = ui_entry_text(w->setting), *val = ui_entry_text(w->value);
+    svc_find2(folder, name, w->sub, kinds_[w->kind].kind, kinds_[w->kind].cls, *st ? st : kinds_[w->kind].setting,
+              *st ? val : kinds_[w->kind].value, LIMIT, got_find, r);
 }
 
 bool findwin_event(const cv *ev)
@@ -175,16 +190,22 @@ bool findwin_event(const cv *ev)
         struct res *r = &w->res[w->nres++];
         memset(r, 0, sizeof *r);
         r->path = strdup(p);
+        const char *ti = cv_text(it, "title");
+        if (ti && *ti) r->title = strdup(ti);
         char *sl = strrchr(r->path, '/');
-        r->base = sl ? sl + 1 : r->path;
+        r->target = strdup(sl && sl[1] == '\x01' ? sl + 2 : r->path);   /* (a central object's address) */
+        r->base = r->title ? r->title : sl ? sl + 1 : r->path;
         size_t dl = sl ? (size_t)(sl - r->path) : 0;
         if (home && hl > 1 && dl >= hl && !strncmp(r->path, home, hl) && (dl == hl || r->path[hl] == '/'))
             { if (asprintf(&r->dir, "~%.*s", (int)(dl - hl), r->path + hl) < 0) r->dir = strdup(""); }
         else if (asprintf(&r->dir, "%.*s", (int)(dl ? dl : 1), dl ? r->path : "/") < 0)
             r->dir = strdup("");
         size_t bl = strlen(r->base);
-        r->kind = !strcmp(t, "folder") ? UI_KIND_FOLDER : !strcmp(t, "link") ? UI_KIND_LINK :
-                  w->kind == 3 || (bl > 8 && !strcmp(r->base + bl - 8, ".desktop")) ? UI_KIND_PROGRAM : UI_KIND_FILE;
+        const char *cl = cv_text(it, "class");
+        r->shadow = cl && !strcmp(cl, "OsdShadow");
+        r->kind = !strcmp(t, "folder") ? UI_KIND_FOLDER : !strcmp(t, "link") ? UI_KIND_LINK : !strcmp(t, "object") ? UI_KIND_LINK :
+                  (cl && !strcmp(cl, "OsdProgram")) || w->kind == 3 || (bl > 8 && !strcmp(r->base + bl - 8, ".desktop")) ? UI_KIND_PROGRAM
+                                                                                                                      : UI_KIND_FILE;
         cv_int(it, "size", &r->size);
         cv_int(it, "mtime", &r->mtime);
     }
@@ -195,6 +216,8 @@ bool findwin_event(const cv *ev)
         w->searching = false;
         w->find = 0;
         w->truncated = tr && tr->k == CV_BOOL && tr->b;
+        const cv *ix = cv_get(ev, "indexed");
+        w->indexed = ix && ix->k == CV_BOOL && ix->b;
         const char *err = cv_text(ev, "error");
         if (err) snprintf(w->error, sizeof w->error, "Cannot look in that folder: %s", err);
         events_raise("find.done", ui_entry_text(w->name), "find", (ui_rect){ 0, 0, 0, 0 });
@@ -217,6 +240,7 @@ static void src_item(void *ctx, size_t i, ui_item *out)
     out->loaded = out->detailed = true;
     out->kind = r->kind;
     out->title = r->base;
+    out->shadow = r->shadow;
     out->name = r->dir;
     out->size = r->size;
     out->mtime = r->mtime;
@@ -239,14 +263,15 @@ static void open_result(struct fw *w, size_t i)
     const struct res *r = &w->res[i];
     events_raise("object.open", r->base, "find", (ui_rect){ 0, 0, 0, 0 });
     if (r->kind == UI_KIND_FOLDER) open_folder(r->path);
-    else svc_open(r->path, false, opened, NULL);
+    else svc_open(r->target, false, opened, NULL);
 }
 
 static void open_where(struct fw *w, size_t i)
 {
     if (i >= w->nres) return;
     char dir[PATH_MAX];
-    snprintf(dir, sizeof dir, "%.*s", (int)(w->res[i].base - 1 - w->res[i].path), w->res[i].path);
+    const char *sl = strrchr(w->res[i].path, '/');
+    snprintf(dir, sizeof dir, "%.*s", sl ? (int)(sl - w->res[i].path) : 0, w->res[i].path);
     open_folder(dir[0] ? dir : "/");
 }
 
@@ -315,7 +340,7 @@ static void save_results(struct fw *w)
     bool any = false;
     for (size_t i = 0; i < w->nres; i++) any |= ui_container_is_selected(w->cont, i);
     for (size_t i = 0; i < w->nres; i++)
-        if (!any || ui_container_is_selected(w->cont, i)) sv->paths[sv->n++] = strdup(w->res[i].path);
+        if (!any || ui_container_is_selected(w->cont, i)) sv->paths[sv->n++] = strdup(w->res[i].target);
     char title[200];
     const char *q = ui_entry_text(w->name);
     snprintf(title, sizeof title, q && *q ? "Found: %s" : "Found objects", q);
@@ -368,7 +393,7 @@ static void src_drag(void *ctx, size_t i, uint32_t serial)
     const char **p = calloc(w->nres, sizeof *p);
     size_t n = 0;
     for (size_t k = whole ? 0 : i; k < (whole ? w->nres : i + 1); k++)
-        if (!whole || ui_container_is_selected(w->cont, k)) p[n++] = w->res[k].path;
+        if (!whole || ui_container_is_selected(w->cont, k)) p[n++] = w->res[k].target;
     drag_paths(w->s, serial, p, n, w->res[i].kind);
     free(p);
 }
@@ -377,7 +402,7 @@ static const ui_container_src res_src = { src_count, src_item, NULL, src_activat
 
 /* --------------------------------------------------------------- layout */
 
-struct rects { ui_rect name_l, name, find, folder_l, folder, sub, type_l, type, results, status; };
+struct rects { ui_rect name_l, name, find, folder_l, folder, sub, type_l, type, set_l, setting, is_l, value, results, status; };
 
 static struct rects rects(struct fw *w)
 {
@@ -395,6 +420,13 @@ static struct rects rects(struct fw *w)
     r.sub = (ui_rect){ fx - 4, y, 190, ROW };
     r.type_l = (ui_rect){ fx + 200, y, 44, ROW };
     r.type = (ui_rect){ fx + 244, y, TYPE_W, ROW };
+    y += ROW + GAP;
+    /* a setting and its value (0.8): "view" or "Default view", "details" */
+    double half = (fw - 30) / 2;
+    r.set_l = (ui_rect){ x0, y, LABEL_W, ROW };
+    r.setting = (ui_rect){ fx, y, half, ROW };
+    r.is_l = (ui_rect){ fx + half + 6, y, 24, ROW };
+    r.value = (ui_rect){ fx + half + 30, y, fw - half - 30, ROW };
     y += ROW + GAP + 2;
     r.status = (ui_rect){ c.x, c.y + c.h - STATUS_H, c.w, STATUS_H };
     r.results = (ui_rect){ c.x, y, c.w, r.status.y - y };
@@ -479,7 +511,11 @@ static void fw_draw(ui_surface *s, cairo_t *cr, ui_rect clip)
         ui_entry_draw(w->folder, cr, r.folder, w->focus == F_FOLDER);
         check(cr, r.sub, "Include subfolders", w->sub, w->focus == F_SUB);
         label(cr, r.type_l, "Type:");
-        button(cr, r.type, kind_labels[w->kind], false, w->focus == F_TYPE, true);
+        button(cr, r.type, kinds_[w->kind].label, false, w->focus == F_TYPE, true);
+        label(cr, r.set_l, "Setting:");
+        ui_entry_draw(w->setting, cr, r.setting, w->focus == F_SETTING);
+        label(cr, r.is_l, "is");
+        ui_entry_draw(w->value, cr, r.value, w->focus == F_VALUE);
     }
     ui_container_draw(w->cont, cr, clip);
     ui_rect st = r.status;
@@ -488,10 +524,10 @@ static void fw_draw(ui_surface *s, cairo_t *cr, ui_rect clip)
     ui_bevel(cr, (ui_rect){ st.x + 1, st.y + 1, st.w - 2, st.h - 2 }, false);
     char msg[256];
     if (w->error[0]) snprintf(msg, sizeof msg, "%s", w->error);
-    else if (!w->started) snprintf(msg, sizeof msg, "Type a name, or a pattern such as *.txt");
+    else if (!w->started) snprintf(msg, sizeof msg, "Type a name or title, or a pattern such as *.txt; or a setting and its value");
     else if (w->searching) snprintf(msg, sizeof msg, "Searching... %zu found", w->nres);
     else if (w->truncated) snprintf(msg, sizeof msg, "%zu found; stopped there (the first %d)", w->nres, LIMIT);
-    else snprintf(msg, sizeof msg, "%zu found (%llu looked at)", w->nres, (unsigned long long)w->scanned);
+    else snprintf(msg, sizeof msg, "%zu found (%llu looked at%s)", w->nres, (unsigned long long)w->scanned, w->indexed ? ", from the index" : "");
     ui_set_color(cr, k->text);
     cairo_save(cr);
     cairo_rectangle(cr, st.x + 2, st.y + 2, st.w - 4, st.h - 4);
@@ -520,7 +556,11 @@ static void a11y_field(struct fw *w)
         i.description = "a part of the name, or a pattern such as *.txt"; break;
     case F_FOLDER: i.role = UI_ROLE_ENTRY; i.name = "Folder"; i.text = ui_entry_text(w->folder); i.at = r.folder; break;
     case F_SUB: i.role = UI_ROLE_CHECK_BOX; i.name = "Include subfolders"; i.checked = w->sub; i.at = r.sub; break;
-    case F_TYPE: i.role = UI_ROLE_COMBO_BOX; i.name = "Type"; i.description = kind_labels[w->kind]; i.at = r.type; break;
+    case F_TYPE: i.role = UI_ROLE_COMBO_BOX; i.name = "Type"; i.description = kinds_[w->kind].label; i.at = r.type; break;
+    case F_SETTING: i.role = UI_ROLE_ENTRY; i.name = "Setting"; i.text = ui_entry_text(w->setting); i.at = r.setting;
+        i.description = "a setting's name or label, such as Layout"; break;
+    case F_VALUE: i.role = UI_ROLE_ENTRY; i.name = "Value"; i.text = ui_entry_text(w->value); i.at = r.value;
+        i.description = "the setting's value, such as grid (empty: any)"; break;
     case F_FIND: i.role = UI_ROLE_BUTTON; i.name = "Find"; i.at = r.find; break;
     default:
         if (ui_container_cursor(w->cont) != SIZE_MAX) return;   /* the container says which result */
@@ -537,7 +577,8 @@ static void set_focus(struct fw *w, int f)
     ui_container_set_focused(w->cont, f == F_RESULTS);
     /* an input method for the two text fields */
     struct rects r = rects(w);
-    ui_text_input_focus(w->s, f == F_NAME ? w->name : f == F_FOLDER ? w->folder : NULL, f == F_NAME ? r.name : r.folder);
+    ui_entry *en = f == F_NAME ? w->name : f == F_FOLDER ? w->folder : f == F_SETTING ? w->setting : f == F_VALUE ? w->value : NULL;
+    ui_text_input_focus(w->s, en, f == F_NAME ? r.name : f == F_FOLDER ? r.folder : f == F_SETTING ? r.setting : r.value);
     damage_top(w);
     a11y_field(w);
 }
@@ -545,19 +586,19 @@ static void set_focus(struct fw *w, int f)
 static void kind_chosen(void *arg, int64_t item)
 {
     struct fw *w = by_wid((int)(intptr_t)arg);
-    if (!w || item < 0 || item > 3) return;
+    if (!w || item < 0 || item >= NKINDS) return;
     w->kind = (int)item;
     damage_top(w);
     a11y_field(w);
-    if (*ui_entry_text(w->name)) search(w, false);
+    if (*ui_entry_text(w->name) || kinds_[w->kind].cls || kinds_[w->kind].setting) search(w, false);
 }
 
 static void kind_menu(struct fw *w, uint32_t serial)
 {
-    ui_menu_item items[4];
-    for (int i = 0; i < 4; i++) items[i] = (ui_menu_item){ i, (char *)kind_labels[i], true, i == w->kind, NULL, 0 };
+    ui_menu_item items[NKINDS];
+    for (int i = 0; i < NKINDS; i++) items[i] = (ui_menu_item){ i, (char *)kinds_[i].label, true, i == w->kind, NULL, 0 };
     ui_rect t = rects(w).type;
-    ui_menu_popup(w->s, items, 4, t.x, t.y + t.h, serial, kind_chosen, (void *)(intptr_t)w->wid);
+    ui_menu_popup(w->s, items, NKINDS, t.x, t.y + t.h, serial, kind_chosen, (void *)(intptr_t)w->wid);
 }
 
 static void toggle_sub(struct fw *w)
@@ -586,10 +627,12 @@ static void fw_pointer(ui_surface *s, const ui_pointer_event *e)
         int f = -1;
         if (ui_rect_has(r.name, e->x, e->y)) { en = w->name; f = F_NAME; }
         else if (ui_rect_has(r.folder, e->x, e->y)) { en = w->folder; f = F_FOLDER; }
+        else if (ui_rect_has(r.setting, e->x, e->y)) { en = w->setting; f = F_SETTING; }
+        else if (ui_rect_has(r.value, e->x, e->y)) { en = w->value; f = F_VALUE; }
         if (en) {
             set_focus(w, f);
             w->dragging = f;
-            ui_entry_pointer(en, e, f == F_NAME ? r.name : r.folder);
+            ui_entry_pointer(en, e, f == F_NAME ? r.name : f == F_FOLDER ? r.folder : f == F_SETTING ? r.setting : r.value);
             damage_top(w);
         } else if (ui_rect_has(r.sub, e->x, e->y)) {
             set_focus(w, F_SUB);
@@ -605,8 +648,10 @@ static void fw_pointer(ui_surface *s, const ui_pointer_event *e)
         return;
     }
     if ((e->kind == UI_MOTION || e->kind == UI_RELEASE) && w->dragging >= 0) {
-        bool nm = w->dragging == F_NAME;
-        if (ui_entry_pointer(nm ? w->name : w->folder, e, nm ? r.name : r.folder) != UI_ENTRY_NONE) damage_top(w);
+        int d = w->dragging;
+        ui_entry *en = d == F_NAME ? w->name : d == F_FOLDER ? w->folder : d == F_SETTING ? w->setting : w->value;
+        if (ui_entry_pointer(en, e, d == F_NAME ? r.name : d == F_FOLDER ? r.folder : d == F_SETTING ? r.setting : r.value) != UI_ENTRY_NONE)
+            damage_top(w);
         if (e->kind == UI_RELEASE) w->dragging = -1;
     }
     if (e->kind == UI_RELEASE && w->find_down) {
@@ -635,8 +680,9 @@ static void fw_key(ui_surface *s, const ui_key_event *e)
     }
     bool enter = e->sym == XKB_KEY_Return || e->sym == XKB_KEY_KP_Enter;
     switch (w->focus) {
-    case F_NAME: case F_FOLDER: {
-        ui_entry_result r = ui_entry_key(w->focus == F_NAME ? w->name : w->folder, e);
+    case F_NAME: case F_FOLDER: case F_SETTING: case F_VALUE: {
+        ui_entry *en = w->focus == F_NAME ? w->name : w->focus == F_FOLDER ? w->folder : w->focus == F_SETTING ? w->setting : w->value;
+        ui_entry_result r = ui_entry_key(en, e);
         if (r != UI_ENTRY_NONE) { damage_top(w); a11y_field(w); }
         if (r == UI_ENTRY_COMMIT) search(w, false);
         else if (r == UI_ENTRY_CHANGED && w->focus == F_NAME) search(w, true);   /* as you type */
@@ -648,10 +694,10 @@ static void fw_key(ui_surface *s, const ui_key_event *e)
         break;
     case F_TYPE:
         if (e->sym == XKB_KEY_space || e->sym == XKB_KEY_Down) {
-            w->kind = (w->kind + 1) % 4;
+            w->kind = (w->kind + 1) % NKINDS;
             damage_top(w);
             a11y_field(w);
-            if (*ui_entry_text(w->name)) search(w, false);
+            if (*ui_entry_text(w->name) || kinds_[w->kind].cls || kinds_[w->kind].setting) search(w, false);
         } else if (enter) {
             search(w, false);
         }
@@ -675,6 +721,8 @@ static void fw_free(void *arg)
     ui_container_free(w->cont);
     ui_entry_free(w->name);
     ui_entry_free(w->folder);
+    ui_entry_free(w->setting);
+    ui_entry_free(w->value);
     ui_surface_destroy(w->s);
     free(w);
 }
@@ -725,9 +773,11 @@ void findwin_open(const char *folder, const char *name)
         snprintf(shown, sizeof shown, "%s", folder);
     w->name = ui_entry_new(name ? name : "");
     w->folder = ui_entry_new(shown);
+    w->setting = ui_entry_new("");
+    w->value = ui_entry_new("");
     w->next = wins;
     wins = last = w;
-    w->s = ui_window_new(app, &fw_ops, w, "io.github.sungsookhim.Objectspace.Find", 620, 440);
+    w->s = ui_window_new(app, &fw_ops, w, "io.github.sungsookhim.Objectspace.Find", 620, 470);
     ui_window_set_title(w->s, "Find");
     w->cont = ui_container_new(w->s, &res_src, w, UI_VIEW_DETAILS);
     ui_container_set_font(w->cont, UI_FONT_DIALOG);   /* (a dialog's list) */
@@ -767,7 +817,7 @@ bool findwin_type(const char *text)
 
 bool findwin_kind(int kind)
 {
-    if (!last || kind < 0 || kind > 3) return false;
+    if (!last || kind < 0 || kind >= NKINDS) return false;
     last->kind = kind;
     damage_top(last);
     return true;

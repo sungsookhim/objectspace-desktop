@@ -35,6 +35,7 @@
 #include "env.h"
 #include "objects.h"
 #include "jobs.h"
+#include "findidx.h"
 #include "trash.h"
 #include "udisks.h"
 #include "programs.h"
@@ -510,7 +511,8 @@ void setup_req_done(void *arg);
 void shadow_made(void *arg, const char *link, const char *error);
 void quit_after_flush(void *arg);
 void shutdown_flushed(void *arg);
-void found(void *arg, int64_t find, const osd_found *items, size_t n, bool done, uint64_t scanned, bool truncated, int err);
+void found(void *arg, int64_t find, const osd_found *items, size_t n, bool done, uint64_t scanned, bool truncated, int err, bool indexed);
+void findidx_from_system(osdo_object *o);   /* (osdd_events.c: the System's Find page) */
 void startup_work(void *arg);
 void startup_done(void *arg);
 bool startup_query(osdo_object *o, bool *on);

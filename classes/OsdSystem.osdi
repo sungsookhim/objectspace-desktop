@@ -15,6 +15,8 @@ property x11_scale : checkbox = "1" page "Window" label "Scale X11 programs them
 property confirm_delete : checkbox = "1" page "Confirmations" label "Confirm on delete" store OsdSetup text
 property confirm_folder_delete : checkbox = "1" page "Confirmations" label "Confirm on folder delete" store OsdSetup text
 property restore_windows : checkbox = "1" page "Login" label "Restore open windows at login" store OsdSetup text
+property find_index : checkbox = "1" page "Find" label "Index files for Find: the home folder (searches there need no walk)" store OsdSetup text
+property find_index_more : text = "" page "Find" label "Also index these folders (separated by ;, e.g. /mnt/data)" store OsdSetup text
 # (all folders' settings: class:OsdFolder's, object-properties-design.md 2.2)
 method osdQueryFoldersHidden() -> string
 method osdSetFoldersHidden(string on) -> bool

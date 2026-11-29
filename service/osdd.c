@@ -691,23 +691,26 @@ void prepare_done(void *arg)    /* loop */
 /* A batch of a search's results, as a "found" event to the client that
  * asked (the search's ID as its sub). */
 void found(void *arg, int64_t find, const osd_found *items, size_t n, bool done, uint64_t scanned, bool truncated,
-                  int err)
+                  int err, bool indexed)
 {
     struct client *c = arg;
     if (c->dead) {
         if (!done) osd_find_cancel(find);   /* nobody reads it any more */
     } else {
         cbuf b;
-        event_head(&b, "found", find, 4 + (err != 0));
+        event_head(&b, "found", find, 5 + (err != 0));
         cb_text(&b, "items");
         cb_array(&b, n);
         for (size_t i = 0; i < n; i++) {
-            cb_map(&b, 4);
+            cb_map(&b, 4 + (items[i].title != NULL) + (items[i].cls != NULL));
             cb_text(&b, "path"); cb_text(&b, items[i].path);
             cb_text(&b, "type"); cb_text(&b, items[i].type);
             cb_text(&b, "size"); cb_int(&b, items[i].size);
             cb_text(&b, "mtime"); cb_int(&b, items[i].mtime);
+            if (items[i].title) { cb_text(&b, "title"); cb_text(&b, items[i].title); }
+            if (items[i].cls) { cb_text(&b, "class"); cb_text(&b, items[i].cls); }
         }
+        cb_text(&b, "indexed"); cb_bool(&b, indexed);
         cb_text(&b, "done"); cb_bool(&b, done);
         cb_text(&b, "scanned"); cb_uint(&b, scanned);
         cb_text(&b, "truncated"); cb_bool(&b, truncated);
@@ -839,7 +842,8 @@ int main(int argc, char **argv)
         osd_messages_init(mf);
     }
     osd_listing_init(loop);
-    osd_find_init(loop);
+    osd_find_init(loop, db);
+    osd_findidx_init(env.state_dir);
     osd_jobs_init(loop, db, env.identity);
     osd_launch_init(loop, on_in_use);
     osd_templates_init();
@@ -864,6 +868,7 @@ int main(int argc, char **argv)
     /* Running jobs pause and are journaled; they resume at the next start
      * (design: logout). */
     osd_find_shutdown();
+    osd_findidx_shutdown();
     osd_jobs_shutdown(true);
     /* The jobs' last progress events (no subscribers remain to hear them). */
     osdo_loop_run_until_idle(loop, 1000);

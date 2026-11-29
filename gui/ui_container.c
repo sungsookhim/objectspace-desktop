@@ -814,7 +814,8 @@ static void draw_details_row(ui_container *c, cairo_t *cr, size_t i, ui_rect r, 
         if (x[4] - x[3] > 4) {   /* its type: Folder, Program, or its file's extension */
             char ty[40];
             const char *dot = strrchr(nm, '.');
-            if (it.kind == UI_KIND_FOLDER) snprintf(ty, sizeof ty, "Folder");
+            if (it.shadow) snprintf(ty, sizeof ty, "Shadow");
+            else if (it.kind == UI_KIND_FOLDER) snprintf(ty, sizeof ty, "Folder");
             else if (it.kind == UI_KIND_PROGRAM) snprintf(ty, sizeof ty, "Program");
             else if (nm[0] == '\x01') snprintf(ty, sizeof ty, "Object");
             else if (dot && dot != nm && dot[1]) {
@@ -825,12 +826,13 @@ static void draw_details_row(ui_container *c, cairo_t *cr, size_t i, ui_rect r, 
         }
         if (it.detailed) {
             char sz[32], dt[32];
-            if (it.kind == UI_KIND_FOLDER) sz[0] = 0;
+            if (it.kind == UI_KIND_FOLDER || it.shadow) sz[0] = 0;
             else snprintf(sz, sizeof sz, "%lld", (long long)it.size);
             time_t t = (time_t)it.mtime;
             struct tm tm;
             localtime_r(&t, &tm);
-            strftime(dt, sizeof dt, "%Y-%m-%d %H:%M", &tm);
+            if (it.mtime) strftime(dt, sizeof dt, "%Y-%m-%d %H:%M", &tm);
+            else dt[0] = 0;   /* (none known: an object with no file) */
             double w = ui_text_width(c->font, sz);
             if (x[5] - x[4] > 4) ui_text_draw(cr, c->font, x[5] - 10 - w, base, sz, 0);   /* sizes align right */
             if (x[6] - x[5] > 4) ui_text_draw(cr, c->font, x[5], base, dt, x[6] - x[5] - 4);

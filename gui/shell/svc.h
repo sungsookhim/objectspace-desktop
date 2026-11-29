@@ -65,6 +65,9 @@ void svc_job_cancel(int64_t job);
 void svc_subscribe_jobs(svc_fn fn, void *arg);
 /* A search (G4): replies {find: ID}; the matches come as "found" events
  * with that ID as their sub (svc_on_event). kind: any, folder, file, program. */
+/* ... with a class and a setting (0.8; NULL: none) */
+void svc_find2(const char *folder, const char *name, bool subfolders, const char *kind, const char *cls, const char *setting,
+               const char *value, int64_t limit, svc_fn fn, void *arg);
 void svc_find(const char *folder, const char *name, bool subfolders, const char *kind, int64_t limit, svc_fn fn, void *arg);
 void svc_find_cancel(int64_t find);
 void svc_layout(const char *folder, svc_fn fn, void *arg);

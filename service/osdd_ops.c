@@ -89,8 +89,10 @@ static bool op_find(struct client *c, int64_t id, const char *op, cv *msg)
         reply_error(c, id, "bad request", "find: kind is any, folder, file or program");
         return false;
     }
+    const cv *ix = cv_get(msg, "index");
+    osd_find_more more = { cv_text(msg, "class"), cv_text(msg, "setting"), cv_text(msg, "value"), !ix || ix->k != CV_BOOL || ix->b };
     c->refs++;   /* until the last batch */
-    int64_t fid = osd_find_start(folder, name ? name : "", sub && sub->k == CV_BOOL && sub->b, k, (size_t)limit, found, c);
+    int64_t fid = osd_find_start2(folder, name ? name : "", sub && sub->k == CV_BOOL && sub->b, k, (size_t)limit, &more, found, c);
     cbuf b;
     cb_init(&b);
     cb_map(&b, 3);
@@ -99,6 +101,20 @@ static bool op_find(struct client *c, int64_t id, const char *op, cv *msg)
     cb_text(&b, "result"); cb_map(&b, 1); cb_text(&b, "find"); cb_int(&b, fid);
     send_frame(c, &b);
     cb_free(&b);
+    return false;
+}
+
+/* find_index: {act:"status"|"refresh"} -> status text (0.8) */
+static bool op_find_index(struct client *c, int64_t id, const char *op, cv *msg)
+{
+    (void)op;
+    const char *act = cv_text(msg, "act");
+    if (act && !strcmp(act, "refresh")) osd_findidx_refresh();
+    char st[PATH_MAX + 256];
+    osd_findidx_status(st, sizeof st);
+    struct simple *s = calloc(1, sizeof *s);
+    s->c = c; s->id = id; c->refs++;
+    reply_simple_ok(s, st);
     return false;
 }
 
@@ -632,6 +648,7 @@ static const struct op_def ops[] = {
     { "share", op_share },   /* (0.8: Disconnect, Forget) */
     { "connect", op_connect },
     { "undo", op_undo },
+    { "find_index", op_find_index },
     { "undo_peek", op_undo },   /* (0.8: Connect to a share) */
     { "drives", op_drives },
     { "restore", op_restore },

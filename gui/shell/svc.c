@@ -648,6 +648,22 @@ void svc_find(const char *folder, const char *name, bool subfolders, const char 
     send_req(o, id, fn, arg);
 }
 
+void svc_find2(const char *folder, const char *name, bool subfolders, const char *kind, const char *cls, const char *setting,
+               const char *value, int64_t limit, svc_fn fn, void *arg)
+{
+    int64_t id;
+    struct out *o = begin("find", 5 + (cls != NULL) + (setting != NULL) + (setting && value), &id);
+    cb_text(&o->b, "folder"); cb_text(&o->b, folder);
+    cb_text(&o->b, "name"); cb_text(&o->b, name);
+    cb_text(&o->b, "subfolders"); cb_bool(&o->b, subfolders);
+    cb_text(&o->b, "kind"); cb_text(&o->b, kind);
+    cb_text(&o->b, "limit"); cb_int(&o->b, limit);
+    if (cls) { cb_text(&o->b, "class"); cb_text(&o->b, cls); }
+    if (setting) { cb_text(&o->b, "setting"); cb_text(&o->b, setting); }
+    if (setting && value) { cb_text(&o->b, "value"); cb_text(&o->b, value); }
+    send_req(o, id, fn, arg);
+}
+
 void svc_find_cancel(int64_t find)
 {
     int64_t id;
