@@ -18,6 +18,7 @@
 #define _GNU_SOURCE
 #include "osdd.h"
 
+#include <pwd.h>
 #include <ctype.h>
 #include <dirent.h>
 #include <poll.h>
@@ -586,8 +587,16 @@ static int run_gio_mount(struct conn_req *q, char *out, size_t on, bool *asked_p
     posix_spawn_file_actions_adddup2(&fa, o[1], 1);
     posix_spawn_file_actions_adddup2(&fa, o[1], 2);
     char *argv[] = { "gio", "mount", q->address, NULL };
+    /* its prompts in English, whatever the session's language (they are read) */
+    char *envp[512];
+    size_t ne = 0;
+    for (char **v = environ; *v && ne < 509; v++)
+        if (strncmp(*v, "LC_ALL=", 7) && strncmp(*v, "LC_MESSAGES=", 12) && strncmp(*v, "LANGUAGE=", 9)) envp[ne++] = *v;
+    envp[ne++] = "LC_MESSAGES=C.UTF-8";
+    envp[ne++] = "LANGUAGE=C";
+    envp[ne] = NULL;
     pid_t pid;
-    int e = posix_spawnp(&pid, "gio", &fa, NULL, argv, environ);
+    int e = posix_spawnp(&pid, "gio", &fa, NULL, argv, envp);
     posix_spawn_file_actions_destroy(&fa);
     close(in[0]);
     close(o[1]);
@@ -607,7 +616,16 @@ static int run_gio_mount(struct conn_req *q, char *out, size_t on, bool *asked_p
             len += (size_t)k;
             out[len] = 0;
         }
-        if ((double)time(NULL) - t0 > 60) { kill(pid, SIGTERM); snprintf(q->code, sizeof q->code, "failed"); break; }
+        if ((double)time(NULL) - t0 > 60) {
+            kill(pid, SIGTERM);
+            snprintf(q->code, sizeof q->code, "failed");
+            /* what it waited on, said (and in osdd's log) */
+            const char *last = out + (len > 300 ? len - 300 : 0);
+            while (*last == '\n' || *last == ' ') last++;
+            snprintf(q->err, sizeof q->err, "It took too long; the server did not answer.%s%s", *last ? " gio said: " : "", last);
+            fprintf(stderr, "osdd: connect %s: no answer in 60 s; gio said: %s\n", q->address, out);
+            break;
+        }
         /* its questions, each answered once as it is asked */
         const char *tail = out + seen;
         char ans[400];
@@ -839,6 +857,15 @@ static void connect_work(void *arg)
              host, rest);
     /* sftp, dav, ftp: the user given in the address (gio asks only SMB
      * for one; the owner's: sftp://localhost waited, sftp://user@localhost did not) */
+    if (strcmp(scheme, "smb") && strcmp(scheme, "nfs") && !user[0] && !strcmp(scheme, "sftp")) {
+        /* sftp without a user: the login's (the owner's: sftp://localhost
+         * waited, sftp://user@localhost connected) */
+        struct passwd *pw = getpwuid(getuid());
+        if (pw && pw->pw_name) {
+            snprintf(user, sizeof user, "%s", pw->pw_name);
+            snprintf(q->remembered, sizeof q->remembered, "%s://%s@%s%s", scheme, user, host, rest);
+        }
+    }
     if (strcmp(scheme, "smb") && !strchr(q->address, '@') && user[0]) snprintf(q->address, sizeof q->address, "%s", q->remembered);
     if (q->keyfile[0] && !add_key(q)) return;   /* (sftp: the key in the SSH agent first) */
     char before[8192], after[8192], out[8192];

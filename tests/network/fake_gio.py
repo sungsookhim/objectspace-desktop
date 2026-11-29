@@ -10,6 +10,7 @@ takes the folder away; "secret-tool store|clear ATTRS" keep the keyring in
 $T/keyring. Every call logged in $T/gio.log."""
 import os
 import sys
+import time
 
 T = os.environ["T"]
 GVFS = os.environ["OSD_GVFS_DIR"]
@@ -44,6 +45,11 @@ if "nohost" in addr:
     print("gio: %s: Failed to retrieve share list from server: Name or service not known" % addr, flush=True)
     sys.exit(2)
 if addr.rstrip("/") == "smb://filer":   # a server alone: its shares to browse, no folder (as gvfs)
+    sys.exit(0)
+if "hanghost" in addr:   # (the owner's VM: no user in the address, no answer)
+    if "@" not in addr:
+        time.sleep(600)
+    os.makedirs(GVFS + "/sftp:host=hanghost", exist_ok=True)
     sys.exit(0)
 if "newhost" in addr:   # an unknown computer: asked about first
     print("The identity of the remote computer (newhost) is unknown.\nThis happens when you log in to a computer the first time.", flush=True)
