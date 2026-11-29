@@ -160,15 +160,16 @@ r = c.request(op="connect", address="smb://filer/secure", user="alice", password
 check("... the right one: connected", r.get("ok") and "share=secure" in r["result"]["folder"], r)
 kr = open(T + "/keyring").read() if os.path.exists(T + "/keyring") else ""
 check("Connect and remember: the password in the keyring, as GNOME's Files keeps it", "protocol smb server filer user alice\tsecret" in kr, kr)
-it = wait_list(c, NET, lambda it: "secure on filer" in it)
+it = wait_list(c, NET, lambda it: (it.get("secure on filer") or {}).get("icon") == "theme:drive-net-key")
 sec = it.get("secure on filer", {})
+check("its icon: lit (connected), a key on it (its password remembered)", sec.get("icon") == "theme:drive-net-key", sec)
 m = [x.get("label") for x in c.request(op="menu", target=sec.get("name", "").lstrip("\x01")).get("result") or []]
 check("its menu: Disconnect, Forget", "Disconnect" in m and "Forget" in m, m)
 r = c.request(op="share", target=sec.get("name", "").lstrip("\x01"), action="disconnect")
 time.sleep(1.5)
-it = wait_list(c, NET, lambda it: (it.get("secure on filer") or {}).get("icon") == "theme:drive-net-off")
+it = wait_list(c, NET, lambda it: (it.get("secure on filer") or {}).get("icon") == "theme:drive-net-off-key")
 sec = it.get("secure on filer", {})
-check("disconnected: still in Network (remembered), its icon dark", sec.get("icon") == "theme:drive-net-off", sec)
+check("disconnected: still in Network (remembered), its LED dark, its key still on", sec.get("icon") == "theme:drive-net-off-key", sec)
 m = [x.get("label") for x in c.request(op="menu", target=sec.get("name", "").lstrip("\x01")).get("result") or []]
 check("... its menu: Connect, Forget", "Connect" in m and "Forget" in m and "Disconnect" not in m, m)
 r = c.request(op="open", target=sec.get("name", "").lstrip("\x01"))
@@ -179,6 +180,7 @@ check("Forget: its password out of the keyring", r.get("ok") and "user alice" no
 time.sleep(1.5)
 it = listing(c, NET)
 check("... and, still connected, shown as any share (not remembered)", "secure on filer" in it, sorted(it))
+check("... its icon: lit, no key (nothing remembered)", (it.get("secure on filer") or {}).get("icon") == "theme:drive-net", it.get("secure on filer"))
 
 # the owner's: a server's address alone, an unknown computer, the user from the dialog
 r = c.request(op="connect", address="smb://filer", remember=False)
@@ -194,13 +196,13 @@ r = c.request(op="connect", address="smb://filer/team", user="alice", password="
 it = wait_list(c, NET, lambda it: "team on filer" in it)
 tm = it.get("team on filer", {})
 c.request(op="share", target=tm.get("name", "").lstrip("\x01"), action="disconnect")
-it = wait_list(c, NET, lambda it: (it.get("team on filer") or {}).get("icon") == "theme:drive-net-off")
+it = wait_list(c, NET, lambda it: (it.get("team on filer") or {}).get("icon") == "theme:drive-net-off-key")
 r = c.request(op="open", target=it["team on filer"]["name"].lstrip("\x01"))
 time.sleep(2.5)
 it = listing(c, NET)
 n = sum(1 for x in it.values() if x.get("title") == "team on filer")
 check("connected again from its object (the address now with the user): still one object, lit", r.get("ok") and n == 1
-      and it["team on filer"].get("icon") == "theme:drive-net", (r, n, it.get("team on filer")))
+      and it["team on filer"].get("icon") == "theme:drive-net-key", (r, n, it.get("team on filer")))
 # network resources as templates (0.8 step 10)
 TPL = os.environ["OSD_TEMPLATES_DIR"]
 tl = listing(c, TPL)

@@ -249,7 +249,8 @@ void osd_trash_icon(const char *files, char *out, size_t n)
     if (!out[0]) osd_default_icon(full ? "trash-full.png" : "trash-empty.png", out, n);
 }
 
-/* A drive's icon: its kind's, lit when mounted (v0.2-design 5). */
+/* A drive's icon: its kind's, lit when mounted (v0.2-design 5); a share's
+ * LED lit while connected, a key on it when its password is remembered. */
 static void drive_icon(const osd_loaded *ld, char *out, size_t n)
 {
     const osd_props *dp = props_of(ld, "OsdDrive");
@@ -258,7 +259,7 @@ static void drive_icon(const osd_loaded *ld, char *out, size_t n)
     char name[64];
     if (dp && osd_props_str(dp, "uuid", &u) && !strncmp(u, "net:", 4)) {   /* a network share (0.8): lit while connected */
         osd_volume v;
-        snprintf(out, n, "theme:%s", osd_volume_for_uuid(u, &v) ? "drive-net" : "drive-net-off");
+        snprintf(out, n, "theme:drive-net%s%s", osd_volume_for_uuid(u, &v) ? "" : "-off", share_has_key(u) ? "-key" : "");
         free(u);
         return;
     }

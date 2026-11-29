@@ -173,6 +173,8 @@ void osd_set_root_session(bool on);
 void osd_volumes_replace(osd_volumes *vs);    /* loop; takes ownership */
 bool osd_volume_for_path(const char *path, osd_volume *out);
 bool osd_volume_for_uuid(const char *uuid, osd_volume *out);
+/* A network share's password in the keyring (osdd's network sync; any thread) */
+bool share_has_key(const char *uuid);
 void osd_volumes_snapshot(osd_volumes *out);
 /* A path on a file system that takes no user attributes (FAT, GNOME's
  * FUSE shares, most SMB mounts): its objects' state is in the database. */

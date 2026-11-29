@@ -1063,14 +1063,42 @@ def d_disk(c, on, root=False):
     lamp(c, 36.2, 48, 16, on, 6)
 
 
-def d_net(c, on, plus=False):
+LED_OFF = (40, 78, 48)
+
+
+def net_led(c, on):
+    """A share's state (0.8, the owner's): a big green LED on its front, lit
+    while connected (logged in), dark green when not."""
+    r = 13 if c.small else 9
+    c.on_y(36.2, circ(44, 16, r + 3, 20), DARK, edge=False)                  # its bezel
+    c.on_y(36.3, circ(44, 16, r, 20), LCD_ON if on else LED_OFF, edge=False)
+    if on:                                                                     # its shine
+        c.on_y(36.4, circ(44 - r * 0.35, 16 + r * 0.35, r * 0.35, 10), (220, 255, 226), edge=False)
+
+
+def net_key(c):
+    """Its password remembered (0.8, the owner's): a gold key lying on the
+    top, at the right."""
+    s = 1.2 if c.small else 1.0
+    bx, by = (38, -22) if c.small else (40, -8)                                # the bow (small: back, clear of the LED)
+    c.prism(ellipse(bx, by, 13 * s, 13 * s, 16), 32, 5, YELLOW)
+    c.on_z(37.1, ellipse(bx, by, 5 * s, 5 * s, 12), (186, 188, 194), edge=False)
+    c.prism(rect(bx - 3.5 * s, bx + 3.5 * s, by + 11 * s, by + 40 * s), 32, 5, YELLOW)   # the shaft
+    c.prism(rect(bx + 3 * s, bx + 11 * s, by + 28 * s, by + 33 * s), 32, 5, YELLOW)     # the bit
+    c.prism(rect(bx + 3 * s, bx + 9 * s, by + 35 * s, by + 40 * s), 32, 5, YELLOW)
+
+
+def d_net(c, on, plus=False, key=False):
     """A network share: a disk with a globe on it (Connect to a share: a
-    green plus beside the globe)."""
+    green plus beside the globe); its LED lit while connected, a key on it
+    when its password is remembered."""
     c.box(-64, 64, -36, 36, 0, 32, (186, 188, 194))
     for x in range(-52, -12, 9):
         c.on_y(36.1, sq(x, x + 4, 8, 24), PLASTIC_D, edge=False)
-    lamp(c, 36.2, 48, 16, on, 6)
-    globe(c, -8 if plus else 0, -4, 32, 26 if c.small else 24)
+    if plus: lamp(c, 36.2, 48, 16, on, 6)
+    else: net_led(c, on)
+    globe(c, -8 if plus or key else 0, -4, 32, 26 if c.small else 24)
+    if key: net_key(c)
     if plus:
         pl = [(-5, -16), (5, -16), (5, -5), (16, -5), (16, 5), (5, 5), (5, 16), (-5, 16), (-5, 5), (-16, 5), (-16, -5), (-5, -5)]
         c.prism([(x + 44, y + 10) for x, y in pl], 32, 10, GREEN)
@@ -1158,6 +1186,8 @@ for kind, title, fn in (("disk", "Disk", lambda c, on: d_disk(c, on)), ("root", 
     SET_E.append((f"drive-{kind}", title, lambda c, fn=fn: fn(c, True)))
     SET_E.append((f"drive-{kind}-off", title + " (not mounted)", lambda c, fn=fn: fn(c, False)))
 SET_E += [("drive-net", "Network share", lambda c: d_net(c, True)), ("drive-net-off", "Network share (not connected)", lambda c: d_net(c, False)),
+          ("drive-net-key", "Network share (password remembered)", lambda c: d_net(c, True, key=True)),
+          ("drive-net-off-key", "Network share (not connected, password remembered)", lambda c: d_net(c, False, key=True)),
           ("net-connect", "Connect to a share", lambda c: d_net(c, True, True))]
 SET_E += [("sys-lockup", "Lockup", sys_lock), ("sys-find", "Find", sys_find), ("sys-shutdown", "Shut down", sys_power),
           ("sys-windows", "Window list", sys_windows), ("sys-logoff", "Log off", sys_logoff)]

@@ -6,7 +6,7 @@ name): "gio mount ADDRESS" mounts into OSD_GVFS_DIR as GNOME's would (a
 folder named as gvfs names them), asking for a user, a domain and a
 password as gio does for a share that needs one (smb://filer/secure:
 alice, secret; unless the keyring holds alice's); "gio mount -u PATH"
-takes the folder away; "secret-tool store|clear ATTRS" keep the keyring in
+takes the folder away; "secret-tool store|clear|lookup ATTRS" keep the keyring in
 $T/keyring. Every call logged in $T/gio.log."""
 import os
 import sys
@@ -30,6 +30,13 @@ if me == "secret-tool":
         lines = open(T + "/keyring").read().splitlines() if os.path.exists(T + "/keyring") else []
         with open(T + "/keyring", "w") as f:
             f.writelines(l + "\n" for l in lines if not l.startswith(key))
+    elif op == "lookup":   # (its password, if there is one: the icon's key)
+        key = " ".join(attrs)
+        lines = open(T + "/keyring").read().splitlines() if os.path.exists(T + "/keyring") else []
+        pw = [l.split("\t", 1)[1] for l in lines if l.startswith(key) and "\t" in l]
+        if not pw:
+            sys.exit(1)
+        sys.stdout.write(pw[0])
     sys.exit(0)
 
 if sys.argv[1] == "list":   # a server's shares

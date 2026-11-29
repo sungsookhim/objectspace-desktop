@@ -75,6 +75,26 @@ bool share_query(const char *uuid, osd_drive_state *st, bool details)
     return true;
 }
 
+/* ---- whose password the keyring holds (0.8, the owner's: a key on the
+ * share's icon): looked up in the network sync, kept for listings */
+
+struct share_key { char uuid[OSD_VOLID_MAX]; };
+static struct share_key *share_keys;
+static size_t nshare_keys;
+static pthread_mutex_t share_keys_mu = PTHREAD_MUTEX_INITIALIZER;
+
+bool share_has_key(const char *uuid)
+{
+    bool has = false;
+    pthread_mutex_lock(&share_keys_mu);
+    for (size_t i = 0; i < nshare_keys && !has; i++) has = !strcmp(share_keys[i].uuid, uuid);
+    pthread_mutex_unlock(&share_keys_mu);
+    return has;
+}
+
+enum { KR_CLEAR, KR_STORE, KR_LOOKUP };
+static bool keyring_run(int mode, const char *address, const char *pass);
+
 /* ---- the Network folder kept in step with the shares mounted */
 
 /* connect: a connection made from Objectspace (step 4): kept in Network
@@ -98,6 +118,8 @@ struct net_sync {
     size_t nshadows;
     struct mark *marks;
     size_t nmarks;
+    struct share_key *keys;   /* (the keyring's, looked up: the cache's next) */
+    size_t nkeys;
 };
 
 static bool net_syncing, net_again;
@@ -259,6 +281,15 @@ static void net_sync_work(void *arg)
         }
         if (!o->parked) net_event(j, o->id, 'p');   /* gone: to be parked (on the loop: net_sync_done) */
     }
+    /* whose password the keyring holds: a connection's address, its object
+     * new or known (a share just connected: its mark's) */
+    for (size_t k = 0; k < j->nobjs + j->nmarks; k++) {
+        const char *uuid = k < j->nobjs ? j->objs[k].uuid : j->marks[k - j->nobjs].uuid;
+        const char *addr = k < j->nobjs ? j->objs[k].connect : j->marks[k - j->nobjs].address;
+        if (!uuid[0] || !addr[0] || !keyring_run(KR_LOOKUP, addr, NULL)) continue;
+        j->keys = realloc(j->keys, (j->nkeys + 1) * sizeof *j->keys);
+        snprintf(j->keys[j->nkeys++].uuid, sizeof j->keys->uuid, "%s", uuid);
+    }
 }
 
 static void net_sync_done(void *arg)
@@ -286,6 +317,11 @@ static void net_sync_done(void *arg)
         for (size_t k = 0; k < nmarks; k++)
             if (!strcmp(marks[k].uuid, j->marks[m].uuid)) { marks[k] = marks[--nmarks]; break; }
     free(j->marks);
+    pthread_mutex_lock(&share_keys_mu);
+    free(share_keys);
+    share_keys = j->keys;
+    nshare_keys = j->nkeys;
+    pthread_mutex_unlock(&share_keys_mu);
     drives_broadcast();   /* (shares' icons, lit or not: connected, disconnected) */
     osd_volumes_free(&j->vs);
     free(j->objs);
@@ -818,11 +854,13 @@ static int run_gio_mount(struct conn_req *q, char *out, size_t on, bool *asked_p
 
 /* the keyring's network password, as GNOME's Files keeps it (gvfs finds it
  * there when it connects again: no asking) */
-static void keyring(bool store, const char *address, const char *pass)
+/* (KR_LOOKUP: true if the keyring has its password, which is not read) */
+static bool keyring_run(int mode, const char *address, const char *pass)
 {
+    bool store = mode == KR_STORE;
     char scheme[32], host[256], user[256], dom[128], rest[PATH_MAX];
     parse_address(address, scheme, sizeof scheme, host, sizeof host, user, sizeof user, dom, sizeof dom, rest, sizeof rest);
-    if (!host[0] || !user[0]) return;
+    if (!host[0] || !user[0]) return false;
     char *colon = strchr(host, ':');
     if (colon) *colon = 0;
     char label[PATH_MAX + 32];
@@ -830,19 +868,21 @@ static void keyring(bool store, const char *address, const char *pass)
     char *argv[16];
     int n = 0;
     argv[n++] = "secret-tool";
-    argv[n++] = store ? "store" : "clear";
+    argv[n++] = store ? "store" : mode == KR_LOOKUP ? "lookup" : "clear";
     if (store) { argv[n++] = "--label"; argv[n++] = label; }
     argv[n++] = "protocol"; argv[n++] = scheme;
     argv[n++] = "server"; argv[n++] = host;
     argv[n++] = "user"; argv[n++] = user;
     if (dom[0]) { argv[n++] = "domain"; argv[n++] = dom; }
     argv[n] = NULL;
-    int in[2];
-    if (pipe2(in, O_CLOEXEC)) return;
+    int in[2], out[2] = { -1, -1 };
+    if (pipe2(in, O_CLOEXEC)) return false;
+    if (mode == KR_LOOKUP && pipe2(out, O_CLOEXEC)) { close(in[0]); close(in[1]); return false; }
     posix_spawn_file_actions_t fa;
     posix_spawn_file_actions_init(&fa);
     posix_spawn_file_actions_adddup2(&fa, in[0], 0);
-    posix_spawn_file_actions_addopen(&fa, 1, "/dev/null", O_WRONLY, 0);
+    if (mode == KR_LOOKUP) posix_spawn_file_actions_adddup2(&fa, out[1], 1);
+    else posix_spawn_file_actions_addopen(&fa, 1, "/dev/null", O_WRONLY, 0);
     posix_spawn_file_actions_addopen(&fa, 2, "/dev/null", O_WRONLY, 0);
     pid_t pid;
     int e = posix_spawnp(&pid, "secret-tool", &fa, NULL, argv, environ);
@@ -850,7 +890,23 @@ static void keyring(bool store, const char *address, const char *pass)
     close(in[0]);
     if (!e && store && pass) { ssize_t w = write(in[1], pass, strlen(pass)); (void)w; }
     close(in[1]);
-    if (!e) waitpid(pid, NULL, 0);
+    bool found = false;
+    if (out[1] >= 0) {
+        close(out[1]);
+        char b[64];   /* (only whether there is one: the password itself not kept) */
+        ssize_t r;
+        while ((r = read(out[0], b, sizeof b)) > 0) found = true;
+        explicit_bzero(b, sizeof b);
+        close(out[0]);
+    }
+    int st = 1;
+    if (!e) waitpid(pid, &st, 0);
+    return !e && found && WIFEXITED(st) && WEXITSTATUS(st) == 0;
+}
+
+static void keyring(bool store, const char *address, const char *pass)
+{
+    keyring_run(store ? KR_STORE : KR_CLEAR, address, pass);
 }
 
 /* "already mounted", in English or in the session's language: GNOME's
