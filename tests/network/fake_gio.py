@@ -46,6 +46,20 @@ if "nohost" in addr:
     sys.exit(2)
 if addr.rstrip("/") == "smb://filer":   # a server alone: its shares to browse, no folder (as gvfs)
     sys.exit(0)
+if addr.endswith("filer/team"):   # its folder named with the user only when the address has one (the owner's twin)
+    if "alice@" not in addr:
+        sys.stdout.write("User [nobody]: "); sys.stdout.flush()
+        user = sys.stdin.readline().strip()
+        sys.stdout.write("Domain [WORKGROUP]: "); sys.stdout.flush()
+        sys.stdin.readline()
+    kr = open(T + "/keyring").read() if os.path.exists(T + "/keyring") else ""
+    if not ("alice@" in addr and "server filer user alice\tsecret" in kr):   # (the keyring's, as gvfs takes it)
+        sys.stdout.write("Password: "); sys.stdout.flush()
+        if sys.stdin.readline().strip() != "secret":
+            print("gio: %s: Failed to mount Windows share: Permission denied" % addr, flush=True)
+            sys.exit(2)
+    os.makedirs(GVFS + "/smb-share:server=filer,share=team" + (",user=alice" if "alice@" in addr else ""), exist_ok=True)
+    sys.exit(0)
 if "hanghost" in addr:   # (the owner's VM: no user in the address, no answer)
     if "@" not in addr:
         time.sleep(600)

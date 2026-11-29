@@ -127,6 +127,31 @@ static void net_collect(const char *vol, const char *id, void *user)
     j->objs[j->nobjs++] = o;
 }
 
+/* one share, whoever it was connected as: "net:smb://dom;u@host/s" and
+ * "smb://host/s" alike (the owner's: connected first without the user in
+ * the address, again from its object with it: two objects) */
+static void share_key(const char *a, char *out, size_t n)
+{
+    if (!strncmp(a, "net:", 4)) a += 4;
+    const char *s = strstr(a, "://");
+    if (!s) { snprintf(out, n, "%s", a); return; }
+    const char *h = s + 3, *slash = strchr(h, '/'), *at = strchr(h, '@');
+    if (at && (!slash || at < slash)) h = at + 1;
+    snprintf(out, n, "%.*s%s", (int)(s + 3 - a), a, h);
+    for (char *p = out; *p && *p != '/'; p++) *p = (char)tolower((unsigned char)*p);
+    size_t l = strlen(out);
+    while (l > 8 && out[l - 1] == '/') out[--l] = 0;
+}
+
+static bool same_share(const char *a, const char *b)
+{
+    if (!a[0] || !b[0]) return false;
+    char ka[PATH_MAX], kb[PATH_MAX];
+    share_key(a, ka, sizeof ka);
+    share_key(b, kb, sizeof kb);
+    return !strcmp(ka, kb);
+}
+
 static void net_event(struct net_sync *j, const char *id, char kind)
 {
     j->ev = realloc(j->ev, (j->nev + 1) * sizeof *j->ev);
@@ -165,6 +190,16 @@ static void net_sync_work(void *arg)
         struct share_obj *o = NULL;
         for (size_t k = 0; k < j->nobjs && !o; k++)
             if (!j->objs[k].seen && !strcmp(j->objs[k].uuid, v->uuid)) o = &j->objs[k];
+        for (int pass = 0; pass < 2 && !o; pass++)   /* the same share as another user: a remembered one first */
+            for (size_t k = 0; k < j->nobjs && !o; k++) {
+                struct share_obj *w = &j->objs[k];
+                if (w->seen || (pass == 0 && !w->connect[0])) continue;
+                if (same_share(w->uuid, v->uuid) || same_share(w->connect, v->uuid)) {
+                    o = w;
+                    put_str(j->vol, o->id, "OsdDrive", "uuid", v->uuid);
+                    snprintf(o->uuid, sizeof o->uuid, "%s", v->uuid);
+                }
+            }
         char newid[OSD_ID_LEN + 1];
         const char *mark = NULL;   /* (a connection just made from Objectspace: remembered) */
         for (size_t m = 0; m < j->nmarks && !mark; m++) if (!strcmp(j->marks[m].uuid, v->uuid)) mark = j->marks[m].address;
@@ -185,6 +220,16 @@ static void net_sync_work(void *arg)
         struct share_obj *o = &j->objs[k];
         if (o->seen) continue;
         char newid[OSD_ID_LEN + 1];
+        bool twin = false;   /* (a second object of a share shown already: made before the fix) */
+        for (size_t i = 0; i < j->vs.n && !twin; i++)
+            twin = osd_volume_is_net(&j->vs.v[i]) && (same_share(o->uuid, j->vs.v[i].uuid) || same_share(o->connect, j->vs.v[i].uuid));
+        for (size_t i = 0; i < j->nobjs && !twin; i++)
+            twin = i < k && !j->objs[i].seen && j->objs[i].connect[0] && (same_share(o->uuid, j->objs[i].uuid) || same_share(o->connect, j->objs[i].connect));
+        if (twin) {
+            if (o->connect[0]) put_str(j->vol, o->id, "OsdShare", "connect", "");
+            if (!o->parked) net_event(j, o->id, 'p');
+            continue;
+        }
         if (o->connect[0]) {   /* a connection of the user's: stays in Network, not connected (its icon dark) */
             if (o->parked && osd_central_move(o->id, j->vol, j->fid, false, newid) == 0) net_event(j, o->id, 'c');
             continue;
