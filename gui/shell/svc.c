@@ -582,6 +582,16 @@ void svc_job_start(const char *kind, int64_t selection, const char *dest, const 
     send_req(o, id, fn, arg);
 }
 
+void svc_fits(int64_t selection, const char *dest, const char *kind, svc_fn fn, void *arg)
+{
+    int64_t id;
+    struct out *o = begin("fits", 3, &id);
+    cb_text(&o->b, "selection"); cb_int(&o->b, selection);
+    cb_text(&o->b, "dest"); cb_text(&o->b, dest);
+    cb_text(&o->b, "kind"); cb_text(&o->b, kind);
+    send_req(o, id, fn, arg);
+}
+
 void svc_vtrash(const char *target, svc_fn fn, void *arg)
 {
     int64_t id;

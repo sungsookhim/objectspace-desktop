@@ -293,6 +293,7 @@ struct xfer {
     int64_t *x, *y;          /* where each lands (if place) */
     bool place;
     size_t n;
+    int64_t sel;             /* (the selection, once made: room checked before the job) */
 };
 
 enum { DROP_MOVE, DROP_COPY, DROP_SHADOW };
@@ -480,6 +481,7 @@ void rename_new_now(struct folder *f);
 void create_another(struct folder *f, size_t i);
 void made_new(void *arg, const cv *reply);
 void decided(void *arg, int choice);
+void full_decided(void *arg, int choice);   /* no room: Retry, Skip, Cancel */
 void load_system_conf(void);
 void delete_request(struct folder *f, size_t i, bool permanent);
 bool dragged_onto_itself(struct folder *f, size_t item);

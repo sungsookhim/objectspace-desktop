@@ -359,6 +359,20 @@ void on_job_event(const cv *st)
         free(t);
         return;
     }
+    if (!strcmp(state, "needs-decision") && !t->asking && cv_text(st, "full")) {
+        /* no room for an item (0.8): its half-written copy is gone already */
+        const char *item = cv_text(st, "full"), *to = cv_text(st, "to"), *why = cv_text(st, "full_why");
+        char msg[1200];
+        snprintf(msg, sizeof msg, "There is no room for \"%s\" in %s: %s.\nMake room, then Retry; or Skip it and go on with the rest.",
+                 item, to ? to : "the folder", why && !strcmp(why, "quota") ? "your quota there is used up" : "the disk is full");
+        const char *buttons[] = { "Retry", "Skip", "Cancel" };
+        struct decide_ctx *d = malloc(sizeof *d);
+        d->job = id;
+        t->asking = true;
+        events_raise("alert.warning", "", "", (ui_rect){ 0, 0, 0, 0 });
+        last_dialog = ui_dialog_open(app, move ? "Move" : "Copy", msg, buttons, 3, 0, full_decided, d);
+        return;
+    }
     if (!strcmp(state, "needs-decision") && !t->asking) {
         const char *clash = cv_text(st, "conflict"), *to = cv_text(st, "to");
         char msg[1200];

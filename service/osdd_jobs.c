@@ -4,6 +4,8 @@
 #define _GNU_SOURCE
 #include "osdd.h"
 
+#include <ftw.h>
+
 /* ---- selections and jobs */
 
 void reply_value_cbor(struct client *c, int64_t id, cbuf *val)
@@ -110,8 +112,97 @@ bool no_delete_in(int64_t selection, char *why, size_t n)
     return x.hit;
 }
 
+/* ---- fits: {op:"fits", selection, dest, kind} -> {need, free, fits}
+ * (0.8): a copy's size (or a move's to another file system) against the
+ * free space where it goes, before it starts; the user told if it will
+ * not fit. A move within a file system needs no room. */
+struct fits_req {
+    struct client *c;
+    int64_t id, sel;
+    char dest[PATH_MAX];
+    bool move;
+    uint64_t need, free;
+    bool known;   /* (free space known: a network share may not say) */
+};
+
+static __thread uint64_t fits_sum;
+
+static int fits_add(const char *p, const struct stat *st, int flag, struct FTW *f)
+{
+    (void)p; (void)f;
+    if (flag == FTW_F && S_ISREG(st->st_mode)) fits_sum += (uint64_t)st->st_size;
+    else fits_sum += 4096;   /* (a folder, a link: a block) */
+    return 0;
+}
+
+struct fits_walk { struct fits_req *q; dev_t dest_dev; };
+
+static bool fits_one(const char *path, void *user)
+{
+    struct fits_walk *w = user;
+    struct stat st;
+    if (lstat(path, &st) < 0) return true;
+    if (w->q->move && st.st_dev == w->dest_dev) return true;   /* a rename: no room needed */
+    nftw(path, fits_add, 32, FTW_PHYS);
+    return true;
+}
+
+static void fits_work(void *arg)
+{
+    struct fits_req *q = arg;
+    struct stat ds;
+    struct statvfs vs;
+    if (stat(q->dest, &ds) < 0) return;
+    if (statvfs(q->dest, &vs) == 0 && vs.f_blocks > 0) {
+        q->known = true;
+        q->free = (uint64_t)vs.f_bavail * (uint64_t)vs.f_frsize;
+    }
+    if (!q->known) return;
+    fits_sum = 0;
+    struct fits_walk w = { q, ds.st_dev };
+    osd_selection_each(q->sel, fits_one, &w);
+    q->need = fits_sum;
+}
+
+static void fits_done(void *arg)
+{
+    struct fits_req *q = arg;
+    if (!q->c->dead) {
+        cbuf b;
+        cb_init(&b);
+        cb_map(&b, 3);
+        cb_text(&b, "id"); cb_int(&b, q->id);
+        cb_text(&b, "ok"); cb_bool(&b, true);
+        cb_text(&b, "result");
+        cb_map(&b, 3);
+        cb_text(&b, "need"); cb_uint(&b, q->need);
+        cb_text(&b, "free"); cb_uint(&b, q->free);
+        cb_text(&b, "fits"); cb_bool(&b, !q->known || q->need <= q->free);
+        send_frame(q->c, &b);
+        cb_free(&b);
+    }
+    client_unref(q->c);
+    free(q);
+}
+
 bool handle_jobs(struct client *c, int64_t id, const char *op, cv *msg)
 {
+    if (!strcmp(op, "fits")) {
+        const char *dest = cv_text(msg, "dest"), *kind = cv_text(msg, "kind");
+        int64_t sel = -1;
+        if (!dest || !cv_int(msg, "selection", &sel) || strlen(dest) >= PATH_MAX) {
+            reply_error(c, id, "bad request", "fits needs a selection and a dest");
+            return true;
+        }
+        struct fits_req *q = calloc(1, sizeof *q);
+        q->c = c; c->refs++;
+        q->id = id;
+        q->sel = sel;
+        q->move = kind && !strcmp(kind, "move");
+        snprintf(q->dest, sizeof q->dest, "%s", dest);
+        osdo_defer(loop, "fits", fits_work, fits_done, q);
+        return true;
+    }
     int64_t job = -1;
     cv_int(msg, "job", &job);
     if (!strcmp(op, "select")) {

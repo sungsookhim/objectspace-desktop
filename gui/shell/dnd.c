@@ -376,14 +376,55 @@ static void got_job(void *arg, const cv *reply)
     xfer_free(x);
 }
 
+static void start_xfer(struct xfer *x)
+{
+    struct folder *f = folder_by_id(x->folder);
+    for (size_t i = 0; f && x->place && i < x->n; i++) folder_pos_stored(f, &x->x[i], &x->y[i]);   /* (kept in the stored units) */
+    svc_job_start(x->kind, x->sel, x->dest, (const char *const *)x->names, x->x, x->y, x->place ? x->n : 0, got_job, x);
+}
+
+static void human_size(double v, char *out, size_t n)
+{
+    const char *u[] = { "bytes", "KB", "MB", "GB", "TB" };
+    int i = 0;
+    while (v >= 1024 && i < 4) { v /= 1024; i++; }
+    snprintf(out, n, i ? "%.1f %s" : "%.0f %s", v, u[i]);
+}
+
+static void fits_chosen(void *arg, int choice)
+{
+    struct xfer *x = arg;
+    if (choice == 0) start_xfer(x);   /* Copy anyway: it pauses when full (Retry, Skip, Cancel) */
+    else xfer_free(x);
+}
+
+/* Room checked before a copy starts (0.8): told if it will not fit */
+static void got_fits(void *arg, const cv *reply)
+{
+    struct xfer *x = arg;
+    const cv *res = reply ? cv_get(reply, "result") : NULL, *ok = res ? cv_get(res, "fits") : NULL;
+    if (!ok || ok->k != CV_BOOL || ok->b) { start_xfer(x); return; }
+    int64_t need = 0, free_ = 0;
+    cv_int(res, "need", &need);
+    cv_int(res, "free", &free_);
+    char a[32], b[32], msg[PATH_MAX + 300];
+    human_size((double)need, a, sizeof a);
+    human_size((double)free_, b, sizeof b);
+    bool move = !strcmp(x->kind, "move");
+    snprintf(msg, sizeof msg, "%s %s needs %s, but there is only %s free in %s.\n%s anyway? It will stop when the room runs out.",
+             move ? "Moving" : "Copying", x->n == 1 ? "this" : "these", a, b, x->dest, move ? "Move" : "Copy");
+    const char *buttons[] = { move ? "Move anyway" : "Copy anyway", "Cancel" };
+    last_dialog = ask(move ? "Move" : "Copy", msg, buttons, 2, 1, fits_chosen, x);
+}
+
 void got_sel(void *arg, const cv *reply)
 {
     struct xfer *x = arg;
     const cv *res = reply ? cv_get(reply, "result") : NULL;
     if (!res || res->k != CV_INT) { set_status(x->folder, "Cannot select the dragged objects"); xfer_free(x); return; }
-    struct folder *f = folder_by_id(x->folder);
-    for (size_t i = 0; f && x->place && i < x->n; i++) folder_pos_stored(f, &x->x[i], &x->y[i]);   /* (kept in the stored units) */
-    svc_job_start(x->kind, res->i, x->dest, (const char *const *)x->names, x->x, x->y, x->place ? x->n : 0, got_job, x);
+    x->sel = res->i;
+    if (!strcmp(x->kind, "copy") || !strcmp(x->kind, "move")) svc_fits(x->sel, x->dest, x->kind, got_fits, x);
+    else start_xfer(x);
 }
 
 /* "file:///a%20b" -> "/a b"; NULL if not a local file. */
@@ -890,6 +931,17 @@ static void do_drop(struct folder *f, const char *dest, const char *mime, const 
     else snprintf(m, sizeof m, "%s %zu object%s...", shadow ? "Making shadows of" : !strcmp(kind, "copy") ? "Copying" : "Moving",
                   total, total == 1 ? "" : "s");
     set_status(f->id, m);
+}
+
+void full_decided(void *arg, int choice)
+{
+    struct decide_ctx *d = arg;
+    for (struct jobtrack *t = jobs; t; t = t->next)
+        if (t->job == d->job) t->asking = false;
+    if (choice == 0) svc_job_decide(d->job, "retry", false);
+    else if (choice == 1) svc_job_decide(d->job, "skip", false);
+    else svc_job_cancel(d->job);
+    free(d);
 }
 
 void decided(void *arg, int choice)

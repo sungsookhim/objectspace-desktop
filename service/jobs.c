@@ -141,6 +141,8 @@ struct job {
     uint64_t items_total, items_done, bytes_done;
     char current[NAME_MAX + 1];
     char conflict[NAME_MAX + 1];
+    char full[NAME_MAX + 1];   /* an item with no room for it (ENOSPC, EDQUOT): Retry, Skip or Cancel asked */
+    bool full_quota;
     int decision;           /* 0 none yet, 1 skip, 2 rename */
     int decision_all;       /* a standing decision for the rest of the job */
     char **missing, **skipped;
@@ -281,6 +283,7 @@ static int copy_file(struct job *j, const char *src, const char *dst, const stru
                 pthread_mutex_lock(&bm);
                 ssize_t r = read(s, buf, sizeof buf < want ? sizeof buf : want);
                 c = r > 0 ? write(d, buf, (size_t)r) : r;
+                if (c >= 0 && c < r) lseek(s, c - r, SEEK_CUR);   /* (a short write, as near a full disk: the rest read again) */
                 pthread_mutex_unlock(&bm);
             }
             if (c <= 0) { rc = c == 0 ? EIO : errno; break; }
@@ -297,7 +300,7 @@ static int copy_file(struct job *j, const char *src, const char *dst, const stru
         futimens(d, ts);   /* last: a copy's mtime equal to the original's marks it complete */
     }
     close(s);
-    close(d);
+    if (close(d) < 0 && !rc) rc = errno;   /* (a full disk said only now, as some file systems do) */
     if (rc) unlink(dst);
     return rc;
 }
@@ -368,6 +371,24 @@ static int decide(struct job *j, const char *name)
     while (!j->decision && !j->want_cancel && !j->want_logout) pthread_cond_wait(&j->cv, &mu);
     int d = j->want_cancel || j->want_logout ? 0 : j->decision;
     j->conflict[0] = 0;
+    j->state = J_RUNNING;
+    pthread_mutex_unlock(&mu);
+    return d;
+}
+
+/* No room for an item (its half-written copy removed already): the job
+ * waits for Retry (3), Skip (1) or Cancel (0). */
+static int ask_full(struct job *j, const char *name, int err)
+{
+    pthread_mutex_lock(&mu);
+    snprintf(j->full, sizeof j->full, "%s", name);
+    j->full_quota = err == EDQUOT;
+    j->decision = 0;
+    j->state = J_DECISION;
+    journal(j, true);
+    while (!j->decision && !j->want_cancel && !j->want_logout) pthread_cond_wait(&j->cv, &mu);
+    int d = j->want_cancel || j->want_logout ? 0 : j->decision;
+    j->full[0] = 0;
     j->state = J_RUNNING;
     pthread_mutex_unlock(&mu);
     return d;
@@ -639,12 +660,30 @@ static void *job_main(void *arg)
                 j->resuming) {
                 rc = 0;
             } else {
-                /* Unique per user and item: two users' jobs may write into one folder. */
-                snprintf(tmp, sizeof tmp, "%s/" OSD_SHADOW_TMP "%s-job%lld-%zu", j->dest, owner, (long long)j->id, i);
-                rm_tree(tmp);   /* left by a crash mid-item */
-                rc = copy_tree(j, src, tmp, move);
-                if (rc == 0) rc = place(j, tmp, name, true);
-                else { rm_tree(tmp); rc = -rc; }
+                for (;;) {
+                    /* Unique per user and item: two users' jobs may write into one folder. */
+                    snprintf(tmp, sizeof tmp, "%s/" OSD_SHADOW_TMP "%s-job%lld-%zu", j->dest, owner, (long long)j->id, i);
+                    rm_tree(tmp);   /* left by a crash mid-item */
+                    uint64_t bytes_before = j->bytes_done;
+                    rc = copy_tree(j, src, tmp, move);
+                    if (rc == 0) rc = place(j, tmp, name, true);
+                    else { rm_tree(tmp); rc = -rc; }
+                    if (rc == -ENOSPC || rc == -EDQUOT) {
+                        /* the disk full, or the quota used: asked (0.8), the half-written copy gone */
+                        pthread_mutex_lock(&mu);
+                        j->bytes_done = bytes_before;
+                        pthread_mutex_unlock(&mu);
+                        int d = ask_full(j, name, -rc);
+                        if (d == 3) continue;   /* Retry: room made */
+                        if (d == 1) {
+                            pthread_mutex_lock(&mu);
+                            push_name(&j->skipped, &j->nskipped, name);
+                            pthread_mutex_unlock(&mu);
+                            rc = 1;
+                        } else rc = -ECANCELED;
+                    }
+                    break;
+                }
                 if (rc == 0 && move) rc = rm_tree(src) ? -errno : 0;
             }
         }
@@ -756,9 +795,9 @@ static bool control(int64_t id, int what, const char *decision, bool all)
             else ok = false;
             break;
         case 3: {
-            int d = !strcmp(decision, "skip") ? 1 : !strcmp(decision, "rename") ? 2 : 0;
-            ok = d && j->state == J_DECISION;
-            if (ok) { j->decision = d; if (all) j->decision_all = d; }
+            int d = !strcmp(decision, "skip") ? 1 : !strcmp(decision, "rename") ? 2 : !strcmp(decision, "retry") ? 3 : 0;
+            ok = d && j->state == J_DECISION && (d != 3 || j->full[0]) && (d != 2 || !j->full[0]);
+            if (ok) { j->decision = d; if (all && !j->full[0]) j->decision_all = d; }
             break;
         }
         }
@@ -781,7 +820,7 @@ static void put_names(cbuf *b, char **v, size_t n)
 
 static void put_job(cbuf *b, struct job *j)
 {
-    cb_map(b, 14);
+    cb_map(b, 16);
     cb_text(b, "job"); cb_int(b, j->id);
     cb_text(b, "kind"); cb_text(b, j->kind);
     cb_text(b, "state"); cb_text(b, state_names[j->state]);
@@ -792,6 +831,8 @@ static void put_job(cbuf *b, struct job *j)
     cb_text(b, "bytes_done"); cb_uint(b, j->bytes_done);
     cb_text(b, "current"); cb_text(b, j->current);
     cb_text(b, "conflict"); j->conflict[0] ? cb_text(b, j->conflict) : cb_null(b);
+    cb_text(b, "full"); j->full[0] ? cb_text(b, j->full) : cb_null(b);   /* no room for it: Retry, Skip, Cancel */
+    cb_text(b, "full_why"); cb_text(b, j->full[0] ? (j->full_quota ? "quota" : "disk") : "");
     cb_text(b, "missing"); put_names(b, j->missing, j->nmissing);
     cb_text(b, "skipped"); put_names(b, j->skipped, j->nskipped);
     cb_text(b, "not_trashed"); put_names(b, j->not_trashed, j->nnot_trashed);
