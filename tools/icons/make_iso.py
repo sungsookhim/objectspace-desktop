@@ -381,6 +381,45 @@ def screens(c):
         c.on_y(-3.7, sq(-76, -67, z, z + 8), YELLOW, edge=False)
 
 
+def term_window(c, x0=-66, x1=56, z0=0, z1=104, y=0):
+    """Objectspace Terminal's window: its frame, title bar, a prompt."""
+    c.box(x0, x1, y - 6, y, z0, z1, PLASTIC_L)
+    c.on_y(y + 0.1, sq(x0 + 4, x1 - 4, z1 - 16, z1 - 4), (30, 40, 140))
+    c.on_y(y + 0.1, sq(x0 + 4, x1 - 4, z0 + 4, z1 - 18), (24, 26, 32))
+    w = 9 if c.small else 5
+    c.line([(x0 + 14, y + 0.2, 78), (x0 + 30, y + 0.2, 66), (x0 + 14, y + 0.2, 54)], LCD_ON, w)
+    c.on_y(y + 0.2, sq(x0 + 38, x0 + 62, 52, 52 + w), LCD_ON, edge=False)
+
+
+def terminal(c):
+    """The Terminal object (0.8, the owner's choice A): the terminal's
+    window, a gear before it (its settings)."""
+    term_window(c)
+    c.at(30, -14)
+    c.on_y(0, gear(0, 22, 26, 17, 8), PLASTIC_D)
+    c.on_y(0.1, circ(0, 22, 8, 16), PLASTIC_L)
+    c.at(0, 0)
+
+
+def terminal_colours(c):
+    """The Terminal object, another (B): its window, colour chips beside it."""
+    term_window(c, x0=-76, x1=30)
+    for k, col in enumerate((RED, YELLOW, GREEN, BLUE)):
+        z = 8 + k * 22
+        c.box(36, 62, -4, 4, z, z + 18, col)
+    if not c.small:
+        for z, l in ((34, 40), (22, 26)):
+            bar(c, 0.2, -62, -62 + l, z, 3.5, (60, 150, 80))
+
+
+def terminal_monitor(c):
+    """The Terminal object, another (C): a monitor showing a prompt."""
+    monitor(c, -70, 62, 30, 104, (24, 26, 32))
+    w = 9 if c.small else 5
+    c.line([(-54, -3.7, 84), (-40, -3.7, 74), (-54, -3.7, 64)], LCD_ON, w)
+    c.on_y(-3.7, sq(-34, -12, 60, 60 + w), LCD_ON, edge=False)
+
+
 # glyphs on a face y = const, (x, z) centred on cx, cz, half-size h
 
 def g_padlock(c, y, cx, cz, h):
@@ -595,7 +634,9 @@ SET_A = [("mouse", "Mouse", mouse), ("sound", "Sound", sound), ("scheme-palette"
          ("system", "System", system), ("launcher", "Launcher", launcher), ("thebar", "TheBar", thebar),
          ("messages", "Messages", messages), ("restore-desktop", "Restore Desktop", restore_desktop),
          ("minwin-viewer", "Minimized Window Viewer", minwin_viewer), ("drive-missing", "Drive (not present)", drive_missing),
-         ("screens", "Screens", screens)]
+         ("screens", "Screens", screens),
+         ("terminal", "Terminal", terminal), ("terminal-colours", "Terminal (colours)", terminal_colours),
+         ("terminal-monitor", "Terminal (monitor)", terminal_monitor)]
 
 
 # ------------------------------------------------------------- set B: folders

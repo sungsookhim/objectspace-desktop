@@ -54,8 +54,13 @@ static struct term {
     ui_entry *ime;        /* (an input method's target: what it composes is drawn at the cursor) */
 } T = { .fd = -1 };
 
-static ui_color fg_default(void) { return ui_scheme_now.text; }
-static ui_color bg_default(void) { return ui_scheme_now.client_bg; }
+static term_prefs P;          /* the Terminal object's settings (0.8) */
+static const char *font_arg;  /* --font: kept over the object's */
+
+static ui_color fg_default(void) { return P.has_fg ? P.fg : ui_scheme_now.text; }
+static ui_color bg_default(void) { return P.has_bg ? P.bg : ui_scheme_now.client_bg; }
+/* the cursor: the scheme's, or the text's when the Terminal object has colours of its own */
+static ui_color cursor_color(void) { return P.has_fg || P.has_bg ? fg_default() : ui_scheme_now.cursor; }
 
 static ui_rect text_area(void)
 {
@@ -360,11 +365,11 @@ static void t_draw(ui_surface *s, cairo_t *cr, ui_rect clip)
             term_cell cell;
             term_core_cell(T.core, cr_, cc, fg_default(), bg_default(), &cell);
             if (cell.width == 2) b.w *= 2;
-            ui_fill(cr, b, ui_scheme_now.cursor);
+            ui_fill(cr, b, cursor_color());
             ui_set_color(cr, bg_default());
             if (cell.text[0]) ui_text_draw(cr, cell.bold ? T.bold : T.font, b.x, b.y + T.asc, cell.text, 0);
         } else {
-            ui_set_color(cr, ui_scheme_now.cursor);
+            ui_set_color(cr, cursor_color());
             cairo_set_line_width(cr, 1);
             cairo_rectangle(cr, b.x + 0.5, b.y + 0.5, b.w - 1, b.h - 1);
             cairo_stroke(cr);
@@ -582,6 +587,41 @@ static const ui_surface_ops t_ops = {
 
 /* ----------------------------------------------------------------- main */
 
+static void set_font(const char *font)
+{
+    T.font = ui_font_named(font && ui_font_valid(font) ? font : "11.Monospace");
+    char bspec[200];
+    snprintf(bspec, sizeof bspec, "%s Bold", font && ui_font_valid(font) ? font : "11.Monospace");
+    T.bold = ui_font_named(bspec);
+    T.cw = ui_text_width(T.font, "M");
+    T.ch = ceil(ui_font_line_h(T.font));
+    T.asc = ui_font_ascent(T.font);
+}
+
+static void apply_prefs(void)
+{
+    for (int i = 0; i < 16; i++) term_core_set_palette(T.core, i, P.has_pal[i] ? &P.pal[i] : NULL);
+    term_core_set_scrollback(T.core, P.scrollback >= 0 ? (size_t)P.scrollback : 5000);
+    if (T.view > (int)term_core_scrollback(T.core)) T.view = (int)term_core_scrollback(T.core);
+}
+
+/* The Terminal object (or the scheme, the System) changed: followed at
+ * once, but for the window's size */
+static void prefs_changed(void)
+{
+    term_prefs n;
+    if (!term_setup_read(&n)) return;
+    bool font_changed = strcmp(n.font, P.font) != 0;
+    P = n;
+    if (font_changed && !font_arg) {
+        set_font(P.font[0] ? P.font : NULL);
+        fit();   /* (the window keeps its size: as many columns and rows as now fit) */
+    }
+    apply_prefs();
+    ui_frame_damage(T.s);
+    ui_surface_damage_all(T.s);
+}
+
 static void usage(void)
 {
     fprintf(stderr, "usage: osd-terminal [--title TITLE] [--hold] [--font SPEC] [--cwd FOLDER] [--size COLSxROWS] [-- COMMAND [ARG...]]\n");
@@ -591,6 +631,7 @@ int main(int argc, char **argv)
 {
     const char *title = NULL, *font = getenv("OSD_TERMINAL_FONT"), *cwd = NULL;
     int cols = 80, rows = 24;
+    bool size_given = false;
     int i = 1;
     for (; i < argc; i++) {
         if (!strcmp(argv[i], "--")) { i++; break; }
@@ -599,7 +640,7 @@ int main(int argc, char **argv)
         else if (!strcmp(argv[i], "--title") && i + 1 < argc) title = argv[++i];
         else if (!strcmp(argv[i], "--font") && i + 1 < argc) font = argv[++i];
         else if (!strcmp(argv[i], "--cwd") && i + 1 < argc) cwd = argv[++i];
-        else if (!strcmp(argv[i], "--size") && i + 1 < argc) { if (sscanf(argv[++i], "%dx%d", &cols, &rows) != 2) { usage(); return 2; } }
+        else if (!strcmp(argv[i], "--size") && i + 1 < argc) { if (sscanf(argv[++i], "%dx%d", &cols, &rows) != 2) { usage(); return 2; } size_given = true; }
         else if (argv[i][0] == '-') { usage(); return 2; }
         else break;   /* the command, without "--" */
     }
@@ -617,24 +658,23 @@ int main(int argc, char **argv)
     snprintf(T.title, sizeof T.title, "%s", title ? title : base ? base + 1 : cmd[0]);
     T.app = ui_app_new();
     if (!T.app) return 1;
-    /* the scheme in use and the System's Terminal font (--font first) */
-    char sys_font[200] = "";
-    term_setup_read(sys_font, sizeof sys_font);
-    if (!font && sys_font[0]) font = sys_font;
-    T.font = ui_font_named(font && ui_font_valid(font) ? font : "11.Monospace");
-    char bspec[200];
-    snprintf(bspec, sizeof bspec, "%s Bold", font && ui_font_valid(font) ? font : "11.Monospace");
-    T.bold = ui_font_named(bspec);
-    T.cw = ui_text_width(T.font, "M");
-    T.ch = ceil(ui_font_line_h(T.font));
-    T.asc = ui_font_ascent(T.font);
+    /* the scheme in use and the Terminal object's settings (--font, --size first) */
+    font_arg = font;
+    P.scrollback = -1;
+    term_setup_read(&P);
+    if (!font && P.font[0]) font = P.font;
+    set_font(font);
+    if (!size_given && P.cols > 0) cols = P.cols;
+    if (!size_given && P.rows > 0) rows = P.rows;
     if (cols < 10) cols = 10;
     if (rows < 3) rows = 3;
-    T.core = term_core_new(rows, cols, 5000, send_bytes, NULL);
+    T.core = term_core_new(rows, cols, P.scrollback >= 0 ? (size_t)P.scrollback : 5000, send_bytes, NULL);
+    apply_prefs();
     double w = cols * T.cw + 2 * PAD + SB_W + 2 * ui_scheme_now.border, h = rows * T.ch + 2 * PAD + 2 * ui_scheme_now.border + ui_scheme_now.title_h;
     T.s = ui_window_new(T.app, &t_ops, NULL, "io.github.sungsookhim.Objectspace.Terminal", ceil(w), ceil(h));
     ui_window_set_title(T.s, T.title);
     T.ime = ui_entry_new("");
+    term_setup_watch(T.app, &P, prefs_changed);   /* open, it follows changes */
     if (!start(cmd, cwd, rows, cols)) return 1;
     ui_app_run(T.app);
     if (T.pid > 0) kill(-T.pid, SIGHUP);

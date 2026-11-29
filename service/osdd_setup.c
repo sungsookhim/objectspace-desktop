@@ -391,9 +391,11 @@ static const char *const setup_classes[][2] = {
     { "OsdFontPalette", "Font Palette" },   /* (0.3) */
     { "OsdColorPalette", "Colour Palette" },   /* (0.4) */
     { "OsdScreens", "Screens" },   /* (0.7) */
+    { "OsdTerminal", "Terminal" },   /* (0.8: Objectspace Terminal's own settings) */
     /* (0.2: in the System folder itself, v0.2-design 9 and 10) */
     { "OsdLauncher", "Launcher" }, { "OsdTheBar", "TheBar" }, { "OsdMessages", "Messages" },
 };
+_Static_assert(sizeof setup_classes / sizeof *setup_classes == NSETUP, "NSETUP: the settings objects' count");
 
 /* Objectspace's own folders in the user's data ($XDG_DATA_HOME/objectspace/<name>). */
 void data_dir(const char *name, char *out, size_t n)

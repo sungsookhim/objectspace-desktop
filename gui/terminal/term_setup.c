@@ -6,6 +6,7 @@
  * without osdd (started by hand, outside Objectspace) Classic and the defaults. */
 #define _GNU_SOURCE
 #include <errno.h>
+#include <poll.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
@@ -57,8 +58,18 @@ static const char *setting(const cv *objects, const char *cls, const char *key)
     return st ? cv_text(st, key) : NULL;
 }
 
-bool term_setup_read(char *font, size_t fn)
+static bool color_of(const char *v, ui_color *out)
 {
+    double rgb[3];
+    if (!v || !*v || !ui_parse_color(v, rgb)) return false;
+    *out = (ui_color){ rgb[0], rgb[1], rgb[2], 1 };
+    return true;
+}
+
+bool term_setup_read(term_prefs *p)
+{
+    memset(p, 0, sizeof *p);
+    p->scrollback = -1;
     int fd = connect_osdd();
     if (fd < 0) return false;
     cbuf b;
@@ -101,7 +112,82 @@ bool term_setup_read(char *font, size_t fn)
         if (k->k == CV_TEXT && v->k == CV_TEXT) ui_scheme_set_option(k->s, v->s);
     }
     const char *tf = objs ? setting(objs, "OsdSystem", "font_terminal") : NULL;
-    if (tf && *tf && ui_font_valid(tf)) snprintf(font, fn, "%s", tf);
+    if (tf && *tf && ui_font_valid(tf)) snprintf(p->font, sizeof p->font, "%s", tf);
+    /* the Terminal object's own (0.8) */
+    const char *v = objs ? setting(objs, "OsdTerminal", "font") : NULL;
+    if (v && *v && ui_font_valid(v)) snprintf(p->font, sizeof p->font, "%s", v);
+    p->has_bg = color_of(objs ? setting(objs, "OsdTerminal", "background") : NULL, &p->bg);
+    p->has_fg = color_of(objs ? setting(objs, "OsdTerminal", "text") : NULL, &p->fg);
+    for (int i = 0; i < 16; i++) {
+        char k[16];
+        snprintf(k, sizeof k, "color%d", i);
+        p->has_pal[i] = color_of(objs ? setting(objs, "OsdTerminal", k) : NULL, &p->pal[i]);
+    }
+    v = objs ? setting(objs, "OsdTerminal", "columns") : NULL;
+    if (v && atoi(v) > 0) p->cols = atoi(v);
+    v = objs ? setting(objs, "OsdTerminal", "rows") : NULL;
+    if (v && atoi(v) > 0) p->rows = atoi(v);
+    v = objs ? setting(objs, "OsdTerminal", "scrollback") : NULL;
+    if (v && *v) { long s = atol(v); p->scrollback = s < 0 ? 0 : s > 100000 ? 100000 : s; }
+    static const char *const watch[] = { "OsdTerminal", "OsdSchemePalette", "OsdSystem" };
+    for (int i = 0; i < 3 && objs; i++) {
+        const cv *o = cv_get(objs, watch[i]);
+        const char *a = o ? cv_text(o, "address") : NULL;
+        if (a && *a) snprintf(p->addrs[p->naddrs++], sizeof p->addrs[0], "%s", a);
+    }
     cv_free(&m);
     return true;
+}
+
+/* ---- following changes (0.8): a connection of its own, subscribed to the
+ * objects; any event on it: read them again */
+
+static void (*watch_fn)(void);
+static ui_app *watch_app;
+static int watch_fd = -1;
+
+static void on_watch(void *arg, int fd, short rev)
+{
+    (void)arg;
+    unsigned char h[4];
+    struct timeval tv = { 1, 0 };
+    setsockopt(fd, SOL_SOCKET, SO_RCVTIMEO, &tv, sizeof tv);
+    if (!(rev & POLLIN) || !io(fd, h, 4, false)) {   /* osdd gone: no more following */
+        ui_app_unwatch_fd(watch_app, fd);
+        close(fd);
+        watch_fd = -1;
+        return;
+    }
+    size_t n = (size_t)h[0] << 24 | (size_t)h[1] << 16 | (size_t)h[2] << 8 | h[3];
+    unsigned char *buf = n < (64u << 20) ? malloc(n ? n : 1) : NULL;
+    bool ok = buf && io(fd, buf, n, false);
+    cv m = { 0 };
+    bool event = ok && cv_decode(buf, n, &m) == 0 && cv_text(&m, "event");
+    if (ok) cv_free(&m);
+    free(buf);
+    if (event && watch_fn) watch_fn();
+}
+
+void term_setup_watch(ui_app *app, const term_prefs *p, void (*fn)(void))
+{
+    if (!p->naddrs || watch_fd >= 0) return;
+    int fd = connect_osdd();
+    if (fd < 0) return;
+    cbuf b;
+    cb_init(&b);
+    cb_map(&b, 5);
+    cb_text(&b, "id"); cb_int(&b, 1);
+    cb_text(&b, "op"); cb_text(&b, "subscribe");
+    cb_text(&b, "objects"); cb_array(&b, (size_t)p->naddrs);
+    for (int i = 0; i < p->naddrs; i++) cb_text(&b, p->addrs[i]);
+    cb_text(&b, "folders"); cb_array(&b, 0);
+    cb_text(&b, "jobs"); cb_bool(&b, false);
+    unsigned char h[4] = { (unsigned char)(b.n >> 24), (unsigned char)(b.n >> 16), (unsigned char)(b.n >> 8), (unsigned char)b.n };
+    bool ok = io(fd, h, 4, true) && io(fd, b.d, b.n, true);
+    cb_free(&b);
+    if (!ok) { close(fd); return; }
+    watch_fn = fn;
+    watch_app = app;
+    watch_fd = fd;
+    ui_app_watch_fd(app, fd, POLLIN, on_watch, NULL);   /* (the reply first: not an event, passed over) */
 }

@@ -1,0 +1,31 @@
+# SPDX-License-Identifier: MIT
+# SPDX-FileCopyrightText: 2026 Sungsoo Khim
+# The Terminal object (0.8 step 9, the owner's): Objectspace Terminal's own
+# settings: its colours (and the 16 programs use), its font, its size at
+# start and its scrollback. Open terminals follow a change at once (but
+# for the window's size).
+class OsdTerminal : OsdSetup
+version 1.0
+classoverride osdclsQueryTitle
+property background : color = "" page "Colours" label "Background (empty: the scheme's)" store OsdSetup text
+property text : color = "" page "Colours" label "Text (empty: the scheme's)" store OsdSetup text
+property color0 : color = "" page "16 colours" label "0 Black (empty: as programs expect)" store OsdSetup text
+property color1 : color = "" page "16 colours" label "1 Red (empty: as programs expect)" store OsdSetup text
+property color2 : color = "" page "16 colours" label "2 Green (empty: as programs expect)" store OsdSetup text
+property color3 : color = "" page "16 colours" label "3 Yellow (empty: as programs expect)" store OsdSetup text
+property color4 : color = "" page "16 colours" label "4 Blue (empty: as programs expect)" store OsdSetup text
+property color5 : color = "" page "16 colours" label "5 Magenta (empty: as programs expect)" store OsdSetup text
+property color6 : color = "" page "16 colours" label "6 Cyan (empty: as programs expect)" store OsdSetup text
+property color7 : color = "" page "16 colours" label "7 White (empty: as programs expect)" store OsdSetup text
+property color8 : color = "" page "16 colours" label "8 Bright black (grey) (empty: as programs expect)" store OsdSetup text
+property color9 : color = "" page "16 colours" label "9 Bright red (empty: as programs expect)" store OsdSetup text
+property color10 : color = "" page "16 colours" label "10 Bright green (empty: as programs expect)" store OsdSetup text
+property color11 : color = "" page "16 colours" label "11 Bright yellow (empty: as programs expect)" store OsdSetup text
+property color12 : color = "" page "16 colours" label "12 Bright blue (empty: as programs expect)" store OsdSetup text
+property color13 : color = "" page "16 colours" label "13 Bright magenta (empty: as programs expect)" store OsdSetup text
+property color14 : color = "" page "16 colours" label "14 Bright cyan (empty: as programs expect)" store OsdSetup text
+property color15 : color = "" page "16 colours" label "15 Bright white (empty: as programs expect)" store OsdSetup text
+property font : text = "" page "Font" label "Font and size (e.g. 12.Monospace; empty: the System's terminal font, else 11.Monospace)" store OsdSetup text
+property columns : number = "80" page "Window" label "Columns at start" store OsdSetup text
+property rows : number = "24" page "Window" label "Rows at start" store OsdSetup text
+property scrollback : number = "5000" page "Scrollback" label "Lines kept (0 to 100000)" store OsdSetup text

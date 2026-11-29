@@ -12,6 +12,7 @@
 #include "OsdFontPalette.h"
 #include "OsdColorPalette.h"
 #include "OsdScreens.h"
+#include "OsdTerminal.h"
 #include "OsdSound.h"
 #include "OsdSystem.h"
 #include "OsdLauncher.h"
@@ -124,6 +125,7 @@ char *OsdSchemePalette__osdclsQueryTitle(osdo_object *self) { (void)self; return
 char *OsdFontPalette__osdclsQueryTitle(osdo_object *self) { (void)self; return osd_strdup("Font Palette"); }
 char *OsdColorPalette__osdclsQueryTitle(osdo_object *self) { (void)self; return osd_strdup("Colour Palette"); }
 char *OsdScreens__osdclsQueryTitle(osdo_object *self) { (void)self; return osd_strdup("Screens"); }
+char *OsdTerminal__osdclsQueryTitle(osdo_object *self) { (void)self; return osd_strdup("Terminal"); }
 char *OsdLauncher__osdclsQueryTitle(osdo_object *self) { (void)self; return osd_strdup("Launcher"); }
 char *OsdTheBar__osdclsQueryTitle(osdo_object *self) { (void)self; return osd_strdup("TheBar"); }
 char *OsdMessages__osdclsQueryTitle(osdo_object *self) { (void)self; return osd_strdup("Messages"); }

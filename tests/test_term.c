@@ -102,6 +102,41 @@ TEST(scrollback_and_the_alternate_screen)
     term_core_free(t);
 }
 
+/* (0.8) the Terminal object's: the scrollback's length changed (the newest
+ * kept), one of the 16 colours set and put back */
+TEST(scrollback_length_and_the_16_colours)
+{
+    term_core *t = term_core_new(2, 10, 100, out, NULL);
+    for (int i = 1; i <= 8; i++) { char l[16]; snprintf(l, sizeof l, "l%d\r\n", i); feed(t, l); }
+    CHECK(term_core_scrollback(t) == 7);
+    term_core_set_scrollback(t, 3);
+    CHECK(term_core_scrollback(t) == 3);
+    char *s = term_core_text(t, -3, 0, -1, 9);
+    CHECK_STR(s, "l5\nl6\nl7");   /* the newest kept */
+    free(s);
+    feed(t, "a\r\nb\r\nc\r\n");
+    CHECK(term_core_scrollback(t) == 3);   /* and no more than that */
+    term_core_set_scrollback(t, 0);
+    CHECK(term_core_scrollback(t) == 0);
+    term_core_set_scrollback(t, 50);
+    feed(t, "d\r\ne\r\n");
+    CHECK(term_core_scrollback(t) == 2);
+    ui_color green = { 0, 1, 0, 1 };
+    term_core_set_palette(t, 1, &green);
+    feed(t, "\x1b[31mR\x1b[0m");
+    term_cell c;
+    int r, col;
+    bool vis;
+    term_core_cursor(t, &r, &col, &vis);
+    term_core_cell(t, r, col - 1, FG, BG, &c);
+    CHECK_STR(c.text, "R");
+    CHECK(c.fg.g > 0.99 && c.fg.r < 0.01);   /* red (1) drawn green */
+    term_core_set_palette(t, 1, NULL);
+    term_core_cell(t, r, col - 1, FG, BG, &c);
+    CHECK(c.fg.r > 0.5 && c.fg.g < 0.2);   /* back to red */
+    term_core_free(t);
+}
+
 TEST(paths_quoted)
 {
     char q[256];
@@ -117,6 +152,7 @@ int main(void)
     RUN(wide_characters);
     RUN(keys_into_bytes);
     RUN(scrollback_and_the_alternate_screen);
+    RUN(scrollback_length_and_the_16_colours);
     RUN(paths_quoted);
     return CHECK_SUMMARY();
 }

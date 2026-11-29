@@ -183,7 +183,7 @@ struct bg_load { long folder; char path[PATH_MAX]; };
 
 /* Which model and generation a reply belongs to. */
 struct pctx { long id; unsigned gen; bool shadow; };
-#define NSETUP 11
+#define NSETUP 12
 #define TIMING(f, fmt, ...) do { if ((f)->desktop && getenv("OSD_DEBUG_TIMING")) \
     fprintf(stderr, "timing: %7.0f ms: " fmt "\n", since_start(), ##__VA_ARGS__); } while (0)
 

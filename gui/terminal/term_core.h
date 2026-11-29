@@ -33,6 +33,10 @@ void term_core_resize(term_core *t, int rows, int cols);
 int term_core_rows(const term_core *t);
 int term_core_cols(const term_core *t);
 size_t term_core_scrollback(const term_core *t);   /* lines kept above the screen */
+/* (0.8: the Terminal object's settings) lines kept at most (the oldest go);
+ * one of the 16 colours programs use (NULL: as it began) */
+void term_core_set_scrollback(term_core *t, size_t lines);
+void term_core_set_palette(term_core *t, int i, const ui_color *c);
 
 /* A key: an xkb keysym, its text, ui's modifiers. False if it sends
  * nothing (a modifier alone). */

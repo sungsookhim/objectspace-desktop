@@ -30,6 +30,7 @@ struct term_core {
     int mouse;
     char title[256];
     char title_build[256];   /* (the title arrives in pieces) */
+    VTermColor pal0[16];     /* the 16 colours as they began (a setting cleared: back to them) */
 };
 
 /* ------------------------------------------------------------ callbacks */
@@ -138,9 +139,38 @@ term_core *term_core_new(int rows, int cols, size_t scrollback, term_out_fn out,
     vterm_screen_set_callbacks(t->scr, &callbacks, t);
     vterm_screen_enable_altscreen(t->scr, 1);
     vterm_screen_enable_reflow(t->scr, true);
+    for (int i = 0; i < 16; i++) vterm_state_get_palette_color(t->state, i, &t->pal0[i]);
     vterm_screen_set_damage_merge(t->scr, VTERM_DAMAGE_SCROLL);
     vterm_screen_reset(t->scr, 1);
     return t;
+}
+
+void term_core_set_scrollback(term_core *t, size_t lines)
+{
+    if (lines == t->cap) return;
+    struct sbline *nsb = lines ? calloc(lines, sizeof *nsb) : NULL;
+    if (lines && !nsb) return;
+    size_t keep = t->n < lines ? t->n : lines, drop = t->n - keep;
+    for (size_t i = 0; i < t->n; i++) {
+        struct sbline *l = &t->sb[(t->head + i) % t->cap];
+        if (i < drop) free(l->cells);   /* (the oldest go) */
+        else nsb[i - drop] = *l;
+    }
+    free(t->sb);
+    t->sb = nsb;
+    t->cap = lines;
+    t->n = keep;
+    t->head = 0;
+    t->changed = true;
+}
+
+void term_core_set_palette(term_core *t, int i, const ui_color *c)
+{
+    if (i < 0 || i > 15) return;
+    VTermColor v = t->pal0[i];
+    if (c) vterm_color_rgb(&v, (uint8_t)(c->r * 255 + 0.5), (uint8_t)(c->g * 255 + 0.5), (uint8_t)(c->b * 255 + 0.5));
+    vterm_state_set_palette_color(t->state, i, &v);
+    t->changed = true;
 }
 
 void term_core_free(term_core *t)
