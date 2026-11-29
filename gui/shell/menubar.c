@@ -128,7 +128,7 @@ static void own_chosen(void *arg, int64_t id)
     case MB_DESELECT: ui_container_select_none(f->cont); damage_status(f); break;
     case MB_RENAME: key_to(f, XKB_KEY_F2, 0); break;
     case MB_DELETE: key_to(f, XKB_KEY_Delete, 0); break;
-    case MB_REFRESH: reload(f); break;
+    case MB_REFRESH: refresh_folder(f); break;
     case MB_SEARCH: key_to(f, XKB_KEY_f, UI_MOD_CTRL); break;
     case MB_MENUBAR: {   /* kept as the folder's own setting (its View page) */
         cv v = { .k = CV_BOOL, .b = !f->menubar_on };

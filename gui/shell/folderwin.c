@@ -836,6 +836,19 @@ void fetch_visible(struct folder *f, size_t first, size_t last)
  * re-read start one more when it is done, so bursts cost two reads. */
 int reloads;   /* full re-reads (self-tests) */
 
+static void refreshed(void *arg, const cv *reply)
+{
+    (void)reply;
+    struct folder *f = from_arg(arg);
+    if (f && !f->closing) reload(f);
+}
+
+void refresh_folder(struct folder *f)
+{
+    set_status(f->id, "Refreshing...");
+    svc_refresh(f->path, refreshed, as_arg(f));
+}
+
 void reload(struct folder *f)
 {
     reloads++;

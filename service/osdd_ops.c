@@ -104,6 +104,22 @@ static bool op_find(struct client *c, int64_t id, const char *op, cv *msg)
     return false;
 }
 
+/* refresh: {folder} (0.8, the owner's): its contents read again; the
+ * mounts read again, and with them Network's connections and Drives' drives */
+static bool op_refresh(struct client *c, int64_t id, const char *op, cv *msg)
+{
+    (void)op;
+    const char *f = cv_text(msg, "folder");
+    if (f && *f) osd_listing_invalidate(f);
+    start_volume_job(NULL);
+    drives_changed();
+    network_changed();
+    struct simple *s = calloc(1, sizeof *s);
+    s->c = c; s->id = id; c->refs++;
+    reply_simple_ok(s, "refreshing");
+    return false;
+}
+
 /* find_index: {act:"status"|"refresh"} -> status text (0.8) */
 static bool op_find_index(struct client *c, int64_t id, const char *op, cv *msg)
 {
@@ -649,6 +665,7 @@ static const struct op_def ops[] = {
     { "connect", op_connect },
     { "undo", op_undo },
     { "find_index", op_find_index },
+    { "refresh", op_refresh },
     { "undo_peek", op_undo },   /* (0.8: Connect to a share) */
     { "drives", op_drives },
     { "restore", op_restore },

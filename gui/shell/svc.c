@@ -441,6 +441,14 @@ void svc_undo(bool peek, svc_fn fn, void *arg)
     send_req(o, id, fn, arg);
 }
 
+void svc_refresh(const char *folder, svc_fn fn, void *arg)
+{
+    int64_t id;
+    struct out *o = begin("refresh", 1, &id);
+    cb_text(&o->b, "folder"); cb_text(&o->b, folder);
+    send_req(o, id, fn, arg);
+}
+
 void svc_empty_trash(svc_fn fn, void *arg)
 {
     int64_t id;

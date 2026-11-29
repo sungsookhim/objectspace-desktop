@@ -395,6 +395,7 @@ void got_page(void *arg, const cv *reply);
 void request_more(struct folder *f, bool shadow);
 void fetch_visible(struct folder *f, size_t first, size_t last);
 void reload(struct folder *f);
+void refresh_folder(struct folder *f);   /* Refresh (0.8): the service reads it (and the mounts) again, then the window */
 void on_event(void *arg, const cv *ev);
 void got_sub(void *arg, const cv *reply);
 void tree_rebuild(struct folder *f, struct tnode *keep);
