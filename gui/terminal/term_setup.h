@@ -26,6 +26,8 @@ typedef struct {
  * object's settings (its font: else the System's Terminal font) into p.
  * False: no osdd. */
 bool term_setup_read(term_prefs *p);
+/* A setting of the Terminal object set (a colour dropped). False: not kept. */
+bool term_setup_set(const term_prefs *p, const char *key, const char *value);
 /* Changes to those objects: fn called (on the app's loop) each time; read
  * them again then. */
 void term_setup_watch(ui_app *app, const term_prefs *p, void (*fn)(void));

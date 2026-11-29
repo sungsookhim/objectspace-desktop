@@ -534,6 +534,8 @@ static uint32_t t_drag_motion(ui_surface *s, double x, double y, const char *con
                               unsigned mods, const char **mime)
 {
     (void)s; (void)x; (void)y; (void)src_actions; (void)mods;
+    for (size_t i = 0; i < n; i++)   /* a Colour Palette's sample (0.8, the owner's): its background */
+        if (!strcmp(mimes[i], UI_MIME_COLOR)) { *mime = mimes[i]; return UI_DND_COPY; }
     for (size_t i = 0; i < n; i++)
         if (!strcmp(mimes[i], "text/uri-list") && !T.ended) { *mime = mimes[i]; return UI_DND_COPY; }
     for (size_t i = 0; i < n; i++)
@@ -545,6 +547,22 @@ static uint32_t t_drop(ui_surface *s, double x, double y, const char *mime, cons
                        uint32_t start_action, unsigned mods)
 {
     (void)s; (void)x; (void)y; (void)action; (void)start_action; (void)mods;
+    if (!strcmp(mime, UI_MIME_COLOR)) {
+        /* the Colour Palette's: the Terminal object's background, seen here
+         * at once and kept there (every terminal follows). (Not Ctrl for its
+         * text: the keys held at a drop are the palette's, another program's.) */
+        char hex[16];
+        snprintf(hex, sizeof hex, "%.*s", (int)(len < 15 ? len : 15), data);
+        hex[strcspn(hex, "\r\n")] = 0;
+        double rgb[3];
+        if (!ui_parse_color(hex, rgb)) return 0;
+        P.bg = (ui_color){ rgb[0], rgb[1], rgb[2], 1 };
+        P.has_bg = true;
+        ui_surface_damage_all(T.s);
+        if (!term_setup_set(&P, "background", hex))
+            fprintf(stderr, "osd-terminal: the colour is not kept (no Terminal object)\n");
+        return UI_DND_COPY;
+    }
     if (strcmp(mime, "text/uri-list")) {
         char *t = strndup(data, len);
         paste(t);

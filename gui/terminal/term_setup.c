@@ -134,9 +134,38 @@ bool term_setup_read(term_prefs *p)
         const cv *o = cv_get(objs, watch[i]);
         const char *a = o ? cv_text(o, "address") : NULL;
         if (a && *a) snprintf(p->addrs[p->naddrs++], sizeof p->addrs[0], "%s", a);
+        else if (i == 0) p->addrs[p->naddrs++][0] = 0;   /* (the first: the Terminal object's, or none) */
     }
     cv_free(&m);
     return true;
+}
+
+/* A setting of the Terminal object set (a colour dropped on a terminal):
+ * kept there, so every terminal follows. False: no osdd, or no object. */
+bool term_setup_set(const term_prefs *p, const char *key, const char *value)
+{
+    if (!p->naddrs || !p->addrs[0][0]) return false;
+    int fd = connect_osdd();
+    if (fd < 0) return false;
+    cbuf b;
+    cb_init(&b);
+    cb_map(&b, 4);
+    cb_text(&b, "id"); cb_int(&b, 2);
+    cb_text(&b, "op"); cb_text(&b, "settings_set");
+    cb_text(&b, "target"); cb_text(&b, p->addrs[0]);
+    cb_text(&b, "values"); cb_map(&b, 1); cb_text(&b, key); cb_text(&b, value);
+    unsigned char h[4] = { (unsigned char)(b.n >> 24), (unsigned char)(b.n >> 16), (unsigned char)(b.n >> 8), (unsigned char)b.n };
+    bool ok = io(fd, h, 4, true) && io(fd, b.d, b.n, true);
+    cb_free(&b);
+    if (ok) ok = io(fd, h, 4, false);   /* (its answer: then it is kept) */
+    if (ok) {
+        size_t n = (size_t)h[0] << 24 | (size_t)h[1] << 16 | (size_t)h[2] << 8 | h[3];
+        unsigned char *buf = n < (1u << 20) ? malloc(n ? n : 1) : NULL;
+        ok = buf && io(fd, buf, n, false);
+        free(buf);
+    }
+    close(fd);
+    return ok;
 }
 
 /* ---- following changes (0.8): a connection of its own, subscribed to the
