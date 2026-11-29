@@ -1011,7 +1011,10 @@ static void connect_work(void *arg)
     int passes = 0;
     int rc = run_gio_mount(q, out, sizeof out, &asked, &passes);
     bool already = strcasestr(out, "already mounted") != NULL;
-    if (rc != 0 && !q->code[0] && already) rc = 0;   /* (connected before: as good, if its folder is found) */
+    /* connected before (or a connection half made: a password asked, then
+     * left; GNOME's still under way): as good, if its folder is found;
+     * else said as "already", to be let go (the owner's) */
+    if (rc != 0 && already && strcmp(q->code, "question")) { rc = 0; q->code[0] = 0; q->err[0] = 0; }
     if (rc != 0 || !strcmp(q->code, "question")) {
         if (!q->code[0]) explain(q, out, asked, passes);
         else if (!q->err[0]) snprintf(q->err, sizeof q->err, "It took too long; the server did not answer.");
@@ -1056,6 +1059,10 @@ static void connect_work(void *arg)
         /* a server's address alone (the owner's: smb://10.0.0.201): its
          * shares listed, to choose one (as GNOME's Files shows them) */
         list_shares(q);
+        if (already && strcmp(q->code, "choose share")) {   /* (mounted, and nothing to list: half made) */
+            snprintf(q->code, sizeof q->code, "already");
+            snprintf(q->err, sizeof q->err, "%s is already connected (a connection left half made?), but its shares cannot be listed.", q->address);
+        }
         explicit_bzero(q->pass, sizeof q->pass);
         return;
     }

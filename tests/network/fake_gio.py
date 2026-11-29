@@ -94,6 +94,11 @@ if addr.startswith("sftp://") and "pwhost" in addr:   # a user in the address, a
     print("gio: %s: Permission denied" % addr, flush=True)
     sys.exit(2)
 if addr.endswith("filer/half"):   # mounted, its folder never made (the owner's: half connected)
+    if os.path.exists(T + "/half-mounted") and os.path.exists(T + "/half-asks"):   # (a password asked first, then "already")
+        sys.stdout.write("Password: "); sys.stdout.flush()
+        sys.stdin.readline()
+        print("gio: %s: Location is already mounted" % addr, flush=True)
+        sys.exit(2)
     if os.path.exists(T + "/half-mounted"):
         print("gio: %s: Location is already mounted" % addr, flush=True)
         sys.exit(2)
