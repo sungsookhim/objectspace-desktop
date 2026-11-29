@@ -184,6 +184,7 @@ test: unit-test
 	tests/network/run.sh
 	tests/undo/run.sh
 	tests/full/run.sh
+	tests/central/run.sh
 	tests/props/run.sh $(B)/props/last
 	tests/plugins/run.sh
 	tests/plugins/sdk.sh

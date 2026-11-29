@@ -1135,10 +1135,108 @@ int osd_central_delete(const char *id)
     return osd_db_vobj_delete(db, vol, id) < 0 ? EIO : 0;
 }
 
+/* A central object as an .osdobj file in `folder` (a folder that keeps
+ * objects as files, 0.8): the file named by its title (a shadow: by its
+ * original's name), given the object's ID (a copy: a new one) and its
+ * settings as attributes; the central rows gone (a move). A file system
+ * without attributes: ENOTSUP (it stays central). `out`: the file. */
+int osd_central_to_file(const char *id, const char *folder, bool copy, char *out, size_t on)
+{
+    char loc[64];
+    snprintf(loc, sizeof loc, "vobj:%s", id);
+    osd_loaded ld;
+    osd_load(loc, false, &ld);
+    if (ld.err) { int e = ld.err; osd_loaded_free(&ld); return e; }
+    char probe[1];
+    if (lgetxattr(folder, "user.osd.probe", probe, 0) < 0 && errno == ENOTSUP) { osd_loaded_free(&ld); return ENOTSUP; }
+    char *title = NULL, target_path[PATH_MAX] = "";
+    for (int i = 0; i < ld.nc; i++)
+        if (!strcmp(ld.c[i].cls, "OsdObject")) osd_props_str(&ld.c[i].props, "title", &title);
+    bool shadow = !strcmp(ld.obj_class, "OsdShadow");
+    if (shadow && ld.shadow_of[0]) {
+        osd_loaded t;
+        char tid[OSD_ID_LEN + 8];
+        snprintf(tid, sizeof tid, "id:%s", ld.shadow_of);
+        osd_load(tid, false, &t);
+        if (!t.err && t.path[0]) snprintf(target_path, sizeof target_path, "%s", t.path);
+        osd_loaded_free(&t);
+    }
+    const char *name = title && *title ? title : NULL;
+    char stem[NAME_MAX - 24];
+    if (!name && target_path[0]) {
+        const char *b = strrchr(target_path, '/');
+        snprintf(stem, sizeof stem, "%s", b ? b + 1 : target_path);
+        size_t sl = strlen(stem);
+        if (sl > 7 && !strcmp(stem + sl - 7, ".osdobj")) stem[sl - 7] = 0;
+        name = stem;
+    }
+    int fd = -1;
+    for (int k = 1; k < 1000 && fd < 0; k++) {
+        osd_object_filename(folder, ld.obj_class, name ? name : ld.obj_class, k, out, on);
+        size_t ol = strlen(out);
+        if (ol < 7 || strcmp(out + ol - 7, ".osdobj")) strncat(out, ".osdobj", on - ol - 1);   /* (a class not installed here) */
+        fd = open(out, O_WRONLY | O_CREAT | O_EXCL | O_CLOEXEC, 0644);
+        if (fd < 0 && errno != EEXIST) { int e = errno; free(title); osd_loaded_free(&ld); return e; }
+    }
+    if (fd < 0) { free(title); osd_loaded_free(&ld); return EEXIST; }
+    if (shadow) dprintf(fd, "[Objectspace Object]\nVersion=1\nClass=OsdShadow\nTarget=%s\nTargetPath=%s\n", ld.shadow_of, target_path);
+    else dprintf(fd, "[Objectspace Object]\nVersion=1\nClass=%s\n", ld.obj_class);
+    close(fd);
+    char nid[OSD_ID_LEN + 1], got[OSD_ID_LEN + 1];
+    if (copy) osd_new_id(nid);
+    else memcpy(nid, id, OSD_ID_LEN + 1);
+    if (osd_attr_assign_id(out, nid, got) != OSD_A_OK) { unlink(out); free(title); osd_loaded_free(&ld); return ENOTSUP; }
+    for (int i = 0; i < ld.nc; i++) {
+        if (!strcmp(ld.c[i].cls, "Objectspace") || !ld.c[i].props.n) continue;   /* (its folder, class, target: the file says them) */
+        osd_attr_update(out, ld.c[i].cls, &ld.c[i].props, NULL, 1000, NULL, NULL);
+    }
+    osd_volume v;
+    if (osd_volume_for_path(out, &v)) osd_db_set_location(db, nid, v.uuid, osd_volume_relpath(&v, out));
+    if (!copy) osd_central_delete(id);
+    free(title);
+    osd_loaded_free(&ld);
+    return 0;
+}
+
+/* An .osdobj file as a central object of the folder `folder_vol`/
+ * `folder_id` (moved out of a folder that keeps files, 0.8): its class,
+ * target and settings as rows by the same ID; the file gone. */
+int osd_file_to_central(const char *path, const char *folder_vol, const char *folder_id, char id_out[OSD_ID_LEN + 1])
+{
+    osd_loaded ld;
+    osd_load(path, false, &ld);
+    if (ld.err || !ld.id[0] || !ld.obj_class[0] || !S_ISREG(ld.st.st_mode)) { int e = ld.err ? ld.err : EINVAL; osd_loaded_free(&ld); return e; }
+    char loc[64], key[PATH_MAX + 128];
+    snprintf(loc, sizeof loc, "vobj:%s", ld.id);
+    osd_db_key(key, sizeof key, loc, "Objectspace", "folder");
+    if (osd_db_put(db, folder_vol, key, 's', folder_id, OSD_ID_LEN) < 0) { osd_loaded_free(&ld); return EIO; }
+    osd_db_key(key, sizeof key, loc, "Objectspace", "class");
+    osd_db_put(db, folder_vol, key, 's', ld.obj_class, (uint32_t)strlen(ld.obj_class));
+    if (ld.shadow_of[0]) {
+        osd_db_key(key, sizeof key, loc, "Objectspace", "target");
+        osd_db_put(db, folder_vol, key, 's', ld.shadow_of, OSD_ID_LEN);
+    }
+    for (int i = 0; i < ld.nc; i++) {
+        if (!strcmp(ld.c[i].cls, "Objectspace")) continue;
+        for (size_t k = 0; k < ld.c[i].props.n; k++) {
+            const osd_prop *pr = &ld.c[i].props.p[k];
+            osd_db_key(key, sizeof key, loc, ld.c[i].cls, pr->key);
+            osd_db_put(db, folder_vol, key, pr->type, pr->val, pr->len);
+        }
+    }
+    memcpy(id_out, ld.id, OSD_ID_LEN + 1);
+    osd_loaded_free(&ld);
+    if (unlink(path) < 0) { int e = errno; osd_central_delete(id_out); return e; }
+    return 0;
+}
+
 void osd_central_forget(const char *id)
 {
     sobj *s = by_central(id);
-    if (s) osd_sobj_forget(s);
+    if (s) {
+        osd_tracker_forget(s);   /* (a file with its ID noted as a possible copy of it: no longer) */
+        osd_sobj_forget(s);
+    }
 }
 
 /* ------------------------------------------------------- templates folder */

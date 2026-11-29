@@ -720,6 +720,14 @@ void found(void *arg, int64_t find, const osd_found *items, size_t n, bool done,
 
 /* ----------------------------------------------------------------- main */
 
+/* A job's items, as each ended (loop): kept to undo; .osdobj files moved
+ * out of a folder that keeps files: central again */
+static void job_recorded(const char *kind, const char *src, const char *dest, char **done, size_t n)
+{
+    undo_record(kind, src, dest, done, n);
+    central_after_move(kind, src, dest, done, n);
+}
+
 int main(int argc, char **argv)
 {
     if (argc > 1 && !strcmp(argv[1], "--version")) { printf("osdd %s\n", OSD_VERSION); return 0; }
@@ -838,7 +846,7 @@ int main(int argc, char **argv)
     osd_plugins_init(loop, &env);
     osd_on_central_change = on_central_change;
     osd_on_job_placed = job_placed;
-    osd_on_job_record = undo_record;
+    osd_on_job_record = job_recorded;
     osd_on_changed = on_object_changed;
     osd_on_fs_event = on_fs_event;
     osd_on_job = on_job;

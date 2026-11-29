@@ -127,6 +127,8 @@ int osd_db_vobjs_in(osd_db *db, const char *vol, const char *folder_id,
 int osd_db_vobjs_shadowing(osd_db *db, const char *target_id,
                            void (*fn)(const char *vol, const char *id, void *user), void *user);
 bool osd_db_vobj_vol(osd_db *db, const char *id, char *vol, size_t vn);
+/* Every central object with its folder's ID (0.8: cleanup of those whose folder is gone) */
+int osd_db_vobj_folders(osd_db *db, void (*fn)(const char *vol, const char *id, const char *folder_id, void *user), void *user);
 int osd_db_vobj_copy(osd_db *db, const char *vol, const char *id, const char *new_vol, const char *new_id, bool remove);
 int osd_db_vobj_delete(osd_db *db, const char *vol, const char *id);
 

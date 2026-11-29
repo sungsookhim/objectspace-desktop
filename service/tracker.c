@@ -994,8 +994,36 @@ struct scan_job {
     size_t missing;
     void (*done)(void *, const char *);
     void *arg;
-    char report[256];
+    char report[320];
+    char (*gone)[OSD_ID_LEN + 1];   /* central objects removed: their folder deleted outside Objectspace (0.8) */
+    size_t ngone;
 };
+
+/* A central object whose folder is gone for good: missing after the scan
+ * looked for it everywhere, on a volume that is here, and nothing at its
+ * last place (a folder there without its ID is left alone: not a guess) */
+struct orphan_walk { struct scan_job *s; };
+
+static void orphan_check(const char *vol, const char *id, const char *folder_id, void *user)
+{
+    (void)vol;
+    struct scan_job *s = ((struct orphan_walk *)user)->s;
+    for (size_t i = 0; i < s->n; i++) {
+        struct lrow *r = &s->rows[i];
+        if (r->ok || r->found[0] || strcmp(r->id, folder_id)) continue;
+        osd_volume v;
+        if (!osd_volume_for_uuid(r->vol, &v)) return;
+        char path[PATH_MAX + 8];
+        struct stat st;
+        snprintf(path, sizeof path, "%s%s%s", v.mnt, strcmp(v.mnt, "/") ? "/" : "", r->rel);
+        if (lstat(path, &st) == 0) return;
+        if (osd_central_delete(id) == 0) {
+            s->gone = realloc(s->gone, (s->ngone + 1) * sizeof *s->gone);
+            snprintf(s->gone[s->ngone++], OSD_ID_LEN + 1, "%s", id);
+        }
+        return;
+    }
+}
 
 static void collect_row(const char *id, const char *vol, const char *rel, void *user)
 {
@@ -1070,8 +1098,12 @@ static void scan_work(void *arg)
         if (osd_volume_for_uuid(r->vol, &v)) osd_db_set_location(db, r->id, r->vol, osd_volume_relpath(&v, r->found));
         found++;
     }
-    snprintf(s->report, sizeof s->report, "%zu known objects; %zu had moved, %zu found, %zu still missing",
-             s->n, before, found, s->missing);
+    if (s->missing) {
+        struct orphan_walk w = { s };
+        osd_db_vobj_folders(db, orphan_check, &w);
+    }
+    snprintf(s->report, sizeof s->report, "%zu known objects; %zu had moved, %zu found, %zu still missing; %zu central objects of deleted folders removed",
+             s->n, before, found, s->missing, s->ngone);
 }
 
 static bool scan_running, scan_again;
@@ -1092,6 +1124,8 @@ static void scan_done(void *arg)
         else if (!o && !r->ok) osd_shadows_target_moved(r->id, r->found);          /* not loaded: shadows still follow */
         watch_parent(r->found);
     }
+    for (size_t i = 0; i < s->ngone; i++) osd_central_forget(s->gone[i]);
+    free(s->gone);
     if (s->done) s->done(s->arg, s->report);
     free(s->rows);
     free(s);

@@ -945,6 +945,37 @@ int osd_db_vobjs_shadowing(osd_db *db, const char *target_id,
     return vobjs_where(db, NULL, "target", target_id, fn, user);
 }
 
+int osd_db_vobj_folders(osd_db *db, void (*fn)(const char *vol, const char *id, const char *folder_id, void *user), void *user)
+{
+    char suffix[64];
+    snprintf(suffix, sizeof suffix, "%cObjectspace%cfolder", OSD_KEY_SEP, OSD_KEY_SEP);
+    size_t sl = strlen(suffix);
+    struct row { char vol[OSD_VOLID_MAX], id[OSD_ID_LEN + 1], folder[OSD_ID_LEN + 1]; } *rows = NULL;
+    size_t n = 0, cap = 0;
+    pthread_mutex_lock(&db->mu);
+    sqlite3_stmt *s;
+    if (sqlite3_prepare_v2(db->h, "SELECT vol, key, value FROM state WHERE key GLOB 'vobj:*' AND deleted=0", -1, &s, NULL) == SQLITE_OK) {
+        while (sqlite3_step(s) == SQLITE_ROW) {
+            const char *key = (const char *)sqlite3_column_text(s, 1);
+            size_t kl = strlen(key);
+            if (kl != 5 + OSD_ID_LEN + sl || strcmp(key + kl - sl, suffix) != 0) continue;
+            if (sqlite3_column_bytes(s, 2) != OSD_ID_LEN) continue;
+            if (n == cap) { cap = cap ? cap * 2 : 64; rows = realloc(rows, cap * sizeof *rows); }
+            snprintf(rows[n].vol, sizeof rows[n].vol, "%s", (const char *)sqlite3_column_text(s, 0));
+            memcpy(rows[n].id, key + 5, OSD_ID_LEN);
+            rows[n].id[OSD_ID_LEN] = 0;
+            memcpy(rows[n].folder, sqlite3_column_blob(s, 2), OSD_ID_LEN);
+            rows[n].folder[OSD_ID_LEN] = 0;
+            n++;
+        }
+        sqlite3_finalize(s);
+    }
+    pthread_mutex_unlock(&db->mu);
+    for (size_t i = 0; i < n; i++) fn(rows[i].vol, rows[i].id, rows[i].folder, user);   /* unlocked: fn may use the database */
+    free(rows);
+    return (int)n;
+}
+
 bool osd_db_vobj_vol(osd_db *db, const char *id, char *vol, size_t vn)
 {
     char key[128];

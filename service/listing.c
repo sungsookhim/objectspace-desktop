@@ -574,12 +574,30 @@ static int sort_index(const char *v)
 
 /* Central objects are listed as "\x01vobj:<id>": not a file name (no file
  * name starts with \x01), and the address to use for them. */
-struct central_add { struct chunk **c; struct read_job *j; size_t size; size_t *whole_cap; /* sorted: grow, do not post */ };
+struct central_add {
+    struct chunk **c; struct read_job *j; size_t size; size_t *whole_cap; /* sorted: grow, do not post */
+    char (*file_ids)[OSD_ID_LEN + 1];   /* the folder's .osdobj files' IDs: a central object with one is a duplicate */
+    size_t nfile_ids;
+};
+
+static void forget_central(void *arg)   /* loop */
+{
+    osd_central_forget(arg);
+    free(arg);
+}
 
 static void add_central(const char *vol, const char *id, void *user)
 {
     (void)vol;
     struct central_add *ca = user;
+    for (size_t i = 0; i < ca->nfile_ids; i++)
+        if (!strcmp(ca->file_ids[i], id)) {
+            /* both a local file and a central object (after a restore, or a
+             * folder that began keeping files): kept once, the file wins
+             * (0.8), as the attribute wins over the database */
+            if (osd_central_delete(id) == 0) osdo_loop_post(loop, OSDO_Q_RESULTS, "central duplicate", forget_central, strdup(id));
+            return;
+        }
     struct chunk *c = *ca->c;
     char name[64];
     snprintf(name, sizeof name, "\x01vobj:%s", id);
@@ -752,8 +770,19 @@ static void read_work(void *arg)   /* worker: the whole directory, posted in chu
         return;
     }
     struct dirent *de;
+    char (*file_ids)[OSD_ID_LEN + 1] = NULL;   /* (the .osdobj files': duplicates of central objects) */
+    size_t nfile_ids = 0;
     while ((de = readdir(d))) {
         if (!strcmp(de->d_name, ".") || !strcmp(de->d_name, "..")) continue;
+        size_t dl = strlen(de->d_name);
+        if (dl > 7 && !strcmp(de->d_name + dl - 7, ".osdobj") && (de->d_type == DT_REG || de->d_type == DT_UNKNOWN)) {
+            char p[PATH_MAX + NAME_MAX + 2], fid[OSD_ID_LEN + 1];
+            snprintf(p, sizeof p, "%s/%s", j->path, de->d_name);
+            if (osd_attr_get_id(p, fid)) {
+                file_ids = realloc(file_ids, (nfile_ids + 1) * sizeof *file_ids);
+                memcpy(file_ids[nfile_ids++], fid, OSD_ID_LEN + 1);
+            }
+        }
         if (!strncmp(de->d_name, OSD_SHADOW_TMP, strlen(OSD_SHADOW_TMP))) continue;   /* a job's half-made item */
         if (osd_is_lock_file(de->d_name)) continue;   /* (shown as the in-use emphasis of what it locks) */
         if (osd_is_thumbnail_store(de->d_name)) continue;   /* (a folder's thumbnails: not one of its objects) */
@@ -780,9 +809,10 @@ static void read_work(void *arg)   /* worker: the whole directory, posted in chu
     osd_loaded fld;
     osd_load(j->path, false, &fld);
     if (!fld.err && fld.id[0]) {
-        struct central_add ca = { &c, j, size, whole ? &whole_cap : NULL };
+        struct central_add ca = { &c, j, size, whole ? &whole_cap : NULL, file_ids, nfile_ids };
         osd_central_in(fld.vol, fld.id, add_central, &ca);
     }
+    free(file_ids);
     osd_loaded_free(&fld);
     if (j->filter[0]) filter_chunk(c, j->filter);
     if (key >= 0) sort_chunk(c, j->path, key, desc);

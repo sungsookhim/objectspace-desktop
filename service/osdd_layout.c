@@ -249,6 +249,14 @@ void vmove_work(void *arg)
         osd_load(fid, false, &from);
         if (!from.err) snprintf(j->from_folder, sizeof j->from_folder, "%s", from.path);
         osd_loaded_free(&from);
+        /* a folder that keeps objects as files: a file there (0.8; no
+         * attributes there: it stays central) */
+        if (!j->trash && osd_folder_keeps_files(&dst) && osd_central_to_file(ld.id, dst.path, j->copy, j->made, sizeof j->made) == 0) {
+            osd_loaded_free(&ld);
+            osd_loaded_free(&dst);
+            return;
+        }
+        j->made[0] = 0;
         j->err = osd_central_move(ld.id, dst.vol, dst.id, j->copy, j->new_id);
         if (!j->err && j->trash) {   /* where it was, for Restore */
             char loc[OSD_ID_LEN + 8], key[PATH_MAX + 128];
@@ -267,6 +275,11 @@ void vmove_done(void *arg)
     if (!j->err && j->del) {
         osd_central_forget(j->target + 5);
         if (j->from_folder[0]) on_central_change(j->from_folder, j->target + 5, 'd');
+    } else if (!j->err && j->made[0]) {   /* became a file (its folder hears of it as of any file) */
+        if (!j->copy) {
+            osd_central_forget(j->target + 5);
+            if (j->from_folder[0]) on_central_change(j->from_folder, j->target + 5, 'd');
+        }
     } else if (!j->err) {
         if (!j->copy && j->from_folder[0]) on_central_change(j->from_folder, j->target + 5, 'd');
         on_central_change(j->dest, j->new_id, 'c');
@@ -274,8 +287,9 @@ void vmove_done(void *arg)
     if (!j->c->dead) {
         if (j->err) reply_error(j->c, j->id, "failed", strerror(j->err));
         else {
-            char a[OSD_ID_LEN + 8];
-            snprintf(a, sizeof a, "vobj:%s", j->del ? j->target + 5 : j->new_id);
+            char a[PATH_MAX + 8];
+            if (j->made[0]) snprintf(a, sizeof a, "%s", j->made);
+            else snprintf(a, sizeof a, "vobj:%s", j->del ? j->target + 5 : j->new_id);
             struct simple s = { .c = j->c, .id = j->id };
             j->c->refs++;
             struct simple *sp = malloc(sizeof *sp);
@@ -328,6 +342,61 @@ static void rename_done(void *arg)
     osd_loaded_free(&j->ld);
     client_unref(j->c);
     free(j);
+}
+
+/* ---- .osdobj files moved out of a folder that keeps objects as files
+ * (0.8): central objects again in a folder that does not */
+
+struct back_central {
+    char src[PATH_MAX], dest[PATH_MAX];
+    char **paths;
+    size_t n;
+    char (*ids)[OSD_ID_LEN + 1];
+    size_t nids;
+};
+
+static void back_central_work(void *arg)
+{
+    struct back_central *b = arg;
+    osd_loaded s, d;
+    osd_load(b->src, false, &s);
+    osd_load(b->dest, false, &d);
+    if (!s.err && !d.err && d.id[0] && S_ISDIR(d.st.st_mode) && osd_folder_keeps_files(&s) && !osd_folder_keeps_files(&d)) {
+        b->ids = calloc(b->n ? b->n : 1, sizeof *b->ids);
+        for (size_t i = 0; i < b->n; i++)
+            if (osd_file_to_central(b->paths[i], d.vol, d.id, b->ids[b->nids]) == 0) b->nids++;
+    }
+    osd_loaded_free(&s);
+    osd_loaded_free(&d);
+}
+
+static void back_central_done(void *arg)
+{
+    struct back_central *b = arg;
+    for (size_t i = 0; i < b->nids; i++) on_central_change(b->dest, b->ids[i], 'c');
+    for (size_t i = 0; i < b->n; i++) free(b->paths[i]);
+    free(b->paths);
+    free(b->ids);
+    free(b);
+}
+
+void central_after_move(const char *kind, const char *src, const char *dest, char **done, size_t n)
+{
+    if (strcmp(kind, "move")) return;
+    struct back_central *b = calloc(1, sizeof *b);
+    snprintf(b->src, sizeof b->src, "%s", src);
+    snprintf(b->dest, sizeof b->dest, "%s", dest);
+    for (size_t i = 0; i < n; i++) {
+        const char *to = strchr(done[i], '\t');
+        if (!to) continue;
+        to++;
+        size_t l = strlen(to);
+        if (l < 8 || strcmp(to + l - 7, ".osdobj")) continue;
+        b->paths = realloc(b->paths, (b->n + 1) * sizeof *b->paths);
+        b->paths[b->n++] = strdup(to);
+    }
+    if (!b->n) { free(b); return; }
+    osdo_defer(loop, "central again", back_central_work, back_central_done, b);
 }
 
 char known_desktop[PATH_MAX];   /* the desktop's folder (its first_start says) */

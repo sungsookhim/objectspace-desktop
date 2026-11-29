@@ -206,6 +206,7 @@ struct vmove_job {
     bool copy, del;         /* del: vdelete, the object is deleted */
     bool trash;             /* vtrash: into the Trash Can, its folder noted (restore) */
     char new_id[OSD_ID_LEN + 1];
+    char made[PATH_MAX];    /* into a folder that keeps files: the .osdobj file it became (0.8) */
     int err;
 };
 
@@ -533,6 +534,7 @@ bool op_share(struct client *c, int64_t id, const char *op, cv *msg);
 bool op_connect(struct client *c, int64_t id, const char *op, cv *msg);
 /* undo (osdd_undo.c): the history kept, and undone */
 bool op_undo(struct client *c, int64_t id, const char *op, cv *msg);
+void central_after_move(const char *kind, const char *src, const char *dest, char **done, size_t n);   /* (osdd_layout.c, 0.8) */
 void undo_record(const char *kind, const char *src, const char *dest, char **done, size_t n);
 void undo_record_one(const char *kind, const char *from, const char *to);   /* rename (old, new); made (NULL, made) */
 void on_undo_changed(const char *label);   /* (osdd_events.c: told to subscribers to jobs) */

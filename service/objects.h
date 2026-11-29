@@ -135,6 +135,11 @@ int osd_central_in(const char *vol, const char *folder_id, void (*fn)(const char
 int osd_set_folder_class(const char *path, const char *cls);
 /* Worker: delete a central object (all its rows). 0, or an errno value. */
 int osd_central_delete(const char *id);
+/* Worker (0.8): a central object as an .osdobj file in a folder that keeps
+ * files (ENOTSUP: no attributes there), and an .osdobj file as a central
+ * object again (moved out of one). */
+int osd_central_to_file(const char *id, const char *folder, bool copy, char *out, size_t on);
+int osd_file_to_central(const char *path, const char *folder_vol, const char *folder_id, char id_out[OSD_ID_LEN + 1]);
 /* Loop thread: drop a deleted central object from memory. */
 void osd_central_forget(const char *id);
 /* Worker: move a central object to another folder, or copy it (a new ID). */
