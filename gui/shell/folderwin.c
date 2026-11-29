@@ -938,6 +938,7 @@ void on_event(void *arg, const cv *ev)
     }
     if (messages_event(ev)) return;   /* (once per client: on whichever subscription) */
     if (!strcmp(name, "job")) { on_job_event(cv_get(ev, "status")); return; }
+    if (undo_event(ev)) return;
     if (setup_event(ev)) return;
     if (!strcmp(name, "folder_moved")) {
         folder_moved(cv_text(ev, "from"), cv_text(ev, "to"));

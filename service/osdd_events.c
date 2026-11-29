@@ -331,6 +331,18 @@ void on_job(int64_t jid)
     }
 }
 
+void on_undo_changed(const char *label)
+{
+    for (struct sub *x = subs; x; x = x->next) {
+        if (!x->jobs || x->c->dead) continue;
+        cbuf b;
+        event_head(&b, "undo", x->id, 1);
+        cb_text(&b, "label"); cb_text(&b, label);
+        send_frame(x->c, &b);
+        cb_free(&b);
+    }
+}
+
 void on_volumes_changed(const char *report)
 {
     for (struct sub *x = subs; x; x = x->next) {

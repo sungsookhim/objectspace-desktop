@@ -154,6 +154,11 @@ struct job {
     char **pos_names;       /* drop positions, by item name */
     int64_t *pos_x, *pos_y;
     size_t npos;
+    char **done;            /* (undo) what each item did: "from\tto" (its old path, its new) */
+    size_t ndone;
+    bool is_undo;           /* an undo's own job: not recorded in its turn */
+    char **as_from, **as_to;   /* an undo's move: items back under their old names */
+    size_t nas;
     char **placed;          /* final paths of positioned items, and where */
     int64_t *placed_x, *placed_y;
     size_t nplaced;
@@ -394,13 +399,35 @@ static void note_placed(struct job *j, const char *name, const char *final)
     pthread_mutex_unlock(&mu);
 }
 
-static int place(struct job *j, const char *from, const char *name, bool is_tmp)
+static void note_done(struct job *j, const char *from, const char *to)
 {
-    char target[PATH_MAX];
+    char line[2 * PATH_MAX + 2];
+    snprintf(line, sizeof line, "%s\t%s", from, to);
+    pthread_mutex_lock(&mu);
+    push_name(&j->done, &j->ndone, line);
+    pthread_mutex_unlock(&mu);
+}
+
+/* The name an item takes in dest: its own, or (an undo's) its old one */
+static const char *target_name(struct job *j, const char *name)
+{
+    for (size_t i = 0; i < j->nas; i++) if (!strcmp(j->as_from[i], name)) return j->as_to[i];
+    return name;
+}
+
+static int place(struct job *j, const char *from, const char *srcname, bool is_tmp)
+{
+    const char *name = target_name(j, srcname);
+    char target[PATH_MAX], orig[PATH_MAX];
     snprintf(target, sizeof target, "%s/%s", j->dest, name);
+    snprintf(orig, sizeof orig, "%s/%s", j->sel.folder, srcname);
     bool renaming = false;   /* once Rename is chosen, count up to a free name without asking again */
     for (int k = 2;; k++) {
-        if (renameat2(AT_FDCWD, from, AT_FDCWD, target, RENAME_NOREPLACE) == 0) { note_placed(j, name, target); return 0; }
+        if (renameat2(AT_FDCWD, from, AT_FDCWD, target, RENAME_NOREPLACE) == 0) {
+            note_placed(j, srcname, target);
+            note_done(j, orig, target);
+            return 0;
+        }
         if (errno != EEXIST) return -errno;
         if (renaming && k < 100000) { alt_name(j->dest, name, k, target, sizeof target); continue; }
         int d = decide(j, name);
@@ -433,9 +460,33 @@ static void placed_now(void *arg)   /* loop thread */
     free(p);
 }
 
+void (*osd_on_job_record)(const char *kind, const char *src, const char *dest, char **done, size_t n);
+
+struct record_post { char kind[8], src[PATH_MAX], dest[PATH_MAX]; char **done; size_t n; };
+
+static void record_now(void *arg)   /* loop thread */
+{
+    struct record_post *p = arg;
+    if (osd_on_job_record && p->n) osd_on_job_record(p->kind, p->src, p->dest, p->done, p->n);
+    for (size_t i = 0; i < p->n; i++) free(p->done[i]);
+    free(p->done);
+    free(p);
+}
+
 static void finish(struct job *j, jstate st)
 {
     pthread_mutex_lock(&mu);
+    if (j->ndone && !j->is_undo && strcmp(j->kind, "delete") && loop) {   /* (undo) what it did, kept */
+        struct record_post *p = calloc(1, sizeof *p);
+        snprintf(p->kind, sizeof p->kind, "%s", j->kind);
+        snprintf(p->src, sizeof p->src, "%s", j->sel.folder);
+        snprintf(p->dest, sizeof p->dest, "%s", j->dest);
+        p->done = j->done;
+        p->n = j->ndone;
+        j->done = NULL;
+        j->ndone = 0;
+        osdo_loop_post(loop, OSDO_Q_RESULTS, "record a job for undo", record_now, p);
+    }
     if (j->nplaced && loop) {
         struct placed_post *p = calloc(1, sizeof *p);
         snprintf(p->dest, sizeof p->dest, "%s", j->dest);
@@ -477,6 +528,7 @@ static jstate trash_or_delete(struct job *j, char **items, size_t nitems)
         int rc;
         if (trash) {
             rc = osd_trash(src, to, sizeof to);
+            if (rc == 0) note_done(j, src, to);
         } else {
             struct stat st;
             rc = lstat(src, &st) < 0 ? -errno : rm_tree(src) ? -errno : 0;
@@ -656,6 +708,12 @@ static struct job *new_job(const char *kind, const struct selection *s, const ch
 
 int64_t osd_job_start(const char *kind, int64_t selection, const char *dest, char *err, size_t errlen)
 {
+    return osd_job_start_undo(kind, selection, dest, NULL, NULL, 0, false, err, errlen);
+}
+
+int64_t osd_job_start_undo(const char *kind, int64_t selection, const char *dest, const char *const *as_from, const char *const *as_to,
+                           size_t nas, bool is_undo, char *err, size_t errlen)
+{
     if (strcmp(kind, "move") && strcmp(kind, "copy") && strcmp(kind, "trash") && strcmp(kind, "delete")) {
         snprintf(err, errlen, "kind is move, copy, trash or delete");
         return -1;
@@ -665,6 +723,13 @@ int64_t osd_job_start(const char *kind, int64_t selection, const char *dest, cha
     while (s && s->id != selection) s = s->next;
     if (!s) { pthread_mutex_unlock(&mu); snprintf(err, errlen, "no such selection"); return -1; }
     struct job *j = new_job(kind, s, dest);
+    j->is_undo = is_undo;
+    if (nas) {
+        j->as_from = calloc(nas, sizeof *j->as_from);
+        j->as_to = calloc(nas, sizeof *j->as_to);
+        for (size_t i = 0; i < nas; i++) { j->as_from[i] = strdup(as_from[i]); j->as_to[i] = strdup(as_to[i]); }
+        j->nas = nas;
+    }
     j->id = next_job++;
     j->state = J_QUEUED;
     j->next = jobs;
@@ -829,6 +894,11 @@ void osd_jobs_shutdown(bool logout)
         free(j->pos_names);
         free(j->pos_x);
         free(j->pos_y);
+        for (size_t i = 0; i < j->ndone; i++) free(j->done[i]);
+        free(j->done);
+        for (size_t i = 0; i < j->nas; i++) { free(j->as_from[i]); free(j->as_to[i]); }
+        free(j->as_from);
+        free(j->as_to);
         for (size_t i = 0; i < j->nplaced; i++) free(j->placed[i]);
         free(j->placed);
         free(j->placed_x);

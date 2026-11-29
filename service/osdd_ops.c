@@ -630,7 +630,9 @@ static const struct op_def ops[] = {
     { "stats", op_stats },
     { "drive", op_drive },
     { "share", op_share },   /* (0.8: Disconnect, Forget) */
-    { "connect", op_connect },   /* (0.8: Connect to a share) */
+    { "connect", op_connect },
+    { "undo", op_undo },
+    { "undo_peek", op_undo },   /* (0.8: Connect to a share) */
     { "drives", op_drives },
     { "restore", op_restore },
     { "empty_trash", op_empty_trash },

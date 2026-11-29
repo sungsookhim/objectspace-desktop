@@ -312,6 +312,7 @@ static void rename_work(void *arg)
 static void rename_done(void *arg)
 {
     struct rename_job *j = arg;
+    if (!j->err && !j->ld.err && !j->as_title && strcmp(j->path, j->newpath)) undo_record_one("rename", j->path, j->newpath);
     if (!j->c->dead) {
         osdo_object *o = j->err || j->ld.err ? NULL : osd_object_from_loaded(&j->ld);
         if (!o && j->err == EEXIST) reply_error(j->c, j->id, "exists", "an object with that name is already there");
@@ -464,6 +465,7 @@ static void create_work(void *arg)
 static void create_done(void *arg)
 {
     struct create_req *r = arg;
+    if (!r->err && !r->ld.err && r->path[0] == '/') undo_record_one("made", NULL, r->path);   /* (undo: into the Trash Can) */
     if (!r->c->dead) {
         osdo_object *o = r->err || r->ld.err ? NULL : osd_object_from_loaded(&r->ld);
         if (!o) {

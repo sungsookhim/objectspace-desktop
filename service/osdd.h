@@ -531,6 +531,11 @@ void network_init(void);
 bool share_query(const char *uuid, osd_drive_state *st, bool details);
 bool op_share(struct client *c, int64_t id, const char *op, cv *msg);
 bool op_connect(struct client *c, int64_t id, const char *op, cv *msg);
+/* undo (osdd_undo.c): the history kept, and undone */
+bool op_undo(struct client *c, int64_t id, const char *op, cv *msg);
+void undo_record(const char *kind, const char *src, const char *dest, char **done, size_t n);
+void undo_record_one(const char *kind, const char *from, const char *to);   /* rename (old, new); made (NULL, made) */
+void on_undo_changed(const char *label);   /* (osdd_events.c: told to subscribers to jobs) */
 void share_open_connect(struct client *c, int64_t id, const char *address);
 
 #endif

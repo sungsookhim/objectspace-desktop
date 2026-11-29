@@ -45,6 +45,7 @@
 #define OSD_MI_DISCONNECT     74    /* a network share (0.8) */
 #define OSD_MI_CONNECT        75    /* a connection of the user's, not connected: open (connects first) */
 #define OSD_MI_FORGET         76    /* ... the connection and its password forgotten */
+#define OSD_MI_UNDO           77    /* a folder's and the desktop's menu: the user's last job undone (0.8; the shell's) */
 /* Added by the GUI to the desktop's own menu (v0.3-design 2). */
 #define OSD_MI_SYSTEM_SETUP   69    /* opens the System Setup folder */
 #define OSD_MI_LOCKUP         70

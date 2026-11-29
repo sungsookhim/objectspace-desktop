@@ -9,10 +9,10 @@ cd "$(dirname "$0")/../.."
 S=$(mktemp -d "${TMPDIR:-/tmp}/osd-dmenu-XXXX")
 ENV="OSD_THEBAR=1 OSD_NO_GSETTINGS=1 OSD_NO_LAUNCHER=1 OSD_DEBUG_EVENTS=1"
 # A right click at (600, 300) opens the menu there (1280x800): System
-# setup at y 543, Lockup now 565, Shut down... 587 (New at 360).
+# setup at y 565, Lockup now 587, Shut down... 609 (Undo at 543) (New at 360).
 cat > "$S/one" <<EOS
 2.5 click 600 300 right
-3.2 click 660 543
+3.2 click 660 565
 5.5 windows
 6 click 300 300 right
 6.7 shot $S/menu2.png
@@ -20,11 +20,11 @@ cat > "$S/one" <<EOS
 EOS
 cat > "$S/two" <<EOS
 2.5 click 600 300 right
-3.2 click 660 587
+3.2 click 660 609
 4 shot $S/shutdown.png
 4.2 key Escape
 5 click 600 300 right
-5.7 click 660 565
+5.7 click 660 587
 6.7 shot $S/lock.png
 7.5 quit
 EOS

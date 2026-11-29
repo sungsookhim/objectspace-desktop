@@ -417,6 +417,11 @@ void win_key(ui_surface *s, const ui_key_event *e)
         return;
     }
     if (f->find_on && f->find_focus && find_key(f, e)) return;
+    /* Undo: the user's last job, wherever it was done (0.8) */
+    if ((e->mods & UI_MOD_CTRL) && !(e->mods & UI_MOD_SHIFT) && (e->sym == XKB_KEY_z || e->sym == XKB_KEY_Z) && !ui_container_renaming(f->cont)) {
+        undo_do(f->id);
+        return;
+    }
     /* Escape with the row up but the keyboard on the objects (a click came
      * back into the window): the row goes too, unless a title is edited */
     if (f->find_on && e->sym == XKB_KEY_Escape && !ui_container_renaming(f->cont)) { find_hide(f); return; }

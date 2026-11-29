@@ -80,7 +80,7 @@ static void temp_off(struct folder *f)
 
 /* ---- Edit, View, Help: their items (ids above the pop-up menus' own) */
 
-enum { MB_SELECT_ALL = 9201, MB_DESELECT, MB_RENAME, MB_DELETE, MB_REFRESH, MB_SEARCH, MB_MENUBAR, MB_KEYS, MB_ABOUT };
+enum { MB_UNDO = 9200, MB_SELECT_ALL = 9201, MB_DESELECT, MB_RENAME, MB_DELETE, MB_REFRESH, MB_SEARCH, MB_MENUBAR, MB_KEYS, MB_ABOUT };
 
 struct mb_ctx { long folder; struct menu_ctx *m; };
 
@@ -105,7 +105,7 @@ static void keys_help(struct folder *f)
     (void)f;
     static const char *const b[] = { "OK" };
     ui_dialog_open(app, "Keys in a Folder",
-                   "Enter: open   Delete: delete (Shift: for good)   F2: rename\n"
+                   "Enter: open   Delete: delete (Shift: for good)   F2: rename   Ctrl+Z: undo\n"
                    "Ctrl+A: select all   Ctrl+1 to 5: icon, tree, details, column, gallery view\n"
                    "Ctrl+F: search this folder   Ctrl+Shift+F: Find\n"
                    "Alt or F10: the menu bar   Ctrl+W: close   Typing: jump to a name", b, 1, 0, NULL, NULL);
@@ -118,11 +118,12 @@ static void own_chosen(void *arg, int64_t id)
     if (!f) { if (x->m) menu_chosen(x->m, -1); free(x); return; }
     struct menu_ctx *m = x->m;
     free(x);
-    bool own = id >= MB_SELECT_ALL && id <= MB_ABOUT;
+    bool own = id >= MB_UNDO && id <= MB_ABOUT;
     if (m) menu_chosen(m, own ? -1 : id);   /* the pop-up menu's own (views, sort, arrange): menus.c acts; it frees m (and closes) */
     else menubar_closed(f);
     if (!own) return;
     switch (id) {
+    case MB_UNDO: undo_do(f->id); break;
     case MB_SELECT_ALL: key_to(f, XKB_KEY_a, UI_MOD_CTRL); break;
     case MB_DESELECT: ui_container_select_none(f->cont); damage_status(f); break;
     case MB_RENAME: key_to(f, XKB_KEY_F2, 0); break;
@@ -150,6 +151,11 @@ static void open_own(struct folder *f, int i, double x, double y)
     size_t n = 0;
     bool sel = any_selected(f);
     if (i == 1) {
+        static char undo_item[340];   /* "Undo move of 3 objects to Projects" */
+        if (undo_label[0]) snprintf(undo_item, sizeof undo_item, "Undo %s\tCtrl+Z", undo_label);
+        else snprintf(undo_item, sizeof undo_item, "Undo\tCtrl+Z");
+        items[n++] = (ui_menu_item){ MB_UNDO, undo_item, undo_label[0] != 0, false, NULL, 0 };
+        items[n++] = (ui_menu_item){ -1, "-", false, false, NULL, 0 };
         items[n++] = (ui_menu_item){ MB_SELECT_ALL, "Select all\tCtrl+A", true, false, NULL, 0 };
         items[n++] = (ui_menu_item){ MB_DESELECT, "Deselect all", sel, false, NULL, 0 };
         items[n++] = (ui_menu_item){ -1, "-", false, false, NULL, 0 };

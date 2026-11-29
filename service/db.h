@@ -106,6 +106,17 @@ typedef void (*osd_db_job_fn)(int64_t id, const char *kind, const char *src, con
                               const char *state, int64_t items_done, int64_t bytes_done, void *user);
 int osd_db_jobs_list(osd_db *db, osd_db_job_fn fn, void *user);
 
+/* The undo history (0.8): the last 20 of the user's jobs, newest on top.
+ * kind: move, copy, trash, rename, made; items: "from\tto" lines (a
+ * move: the item's old path and new; a copy: the source and the copy; a
+ * trash: the old path and the trash's; a rename: old and new; made: "\t"
+ * and the made object's path). */
+typedef struct { int64_t seq; char kind[16], label[300], src[4096], dest[4096]; char *items; } osd_undo_row;
+int osd_db_undo_push(osd_db *db, const char *kind, const char *label, const char *src, const char *dest, const char *items);
+bool osd_db_undo_top(osd_db *db, osd_undo_row *r);   /* (items: the caller's to free) */
+int osd_db_undo_drop(osd_db *db, int64_t seq);
+int osd_db_undo_count(osd_db *db);
+
 /* Central objects (decided 2026-11-18): Objectspace-only objects kept here rather
  * than as .osdobj files. Locator "vobj:<id>"; their own rows under class
  * "Objectspace": folder (the folder's object ID), class, and target (shadows). Their

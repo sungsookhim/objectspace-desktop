@@ -838,6 +838,7 @@ int main(int argc, char **argv)
     osd_plugins_init(loop, &env);
     osd_on_central_change = on_central_change;
     osd_on_job_placed = job_placed;
+    osd_on_job_record = undo_record;
     osd_on_changed = on_object_changed;
     osd_on_fs_event = on_fs_event;
     osd_on_job = on_job;

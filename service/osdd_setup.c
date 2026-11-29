@@ -1200,6 +1200,7 @@ static void shadow_recorded(void *arg)
 void shadow_made(void *arg, const char *link, const char *error)
 {
     struct simple *s = arg;
+    if (link && (link[0] == '/' || !strncmp(link, "vobj:", 5))) undo_record_one("made", NULL, link);   /* (undo: the shadow into the Trash Can) */
     if (link) {
         /* Reply once the folder's record is written, so the shadow is a
          * shadow for everyone from the moment it is reported. */

@@ -99,6 +99,7 @@ void menu_chosen(void *arg, int64_t id)
             sort_icons(f, (int)(id - OSD_MI_SORT_NAME));
             break;
         case OSD_MI_FIND: findwin_open(f->path, NULL); break;
+        case OSD_MI_UNDO: undo_do(f->id); break;
         case OSD_MI_PROMPT_HERE: svc_open_prompt(t, opened, as_arg(f)); break;   /* (a shadow's: its original's folder) */
         case OSD_MI_CLOSE: win_close(f->win); break;
         case OSD_MI_OPEN_PARENT: {
@@ -453,6 +454,11 @@ static void got_menu(void *arg, const cv *reply)
         n++;
         items[n++] = (ui_menu_item){ OSD_MI_FIND, "Find...", true, false, NULL, 0 };
         items[n++] = (ui_menu_item){ OSD_MI_SORT, "Sort", icons, false, sorts, 4 };
+        static char undo_item[340];   /* (the desktop has no menu bar: Undo here too) */
+        if (undo_label[0]) snprintf(undo_item, sizeof undo_item, "Undo %s\tCtrl+Z", undo_label);
+        else snprintf(undo_item, sizeof undo_item, "Undo\tCtrl+Z");
+        items = realloc(items, (n + 8) * sizeof *items);
+        items[n++] = (ui_menu_item){ OSD_MI_UNDO, undo_item, undo_label[0] != 0, false, NULL, 0 };
         if (!f->desktop) {
             items[n++] = (ui_menu_item){ -1, "-", false, false, NULL, 0 };
             items[n++] = (ui_menu_item){ OSD_MI_CLOSE, "Close", true, false, NULL, 0 };

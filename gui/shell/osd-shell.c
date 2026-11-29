@@ -129,6 +129,7 @@ int main(int argc, char **argv)
     svc_view_fn = open_view;
     thumbs_init(app, thumbs_ready);   /* (pictures for Show pictures and the Gallery) */
     svc_subscribe_jobs(ignore_reply, NULL);
+    undo_refresh();   /* (the Edit menu's Undo: what it undoes) */
     svc_setup(got_setup, NULL);
     /* Settings shared with GNOME: every shell follows its font; the
      * desktop keeps the rest in step both ways. */

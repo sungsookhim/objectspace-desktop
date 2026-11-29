@@ -432,6 +432,13 @@ void svc_restore(const char *target, svc_fn fn, void *arg)
     send_req(o, id, fn, arg);
 }
 
+void svc_undo(bool peek, svc_fn fn, void *arg)
+{
+    int64_t id;
+    struct out *o = begin(peek ? "undo_peek" : "undo", 0, &id);
+    send_req(o, id, fn, arg);
+}
+
 void svc_empty_trash(svc_fn fn, void *arg)
 {
     int64_t id;

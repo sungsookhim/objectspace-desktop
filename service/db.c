@@ -53,7 +53,11 @@ static const char *MAIN_SCHEMA =
     "CREATE INDEX IF NOT EXISTS shadows_target ON shadows(target_id);"
     "CREATE TABLE IF NOT EXISTS jobs ("
     " id INTEGER PRIMARY KEY, kind TEXT, src TEXT, sel TEXT, dest TEXT, state TEXT,"
-    " items_done INTEGER, bytes_done INTEGER, updated INTEGER DEFAULT (strftime('%s','now')));";
+    " items_done INTEGER, bytes_done INTEGER, updated INTEGER DEFAULT (strftime('%s','now')));"
+    /* the undo history (0.8): the user's last jobs, what each did (items: "from\tto" lines) */
+    "CREATE TABLE IF NOT EXISTS undo ("
+    " seq INTEGER PRIMARY KEY AUTOINCREMENT, kind TEXT, label TEXT, src TEXT, dest TEXT, items TEXT,"
+    " at INTEGER DEFAULT (strftime('%s','now')));";
 
 static int exec(sqlite3 *h, const char *sql)
 {
@@ -770,6 +774,80 @@ int osd_db_job_put(osd_db *db, int64_t id, const char *kind, const char *src, co
         sqlite3_bind_text(s, 6, state, -1, SQLITE_STATIC);
         sqlite3_bind_int64(s, 7, items_done);
         sqlite3_bind_int64(s, 8, bytes_done);
+        rc = sqlite3_step(s) == SQLITE_DONE ? 0 : -1;
+        sqlite3_finalize(s);
+    }
+    pthread_mutex_unlock(&db->mu);
+    return rc;
+}
+
+/* ------------------------------------------------------------------- undo */
+
+
+
+int osd_db_undo_push(osd_db *db, const char *kind, const char *label, const char *src, const char *dest, const char *items)
+{
+    pthread_mutex_lock(&db->mu);
+    sqlite3_stmt *s;
+    int rc = -1;
+    if (sqlite3_prepare_v2(db->h, "INSERT INTO undo(kind,label,src,dest,items) VALUES(?,?,?,?,?)", -1, &s, NULL) == SQLITE_OK) {
+        sqlite3_bind_text(s, 1, kind, -1, SQLITE_STATIC);
+        sqlite3_bind_text(s, 2, label, -1, SQLITE_STATIC);
+        sqlite3_bind_text(s, 3, src ? src : "", -1, SQLITE_STATIC);
+        sqlite3_bind_text(s, 4, dest ? dest : "", -1, SQLITE_STATIC);
+        sqlite3_bind_text(s, 5, items ? items : "", -1, SQLITE_STATIC);
+        rc = sqlite3_step(s) == SQLITE_DONE ? 0 : -1;
+        sqlite3_finalize(s);
+    }
+    exec(db->h, "DELETE FROM undo WHERE seq NOT IN (SELECT seq FROM undo ORDER BY seq DESC LIMIT 20)");
+    pthread_mutex_unlock(&db->mu);
+    return rc;
+}
+
+bool osd_db_undo_top(osd_db *db, osd_undo_row *r)
+{
+    memset(r, 0, sizeof *r);
+    pthread_mutex_lock(&db->mu);
+    sqlite3_stmt *s;
+    bool found = false;
+    if (sqlite3_prepare_v2(db->h, "SELECT seq,kind,label,src,dest,items FROM undo ORDER BY seq DESC LIMIT 1", -1, &s, NULL) == SQLITE_OK) {
+        if (sqlite3_step(s) == SQLITE_ROW) {
+            found = true;
+            r->seq = sqlite3_column_int64(s, 0);
+            const char *t[5];
+            for (int i = 0; i < 5; i++) t[i] = sqlite3_column_text(s, i + 1) ? (const char *)sqlite3_column_text(s, i + 1) : "";
+            snprintf(r->kind, sizeof r->kind, "%s", t[0]);
+            snprintf(r->label, sizeof r->label, "%s", t[1]);
+            snprintf(r->src, sizeof r->src, "%s", t[2]);
+            snprintf(r->dest, sizeof r->dest, "%s", t[3]);
+            r->items = strdup(t[4]);
+        }
+        sqlite3_finalize(s);
+    }
+    pthread_mutex_unlock(&db->mu);
+    return found;
+}
+
+int osd_db_undo_count(osd_db *db)
+{
+    pthread_mutex_lock(&db->mu);
+    sqlite3_stmt *s;
+    int n = 0;
+    if (sqlite3_prepare_v2(db->h, "SELECT count(*) FROM undo", -1, &s, NULL) == SQLITE_OK) {
+        if (sqlite3_step(s) == SQLITE_ROW) n = sqlite3_column_int(s, 0);
+        sqlite3_finalize(s);
+    }
+    pthread_mutex_unlock(&db->mu);
+    return n;
+}
+
+int osd_db_undo_drop(osd_db *db, int64_t seq)
+{
+    pthread_mutex_lock(&db->mu);
+    sqlite3_stmt *s;
+    int rc = -1;
+    if (sqlite3_prepare_v2(db->h, "DELETE FROM undo WHERE seq=?", -1, &s, NULL) == SQLITE_OK) {
+        sqlite3_bind_int64(s, 1, seq);
         rc = sqlite3_step(s) == SQLITE_DONE ? 0 : -1;
         sqlite3_finalize(s);
     }

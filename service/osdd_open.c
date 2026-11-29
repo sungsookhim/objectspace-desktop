@@ -595,6 +595,7 @@ void tmpl_work(void *arg)
 void tmpl_done(void *arg)
 {
     struct tmpl_job *j = arg;
+    if (!j->err && !j->ld.err && j->path[0] == '/') undo_record_one("made", NULL, j->path);
     if (!j->c->dead) {
         osdo_object *o = j->err || j->ld.err ? NULL : osd_object_from_loaded(&j->ld);
         if (!o) reply_error(j->c, j->id, "failed", strerror(j->err ? j->err : j->ld.err));

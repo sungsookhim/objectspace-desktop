@@ -50,6 +50,15 @@ bool osd_selection_each(int64_t selection, bool (*fn)(const char *path, void *us
 /* Start a move or copy of a selection into `dest`. Returns the job ID, or
  * -1 with a message. */
 int64_t osd_job_start(const char *kind, int64_t selection, const char *dest, char *err, size_t errlen);
+/* ... an undo's: items renamed back as they go (as_from[i] taken as as_to[i]),
+ * and the job not recorded for undo in its turn */
+int64_t osd_job_start_undo(const char *kind, int64_t selection, const char *dest, const char *const *as_from, const char *const *as_to,
+                           size_t nas, bool is_undo, char *err, size_t errlen);
+/* A job ended having done something (loop thread): each item's "from\tto"
+ * (move, copy: the old path and the new; trash: the old path and the
+ * trash's), for the undo history */
+extern void (*osd_on_job_record)(const char *kind, const char *src, const char *dest, char **done, size_t n);
+
 /* Where the items should sit in `dest` (a drop point): by item name. Set
  * right after osd_job_start. When the job ends, osd_on_job_placed gets the
  * final paths (after any renaming) with their positions (loop thread). */

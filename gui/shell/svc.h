@@ -101,6 +101,7 @@ void svc_connect(const char *address, const char *target, const char *user, cons
 void svc_connect_ex(const char *address, const char *target, const char *user, const char *password, bool remember, int answer,
                     const char *keyfile, const char *keypass, svc_fn fn, void *arg);
 void svc_restore(const char *target, svc_fn fn, void *arg);
+void svc_undo(bool peek, svc_fn fn, void *arg);   /* (peek: what it would undo) */
 void svc_empty_trash(svc_fn fn, void *arg);
 void svc_setup(svc_fn fn, void *arg);
 void svc_unsubscribe(int64_t sub);
