@@ -15,8 +15,15 @@ S=$(mktemp -d "${TMPDIR:-/tmp}/osd-visual-XXXX")
 trap 'rm -rf "$S"' EXIT
 W="$REPO/build/osdctl"
 fails=0
-for scheme in classic dark "high contrast"; do
-    tag=$(echo "$scheme" | tr ' ' -)
+# Each scheme as it is (Raised), then (0.9) each other frame style in
+# Classic and Dark: style:scheme, set on the System object for all.
+for run in classic dark "high contrast" \
+           etched:classic ridge:classic double:classic flat:classic pipe:classic "slim pipe:classic" \
+           pipe:dark "slim pipe:dark" flat:dark; do
+    case $run in
+        *:*) style=${run%%:*}; scheme=${run#*:}; tag=$(echo "$scheme-$style" | tr ' ' -) ;;
+        *) style=; scheme=$run; tag=$(echo "$scheme" | tr ' ' -) ;;
+    esac
     # First the desktop's notebook (a right click at 600,300 on the desktop,
     # 650,382 its Properties, 782,153 the Background tab), closed with
     # Alt+F4; then Projects (icon at 54,30), which opens at 320,96 (640x480).
@@ -44,7 +51,11 @@ EOS
          printf '#!/bin/sh\n' > \"\$T/desk/Projects/build.sh\"; chmod +x \"\$T/desk/Projects/build.sh\"
          cp '$REPO/data/icons/'*.png \"\$T/desk/Projects/\" 2>/dev/null || true
          a=\$('$W' setup | python3 -c 'import json,sys; print(json.load(sys.stdin)[\"result\"][\"objects\"][\"OsdSchemePalette\"][\"address\"])')
-         '$W' settings_set \"\$a\" scheme='$scheme' > /dev/null" \
+         '$W' settings_set \"\$a\" scheme='$scheme' > /dev/null
+         if [ -n '$style' ]; then
+             y=\$('$W' setup | python3 -c 'import json,sys; print(json.load(sys.stdin)[\"result\"][\"objects\"][\"OsdSystem\"][\"address\"])')
+             '$W' settings_set \"\$y\" frame_style='$style' > /dev/null
+         fi" \
     DESKENV="OSD_THEBAR=1 OSD_LAUNCHER=1 OSD_NO_GSETTINGS=1 OSD_WALLPAPER= TZ=UTC" SECS=16 \
         tests/comp/run.sh "$S/script" "sleep 30" > "$S/$tag.txt" 2>&1
     for f in desktop desktop-menu folder object-menu notebook notebook-background; do

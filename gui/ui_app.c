@@ -279,7 +279,7 @@ static void render(ui_surface *s)
      * translucent): the compositor need not draw what is behind it, nor
      * blend it, which reads the screen back (slow on some screens: a
      * virtual machine's took seconds a frame). */
-    bool opaque = (ui_scheme_now.corner_radius <= 0 || s->maximized || !s->top) && !ui_scheme_now.translucency;
+    bool opaque = (ui_frame_radius() <= 0 || s->maximized || !s->top) && !ui_scheme_now.translucency;
     char key[64] = "";
     if (opaque) snprintf(key, sizeof key, "%d %d %d %d", (int)s->m, (int)s->m, (int)s->w, (int)s->h);
     if (strcmp(key, s->opaque_key)) {

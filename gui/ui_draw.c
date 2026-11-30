@@ -96,12 +96,59 @@ static struct {
     bool buttons_on_hover, title_mirrored, compact;
     int shadows, translucency;
     double font_px;          /* the interface font's size (GNOME's), 0: the scheme's */
-} opts = { 0, 4, false, false, false, 0, 0, 0 };
+    int frame_style;         /* -1: the scheme's (the default) */
+} opts = { 0, 4, false, false, false, 0, 0, 0, -1 };
+
+static const char *const style_names[UI_STYLE_COUNT] = { "raised", "etched", "ridge", "double", "flat", "pipe", "slim pipe" };
+
+const char *ui_frame_style_name(int style)
+{
+    return style >= 0 && style < UI_STYLE_COUNT ? style_names[style] : "raised";
+}
+
+int ui_frame_style_of(const char *name)
+{
+    for (int i = 0; name && i < UI_STYLE_COUNT; i++)
+        if (!strcasecmp(name, style_names[i])) return i;
+    return -1;
+}
+
+/* The border each style needs when visible: the sizing area and the frame
+ * drawn in it (Double's two boxes, the Pipe's tube). */
+static double style_border(int style)
+{
+    switch (style) {
+    case UI_STYLE_DOUBLE: return 6;
+    case UI_STYLE_PIPE: return 7;
+    case UI_STYLE_SLIM_PIPE: return 3;
+    default: return 4;
+    }
+}
+
+double ui_frame_radius(void)
+{
+    const ui_scheme *k = &ui_scheme_now;
+    if (k->border <= 0) return k->corner_radius;
+    /* the Pipes: rounded, but not so much that the client area's square
+     * corners (other programs' surfaces are not clipped) reach past the
+     * frame's edge: a radius of at most 3 borders */
+    if (k->frame_style == UI_STYLE_PIPE) return fmin(3 * k->border, fmax(12, k->corner_radius));
+    if (k->frame_style == UI_STYLE_SLIM_PIPE) return fmin(3 * k->border, fmax(8, k->corner_radius));
+    return k->corner_radius;
+}
+
+bool ui_style_flat(void)
+{
+    int st = ui_scheme_now.frame_style;
+    return st == UI_STYLE_FLAT || st == UI_STYLE_PIPE || st == UI_STYLE_SLIM_PIPE;
+}
 
 static void apply_opts(void)
 {
     ui_scheme_now.corner_radius = opts.corner_radius;
-    ui_scheme_now.border = opts.border;
+    if (opts.frame_style >= 0) ui_scheme_now.frame_style = opts.frame_style;
+    /* visible: the style's own width; thin and none as chosen */
+    ui_scheme_now.border = opts.border >= 4 ? style_border(ui_scheme_now.frame_style) : opts.border;
     ui_scheme_now.buttons_on_hover = opts.buttons_on_hover;
     ui_scheme_now.title_mirrored = opts.title_mirrored;
     ui_scheme_now.shadows = opts.shadows;
@@ -115,6 +162,7 @@ static void apply_opts(void)
 #define SCHEME_COLOR(f) { #f, offsetof(ui_scheme, f), 'c' }
 #define SCHEME_NUMBER(f) { #f, offsetof(ui_scheme, f), 'n' }
 #define SCHEME_TEXT(f) { #f, offsetof(ui_scheme, f), 's' }
+#define SCHEME_STYLE(f) { #f, offsetof(ui_scheme, f), 'f' }
 static const struct { const char *key; size_t off; char type; } scheme_keys[] = {
     SCHEME_COLOR(face), SCHEME_COLOR(light), SCHEME_COLOR(shadow), SCHEME_COLOR(dark), SCHEME_COLOR(text),
     SCHEME_COLOR(disabled_text), SCHEME_COLOR(title_active), SCHEME_COLOR(title_inactive), SCHEME_COLOR(title_text),
@@ -126,7 +174,7 @@ static const struct { const char *key; size_t off; char type; } scheme_keys[] = 
     SCHEME_COLOR(bar), SCHEME_COLOR(bar_text), SCHEME_COLOR(meter_cpu), SCHEME_COLOR(meter_memory), SCHEME_COLOR(meter_disk),
     SCHEME_COLOR(meter_network),
     SCHEME_NUMBER(font_px), SCHEME_NUMBER(border), SCHEME_NUMBER(title_h), SCHEME_NUMBER(button_w), SCHEME_NUMBER(button_h),
-    SCHEME_TEXT(font_dialogs),
+    SCHEME_TEXT(font_dialogs), SCHEME_STYLE(frame_style),
 };
 
 #define MAX_DEFINED 32
@@ -186,6 +234,12 @@ bool ui_scheme_define(const char *name, const char *base, const char *settings)
                     if (ok && !strcmp(scheme_keys[i].key, "bar_text")) bar_text = true;
                 }
                 else if (scheme_keys[i].type == 's') snprintf(at, UI_SCHEME_TEXT_MAX, "%.*s", (int)vl, eq + 1);
+                else if (scheme_keys[i].type == 'f') {
+                    char nm[32];
+                    snprintf(nm, sizeof nm, "%.*s", (int)(vl < 31 ? vl : 31), eq + 1);
+                    int st = ui_frame_style_of(nm);
+                    if (st >= 0) *(int *)at = st;
+                }
                 else if (vl) *(double *)at = atof(eq + 1);
             }
         }
@@ -212,6 +266,8 @@ char *ui_scheme_describe(const char *name)
                                   (int)(c->g * 255 + 0.5), (int)(c->b * 255 + 0.5));
         } else if (scheme_keys[i].type == 's') {
             n += (size_t)snprintf(out + n, cap - n, "%s=%s;", scheme_keys[i].key, at);
+        } else if (scheme_keys[i].type == 'f') {
+            n += (size_t)snprintf(out + n, cap - n, "%s=%s;", scheme_keys[i].key, ui_frame_style_name(*(const int *)at));
         } else {
             n += (size_t)snprintf(out + n, cap - n, "%s=%g;", scheme_keys[i].key, *(const double *)at);
         }
@@ -231,7 +287,7 @@ bool ui_scheme_use(const char *name)
 void ui_scheme_set_border(const char *mode)
 {
     opts.border = !strcmp(mode, "none") ? 0 : !strcmp(mode, "thin") ? 1 : 4;
-    ui_scheme_now.border = opts.border;
+    ui_scheme_now.border = opts.border >= 4 ? style_border(ui_scheme_now.frame_style) : opts.border;
 }
 
 bool ui_scheme_set_option(const char *key, const char *v)
@@ -242,6 +298,7 @@ bool ui_scheme_set_option(const char *key, const char *v)
     else if (!strcmp(key, "shadows")) opts.shadows = !strcmp(v, "strong") ? 2 : !strcmp(v, "subtle") ? 1 : 0;
     else if (!strcmp(key, "translucency")) opts.translucency = !strcmp(v, "menus") ? 2 : !strcmp(v, "title bars") ? 1 : 0;
     else if (!strcmp(key, "title_layout")) { opts.title_mirrored = !strcmp(v, "mirrored"); opts.compact = !strcmp(v, "compact"); }
+    else if (!strcmp(key, "frame_style")) opts.frame_style = ui_frame_style_of(v);   /* "the scheme's": -1 */
     else return false;
     /* metrics may change (compact): start from the scheme again */
     ui_scheme_use(ui_scheme_now.name);
@@ -256,6 +313,8 @@ void ui_scheme_init(void)
     if (r) ui_scheme_set_option("corner_radius", r);
     if (b) ui_scheme_set_option("buttons", b);
     if (sh) ui_scheme_set_option("shadows", sh);
+    const char *fs = getenv("OSD_UI_FRAME_STYLE");   /* (tests) */
+    if (fs) ui_scheme_set_option("frame_style", fs);
     apply_opts();
 }
 
@@ -272,6 +331,13 @@ void ui_bevel(cairo_t *cr, ui_rect r, bool raised)
 {
     const ui_scheme *s = &ui_scheme_now;
     cairo_set_line_width(cr, 1);
+    if (ui_style_flat()) {
+        /* Flat, Pipe, Slim pipe (0.9): a single line, darker when sunk or pressed */
+        ui_set_color(cr, raised ? s->shadow : s->dark);
+        cairo_rectangle(cr, r.x + 0.5, r.y + 0.5, r.w - 1, r.h - 1);
+        cairo_stroke(cr);
+        return;
+    }
     ui_set_color(cr, raised ? s->light : s->shadow);
     cairo_move_to(cr, r.x + 0.5, r.y + r.h - 0.5);
     cairo_line_to(cr, r.x + 0.5, r.y + 0.5);

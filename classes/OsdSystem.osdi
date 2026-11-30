@@ -8,6 +8,7 @@ classoverride osdclsQueryTitle
 property corner_radius : choice "0,2,4,8,12,16" = "0" page "Window" label "Window corner radius" store OsdSetup text
 property buttons : choice "always,on hover" = "always" page "Window" label "Title-bar buttons" store OsdSetup text
 property border : choice "visible,thin,none" = "visible" page "Window" label "Frame border" store OsdSetup text
+property frame_style : choice "the scheme's,raised,etched,ridge,double,flat,pipe,slim pipe" = "the scheme's" page "Window" label "Frame style (all windows; the scheme's: each scheme's own)" store OsdSetup text
 property shadows : choice "off,subtle,strong" = "off" page "Window" label "Window shadows" store OsdSetup text
 property translucency : choice "off,title bars,menus" = "off" page "Window" label "Translucency" store OsdSetup text
 property title_layout : choice "normal,mirrored,compact" = "normal" page "Window" label "Title-bar layout" store OsdSetup text

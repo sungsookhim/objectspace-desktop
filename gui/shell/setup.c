@@ -171,6 +171,7 @@ static void apply_setup_object(const char *cls, const cv *settings)
                 char kv[160];   /* the compositor's frames too (Objectspace session) */
                 snprintf(kv, sizeof kv, "%s=%s", key, val);
                 winlist_ext("frame", kv);
+                if (!strcmp(key, "frame_style") && shell_desktop) gtktheme_update();   /* GTK 3's edges follow (0.9) */
             }
             else if (!strcmp(key, "confirm_delete")) confirm_delete = !strcmp(val, "1");
             else if (!strcmp(key, "confirm_folder_delete")) confirm_folder_delete = !strcmp(val, "1");

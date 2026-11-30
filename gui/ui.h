@@ -62,7 +62,22 @@ typedef struct {
     int shadows;               /* 0 off (the default), 1 subtle, 2 strong */
     int translucency;          /* 0 off (the default), 1 title bars, 2 menus */
     bool title_mirrored;       /* buttons on the left, system menu on the right */
+    int frame_style;           /* (0.9) ui_frame_style: the scheme's, or the System's for all */
 } ui_scheme;
+
+/* Frame styles (0.9, v0.9-design.md 1): how frames and controls' edges are
+ * drawn. Raised is Warp 4's 3D box, as before 0.9. */
+typedef enum {
+    UI_STYLE_RAISED, UI_STYLE_ETCHED, UI_STYLE_RIDGE, UI_STYLE_DOUBLE, UI_STYLE_FLAT,
+    UI_STYLE_PIPE, UI_STYLE_SLIM_PIPE, UI_STYLE_COUNT
+} ui_frame_style;
+/* Its name ("raised", ..., "slim pipe"), and the style of a name (-1: unknown). */
+const char *ui_frame_style_name(int style);
+int ui_frame_style_of(const char *name);
+/* The frame's corner radius as drawn now (the style's, or the System's). */
+double ui_frame_radius(void);
+/* True for the styles drawn without 3D bevels (Flat, Pipe, Slim pipe). */
+bool ui_style_flat(void);
 
 extern ui_scheme ui_scheme_now;
 /* Schemes as objects (object-properties-design.md 2.3): a scheme defined
@@ -80,7 +95,8 @@ bool ui_scheme_use(const char *name);
 /* A window option, as the System object names them: corner_radius,
  * buttons (always, on hover), border (visible, thin, none), shadows (off,
  * subtle, strong), translucency (off, title bars, menus), title_layout
- * (normal, mirrored, compact). False if unknown. */
+ * (normal, mirrored, compact), frame_style (the scheme's, or a style's
+ * name for all). False if unknown. */
 bool ui_scheme_set_option(const char *key, const char *value);
 /* The frame border: "visible" (4 px), "thin" (1 px) or "none". */
 void ui_scheme_set_border(const char *mode);

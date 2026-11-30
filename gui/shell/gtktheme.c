@@ -186,6 +186,21 @@ char *gtktheme_css(void)
         shadow, dark,
         sel) < 0)
         return NULL;
+    if (ui_style_flat()) {
+        /* (0.9) Flat and the Pipes: single-line edges, rounded for the Pipes */
+        int st = k->frame_style, r = st == UI_STYLE_PIPE ? 6 : st == UI_STYLE_SLIM_PIPE ? 4 : 0;
+        char *more = NULL;
+        if (asprintf(&more,
+            "%s\n/* the frame style \"%s\": single-line edges */\n"
+            "entry, spinbutton:not(.vertical), textview, scrolledwindow.frame, frame > border, .frame,\n"
+            "button, combobox button, spinbutton button {\n"
+            "  border-width: 1px; border-color: %s; border-radius: %dpx; }\n"
+            "button:active, button:checked, entry:focus-within, entry:focus { border-color: %s; }\n"
+            "scrollbar slider, progressbar progress, progressbar trough { border-radius: %dpx; }\n",
+            css, ui_frame_style_name(st), shadow, r, dark, r) < 0) { free(css); return NULL; }
+        free(css);
+        css = more;
+    }
     return css;
 }
 

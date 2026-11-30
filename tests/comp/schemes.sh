@@ -35,7 +35,7 @@ px() { python3 -c "from PIL import Image; print('%d %d %d' % Image.open('$1').co
 check "Classic's desktop colour set" "grep -q '\"ok\":true' '$T/set1.log'"
 check "... the desktop shows it at once" "[ \"\$(px '$S/one.png' 1000 400)\" = '128 0 0' ]"
 check "a scheme of the user's made in Schemes" "grep -q '\"ok\":true' '$T/create.log'"
-check "... chosen in the Scheme Palette (it lists it)" "grep -q '\"ok\":true' '$T/set3.log' && grep -q 'Classic,Dark,High contrast,Mine' '$T/pal.log'"
+check "... chosen in the Scheme Palette (it lists it)" "grep -q '\"ok\":true' '$T/set3.log' && grep -q 'Classic,Dark,High contrast,Modern,Mine' '$T/pal.log'"
 check "... its desktop colour" "[ \"\$(px '$S/two.png' 1000 400)\" = '0 0 128' ]"
 check "... its active title bar on the folder window" "[ \"\$(px '$S/two.png' 600 105)\" = '0 128 0' ]"
 echo "$fails failed (screenshots: $S, logs: $T)"

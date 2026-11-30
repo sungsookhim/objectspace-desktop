@@ -470,6 +470,8 @@ static const struct { const char *title, *values; } builtin_schemes[] = {
     { "Classic", "" },
     { "Dark", "face=#3c3e42;light=#64666c;shadow=#1e1f22;dark=#0f0f11;text=#e6e6e6;disabled_text=#828282;title_active=#28468c;title_inactive=#46484c;title_text_inactive=#aaaaaa;client_bg=#242528;alt_row=#2a2b2f;selection=#28468c;cursor=#e6e6e6;menu_bg=#3c3e42;menu_text=#e6e6e6;menu_hilite=#28468c;placeholder=#37383c;shadow_text=#78b4ff" },
     { "High contrast", "face=#000000;shadow=#ffffff;dark=#ffffff;text=#ffffff;disabled_text=#00ff00;title_active=#ffff00;title_inactive=#000000;title_text=#000000;title_text_inactive=#ffffff;client_bg=#000000;alt_row=#141414;selection=#ffff00;selection_text=#000000;cursor=#ffffff;menu_bg=#000000;menu_text=#ffffff;menu_hilite=#ffff00;menu_hilite_text=#000000;placeholder=#3c3c3c;shadow_text=#00ffff" },
+    /* (0.9) the modern look whole: the Pipe, a light face, a blue-grey title bar */
+    { "Modern", "frame_style=pipe;face=#e8e9ec;light=#ffffff;shadow=#a3a7ae;dark=#5b6069;title_active=#3d5a80;title_inactive=#b4b8c0;title_text_inactive=#f2f2f2;alt_row=#f4f5f8;selection=#3d6fb4;menu_bg=#f0f1f3;menu_hilite=#3d6fb4;placeholder=#e2e4e8;shadow_text=#2f5f9f" },
 };
 static char schemes_vol[OSD_VOLID_MAX], schemes_fid[OSD_ID_LEN + 1];   /* set once, by the worker */
 

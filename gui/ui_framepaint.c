@@ -81,15 +81,16 @@ static void rounded(cairo_t *cr, double x, double y, double w, double h, double 
     cairo_close_path(cr);
 }
 
-static void draw_button(cairo_t *cr, const ui_frame_geom *s, int which)
+/* A colour lighter (f > 1, toward white) or darker (f < 1). */
+static ui_color shade(ui_color c, double f)
 {
-    const ui_scheme *k = &ui_scheme_now;
-    ui_rect r = ui_frame_geom_button(s, which);
-    bool down = s->pressed == (ui_hit)(UI_HIT_SYSMENU + which) && s->hover == s->pressed;
-    ui_fill(cr, r, k->face);
-    ui_bevel(cr, r, !down);
-    double o = down ? 1 : 0;
-    ui_set_color(cr, k->text);
+    if (f < 1) return (ui_color){ c.r * f, c.g * f, c.b * f, c.a };
+    double t = fmin(1, f - 1);
+    return (ui_color){ c.r + (1 - c.r) * t, c.g + (1 - c.g) * t, c.b + (1 - c.b) * t, c.a };
+}
+
+static void square_glyph(cairo_t *cr, const ui_frame_geom *s, int which, ui_rect r, double o)
+{
     cairo_set_line_width(cr, 1.5);
     switch (which) {
     case 0:   /* system menu: a small window */
@@ -121,18 +122,192 @@ static void draw_button(cairo_t *cr, const ui_frame_geom *s, int which)
     }
 }
 
+/* The Pipes' glyphs: drawn round a centre, for round buttons. */
+static void round_glyph(cairo_t *cr, const ui_frame_geom *s, int which, double cx, double cy, double o)
+{
+    cairo_set_line_width(cr, 1.5);
+    cx += o;
+    cy += o;
+    switch (which) {
+    case 1: cairo_move_to(cr, cx - 3.5, cy + 0.5); cairo_line_to(cr, cx + 3.5, cy + 0.5); break;
+    case 2:
+        if (s->maximized) {
+            cairo_rectangle(cr, cx - 3, cy - 1.5, 4.5, 4.5);
+            cairo_move_to(cr, cx - 1.5, cy - 1.5);
+            cairo_line_to(cr, cx - 1.5, cy - 3);
+            cairo_line_to(cr, cx + 3, cy - 3);
+            cairo_line_to(cr, cx + 3, cy + 1.5);
+            cairo_line_to(cr, cx + 1.5, cy + 1.5);
+        } else {
+            cairo_rectangle(cr, cx - 3, cy - 3, 6, 6);
+        }
+        break;
+    case 3:
+        cairo_move_to(cr, cx - 3, cy - 3); cairo_line_to(cr, cx + 3, cy + 3);
+        cairo_move_to(cr, cx + 3, cy - 3); cairo_line_to(cr, cx - 3, cy + 3);
+        break;
+    }
+    cairo_stroke(cr);
+}
+
+static void draw_button(cairo_t *cr, const ui_frame_geom *s, int which)
+{
+    const ui_scheme *k = &ui_scheme_now;
+    ui_rect r = ui_frame_geom_button(s, which);
+    ui_hit me = (ui_hit)(UI_HIT_SYSMENU + which);
+    bool down = s->pressed == me && s->hover == s->pressed;
+    bool over = s->pointer_inside && s->hover == me;
+    ui_color on_title = s->activated ? k->title_text : k->title_text_inactive;
+    const ui_color red = { 0.85, 0.19, 0.17, 1 };
+    switch (k->frame_style) {
+    case UI_STYLE_FLAT: {
+        /* flat: the glyph on the title bar, a light patch under the pointer */
+        if (over || down) {
+            ui_color h = on_title;
+            h.a = down ? 0.35 : 0.2;
+            ui_fill(cr, r, which == 3 && over ? red : h);
+        }
+        ui_set_color(cr, on_title);
+        square_glyph(cr, s, which, r, down ? 1 : 0);
+        return;
+    }
+    case UI_STYLE_PIPE: {
+        if (which == 0) { ui_set_color(cr, on_title); square_glyph(cr, s, 0, r, 0); return; }
+        /* round, shaded buttons; close red under the pointer */
+        double d = fmin(r.w, r.h), cx = r.x + r.w / 2, cy = r.y + r.h / 2, rr = d / 2 - 0.5;
+        ui_color base = which == 3 && over ? red : k->face;
+        cairo_pattern_t *g = cairo_pattern_create_radial(cx - rr / 3, cy - rr / 2, 1, cx, cy, rr + 1);
+        ui_color hi = shade(base, down ? 0.85 : 1.3), lo = shade(base, down ? 1.1 : 0.78);
+        cairo_pattern_add_color_stop_rgba(g, 0, hi.r, hi.g, hi.b, 1);
+        cairo_pattern_add_color_stop_rgba(g, 1, lo.r, lo.g, lo.b, 1);
+        cairo_set_source(cr, g);
+        cairo_arc(cr, cx, cy, rr, 0, 2 * M_PI);
+        cairo_fill_preserve(cr);
+        cairo_pattern_destroy(g);
+        ui_set_color(cr, k->dark);
+        cairo_set_line_width(cr, 0.8);
+        cairo_stroke(cr);
+        ui_set_color(cr, which == 3 && over ? (ui_color){ 1, 1, 1, 1 } : k->text);
+        round_glyph(cr, s, which, cx, cy, 0);
+        return;
+    }
+    case UI_STYLE_SLIM_PIPE: {
+        if (which == 0) { ui_set_color(cr, on_title); square_glyph(cr, s, 0, r, 0); return; }
+        double d = fmin(r.w, r.h), cx = r.x + r.w / 2, cy = r.y + r.h / 2;
+        if (over || down) {
+            ui_color h = on_title;
+            h.a = down ? 0.35 : 0.22;
+            ui_set_color(cr, which == 3 && over ? red : h);
+            cairo_arc(cr, cx, cy, d / 2, 0, 2 * M_PI);
+            cairo_fill(cr);
+        }
+        ui_set_color(cr, which == 3 && over ? (ui_color){ 1, 1, 1, 1 } : on_title);
+        round_glyph(cr, s, which, cx, cy, 0);
+        return;
+    }
+    default:
+        break;
+    }
+    ui_fill(cr, r, k->face);
+    ui_bevel(cr, r, !down);
+    ui_set_color(cr, k->text);
+    square_glyph(cr, s, which, r, down ? 1 : 0);
+}
+
+static void line_rect(cairo_t *cr, double x, double y, double w, double h, ui_color c)
+{
+    ui_set_color(cr, c);
+    cairo_set_line_width(cr, 1);
+    cairo_rectangle(cr, x + 0.5, y + 0.5, w - 1, h - 1);
+    cairo_stroke(cr);
+}
+
+/* The border, in the frame's style: drawn in the border's width b. */
+static void draw_border(cairo_t *cr, const ui_frame_geom *s, double b, double rad, ui_color tc)
+{
+    const ui_scheme *k = &ui_scheme_now;
+    double w = s->w, h = s->h;
+    ui_rect inner = { b - 1, b - 1, w - 2 * b + 2, h - 2 * b + 2 };
+    switch (k->frame_style) {
+    case UI_STYLE_ETCHED:
+    case UI_STYLE_RIDGE: {
+        bool ridge = k->frame_style == UI_STYLE_RIDGE;
+        ui_bevel(cr, (ui_rect){ 0, 0, w, h }, ridge);
+        if (b > 2) {
+            ui_bevel(cr, (ui_rect){ 1, 1, w - 2, h - 2 }, !ridge);
+            ui_bevel(cr, inner, false);
+        }
+        break;
+    }
+    case UI_STYLE_DOUBLE: {
+        if (b <= 2) { line_rect(cr, 0, 0, w, h, k->dark); break; }
+        line_rect(cr, 0, 0, w, h, k->dark);
+        ui_bevel(cr, (ui_rect){ 1, 1, w - 2, h - 2 }, true);
+        ui_bevel(cr, (ui_rect){ 3, 3, w - 6, h - 6 }, true);
+        ui_bevel(cr, inner, false);
+        /* notches across the border near each corner: where a drag sizes both ways */
+        double n = k->title_h + b;
+        double seg[8][4] = {
+            { n, 0, n, b }, { w - n, 0, w - n, b }, { n, h - b, n, h }, { w - n, h - b, w - n, h },
+            { 0, n, b, n }, { w - b, n, w, n }, { 0, h - n, b, h - n }, { w - b, h - n, w, h - n },
+        };
+        cairo_set_line_width(cr, 1);
+        for (int i = 0; i < 8; i++) {
+            bool vert = seg[i][0] == seg[i][2];
+            ui_set_color(cr, k->shadow);
+            cairo_move_to(cr, seg[i][0] + 0.5, seg[i][1] + 0.5);
+            cairo_line_to(cr, seg[i][2] + 0.5, seg[i][3] - (vert ? 0.5 : 0) + (vert ? 0 : 0.5));
+            cairo_stroke(cr);
+            ui_set_color(cr, k->light);
+            if (vert) { cairo_move_to(cr, seg[i][0] + 1.5, seg[i][1] + 0.5); cairo_line_to(cr, seg[i][2] + 1.5, seg[i][3] - 0.5); }
+            else { cairo_move_to(cr, seg[i][0] + 0.5, seg[i][1] + 1.5); cairo_line_to(cr, seg[i][2] - 0.5, seg[i][3] + 1.5); }
+            cairo_stroke(cr);
+        }
+        break;
+    }
+    case UI_STYLE_FLAT:
+        if (rad > 0) break;   /* (the rounded outline, drawn last) */
+        line_rect(cr, 0, 0, w, h, k->dark);
+        break;
+    case UI_STYLE_PIPE:
+        /* a tube: rings shaded across its width as a cylinder, dark at both
+         * edges, a highlight a third in, in the title bar's colour */
+        for (int i = 0; i < (int)b; i++) {
+            double t = (i + 0.5) / b;
+            double f = b <= 2 ? 0.7 : 0.55 + 0.9 * exp(-((t - 0.33) / 0.25) * ((t - 0.33) / 0.25));
+            ui_set_color(cr, shade(tc, f));
+            cairo_set_line_width(cr, 1);
+            rounded(cr, i + 0.5, i + 0.5, w - 2 * i - 1, h - 2 * i - 1, fmax(0.5, rad - i));
+            cairo_stroke(cr);
+        }
+        break;
+    case UI_STYLE_SLIM_PIPE:
+        ui_set_color(cr, shade(tc, 0.7));
+        cairo_set_line_width(cr, 1);
+        rounded(cr, 0.5, 0.5, w - 1, h - 1, fmax(0.5, rad));
+        cairo_stroke(cr);
+        break;
+    default:   /* Raised: Warp 4's */
+        ui_bevel(cr, (ui_rect){ 0, 0, w, h }, true);
+        ui_bevel(cr, inner, false);
+        break;
+    }
+}
+
 void ui_frame_geom_draw(const ui_frame_geom *s, cairo_t *cr, ui_rect clip, const char *title)
 {
     const ui_scheme *k = &ui_scheme_now;
     if (s->frameless) return;
-    double rad = s->maximized ? 0 : k->corner_radius;
+    double rad = s->maximized ? 0 : ui_frame_radius();
     ui_rect c = ui_frame_geom_client(s);
     /* Only the frame: the client area is the owner's. */
     bool frame_part = clip.x < c.x || clip.y < c.y || clip.x + clip.w > c.x + c.w || clip.y + clip.h > c.y + c.h;
     if (!frame_part) return;
+    bool pipe = k->frame_style == UI_STYLE_PIPE || k->frame_style == UI_STYLE_SLIM_PIPE;
+    ui_color tc = !s->activated ? k->title_inactive : s->own_title_color ? s->title_color : k->title_active;
     cairo_save(cr);
     if (rad > 0) {
-        /* Rounded corners (a setting, off by default): outside is clear. */
+        /* Rounded corners (a setting, or a Pipe's): outside is clear. */
         cairo_set_operator(cr, CAIRO_OPERATOR_CLEAR);
         cairo_paint(cr);
         cairo_set_operator(cr, CAIRO_OPERATOR_OVER);
@@ -142,15 +317,12 @@ void ui_frame_geom_draw(const ui_frame_geom *s, cairo_t *cr, ui_rect clip, const
     cairo_rectangle(cr, 0, 0, s->w, s->h);
     cairo_rectangle(cr, c.x, c.y, c.w, c.h);
     cairo_set_fill_rule(cr, CAIRO_FILL_RULE_EVEN_ODD);
-    ui_set_color(cr, k->face);
+    /* the Pipes: the frame in the title bar's colour, the title bar grown out of it */
+    ui_set_color(cr, pipe && k->translucency != 1 ? tc : k->face);
     cairo_fill(cr);
     cairo_set_fill_rule(cr, CAIRO_FILL_RULE_WINDING);
-    if (!s->maximized) {
-        ui_bevel(cr, (ui_rect){ 0, 0, s->w, s->h }, true);
-        ui_bevel(cr, (ui_rect){ bw() - 1, bw() - 1, s->w - 2 * bw() + 2, s->h - 2 * bw() + 2 }, false);
-    }
+    if (!s->maximized && bw() > 0) draw_border(cr, s, bw(), rad, tc);
     ui_rect t = title_rect(s);
-    ui_color tc = !s->activated ? k->title_inactive : s->own_title_color ? s->title_color : k->title_active;
     if (k->translucency == 1) {
         /* Translucent title bar: what is behind the window shows through. */
         tc.a = 0.8;
@@ -178,7 +350,7 @@ void ui_frame_geom_draw(const ui_frame_geom *s, cairo_t *cr, ui_rect clip, const
     draw_button(cr, s, 0);
     if (buttons_shown(s))
         for (int i = 1; i < 4; i++) draw_button(cr, s, i);
-    if (rad > 0) {
+    if (rad > 0 && !pipe) {
         rounded(cr, 0.5, 0.5, s->w - 1, s->h - 1, rad);
         ui_set_color(cr, k->dark);
         cairo_set_line_width(cr, 1);
@@ -186,4 +358,3 @@ void ui_frame_geom_draw(const ui_frame_geom *s, cairo_t *cr, ui_rect clip, const
     }
     cairo_restore(cr);
 }
-
