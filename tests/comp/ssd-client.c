@@ -8,6 +8,7 @@
  *
  * usage: ssd-client TITLE [RRGGBB] [csd|max]   (csd: no decoration asked for;
  *        max: asks to be maximized before it first shows, as LibreOffice does)
+ * SSD_APP_ID: its app ID instead of Objectspace's test one (an app with an icon).
  */
 #define _GNU_SOURCE
 #include <stdbool.h>
@@ -116,7 +117,8 @@ int main(int argc, char **argv)
     top = xdg_surface_get_toplevel(xs);
     xdg_toplevel_add_listener(top, &top_l, NULL);
     xdg_toplevel_set_title(top, title);
-    xdg_toplevel_set_app_id(top, "io.github.sungsookhim.Objectspace.test.ssd");
+    const char *app = getenv("SSD_APP_ID");
+    xdg_toplevel_set_app_id(top, app && *app ? app : "io.github.sungsookhim.Objectspace.test.ssd");
     if (max) xdg_toplevel_set_maximized(top);
     if (deco_mgr && !csd) {
         struct zxdg_toplevel_decoration_v1 *deco = zxdg_decoration_manager_v1_get_toplevel_decoration(deco_mgr, top);

@@ -210,6 +210,7 @@ static int icons_ready(void *data)
 {
     (void)data;
     resend_all();   /* made by now (or not: then still none) */
+    comp_redraw_frames();   /* (the frames' icons too) */
     return 0;
 }
 
@@ -250,6 +251,8 @@ static const char *icon_for(const char *app)
     wl_event_source_timer_update(t, 1500);   /* (a few timers at most: one per app) */
     return "";
 }
+
+const char *comp_app_icon(const char *app) { return icon_for(app); }
 
 /* ------------------------------------------------------ work area groups */
 

@@ -202,7 +202,7 @@ static void got_bg(void *arg, const cv *reply)
     f->bg_mode = 2;
     f->bg_gnome = true;
     f->icon_font[0] = f->title_font[0] = 0;
-    char title_color[16] = "", bar_color[16] = "";
+    char title_color[16] = "", bar_color[16] = "", icon[PATH_MAX] = "", icon_open[PATH_MAX] = "";
     int was_choice = f->sort_choice;
     bool was_desc = f->sort_desc, was_hidden = f->show_hidden, was_ext = f->show_ext;
     unsigned cols = 0;
@@ -235,6 +235,8 @@ static void got_bg(void *arg, const cv *reply)
         else if (!strcmp(key, "title_font")) snprintf(f->title_font, sizeof f->title_font, "%s", v);
         else if (!strcmp(key, "title_color")) snprintf(title_color, sizeof title_color, "%s", v);
         else if (!strcmp(key, "title_bar_color")) snprintf(bar_color, sizeof bar_color, "%s", v);
+        else if (!strcmp(key, "icon")) snprintf(icon, sizeof icon, "%s", v);
+        else if (!strcmp(key, "icon_open")) snprintf(icon_open, sizeof icon_open, "%s", v);
         else if (!strcmp(key, "show_hidden")) f->show_hidden = on;
         else if (!strcmp(key, "work_area")) workarea_settings(f, on);   /* (its group comes back) */
         else if (!strcmp(key, "show_ext")) f->show_ext = on;
@@ -299,6 +301,8 @@ static void got_bg(void *arg, const cv *reply)
     bool has_bc = ui_parse_color(bar_color, bc);
     snprintf(f->title_bar_color, sizeof f->title_bar_color, "%s", has_bc ? bar_color : "");
     ui_window_set_title_color(f->win, has_bc ? &(ui_color){ bc[0], bc[1], bc[2], 1 } : NULL);
+    /* (0.9) its own icon on its title bar (the open one if it has one), as OS/2's */
+    ui_window_set_icon(f->win, icons_item(f->icon_theme, icon_open[0] ? icon_open : icon, UI_KIND_FOLDER, NULL, 32));
     layout_lock_all(f->lay, lock_all);
     f->lock_all = lock_all;
     if (whole != f->whole_titles) {   /* the Icon view page's Titles */

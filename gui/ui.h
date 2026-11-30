@@ -383,6 +383,7 @@ typedef struct {
     ui_font title_font;
     bool own_title_color;      /* its active title bar in title_color, not the scheme's */
     ui_color title_color;
+    cairo_surface_t *icon;     /* (0.9) its own icon in the system menu's button (NULL: drawn) */
 } ui_frame_geom;
 ui_rect ui_frame_geom_client(const ui_frame_geom *g);
 ui_hit ui_frame_geom_hit(const ui_frame_geom *g, double x, double y);
@@ -401,6 +402,9 @@ void ui_window_set_title_font(ui_surface *s, bool own, ui_font f);
 /* One window's active title bar colour (a folder's, from the Colour
  * Palette); NULL: the scheme's again. Inactive, it is the scheme's. */
 void ui_window_set_title_color(ui_surface *s, const ui_color *c);
+/* (0.9) One window's own icon, shown in its system menu's button, as
+ * OS/2's title bars did (a reference is kept); NULL: the drawn button. */
+void ui_window_set_icon(ui_surface *s, cairo_surface_t *icon);
 void ui_frame_system_menu(ui_surface *s, uint32_t serial);
 
 /* ------------------------------------------------------------------ menus */

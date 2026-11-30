@@ -575,6 +575,7 @@ void ui_surface_destroy(ui_surface *s)
         if (*pp == s) { *pp = s->next; break; }
     ui_menu_forget_surface(s);   /* its menus go first: popups are destroyed topmost first */
     if (s->layer) ui_layer_free(s->layer);
+    if (s->icon) cairo_surface_destroy(s->icon);
     if (s->frame_cb) wl_callback_destroy(s->frame_cb);
     if (s->popup) xdg_popup_destroy(s->popup);
     if (s->top) xdg_toplevel_destroy(s->top);

@@ -7,7 +7,9 @@
 # rounded (the desktop shows, no shadow under it), its left border the title bar's colour, wider (7 px),
 # the GTK 3 theme's edges single lines; back to the scheme's and the
 # scheme Modern (one of Objectspace's own, made at the first start): the
-# Pipe again, from the scheme.
+# Pipe again, from the scheme. (0.9 step 4) The folder window's own icon
+# on its system menu's button; another program's frame its app's icon
+# (from its .desktop file).
 cd "$(dirname "$0")/../.."
 S=$(mktemp -d "${TMPDIR:-/tmp}/osd-frames-XXXX")
 W="$PWD/build/osdctl"
@@ -31,6 +33,27 @@ DESKENV="OSD_NO_LAUNCHER=1 OSD_WALLPAPER= GSETTINGS_BACKEND=keyfile OSD_SESSION=
      sleep 3; '$W' set \"\$sys\" \"frame_style=the scheme's\" > /dev/null; '$W' set \"\$pal\" 'scheme=Modern' > /dev/null
      sleep 2; '$W' get \"\$pal\" scheme > \"\$T/pal.txt\"" > "$S/out.txt" 2>&1
 T=$(sed -n 's/^T=//p' "$S/out.txt")
+# another program (a test app with an icon of its own: magenta) framed by
+# the compositor
+cat > "$S/script2" <<EOS
+4 move 1270 700
+4.5 shot $S/app.png
+5 quit
+EOS
+PRE="mkdir -p \"\$T/xdg/data/applications\"; python3 -c \"import cairo; s = cairo.ImageSurface(cairo.FORMAT_ARGB32, 32, 32); c = cairo.Context(s); c.set_source_rgb(1, 0, 1); c.paint(); s.write_to_png('\$T/app.png')\"
+     printf '[Desktop Entry]\\nType=Application\\nName=Icon test\\nIcon=%s/app.png\\n' \"\$T\" > \"\$T/xdg/data/applications/org.example.IconTest.desktop\"" \
+DESKENV="OSD_NO_LAUNCHER=1 OSD_WALLPAPER= OSD_NO_GSETTINGS=1 OSD_SESSION=1" SECS=7 tests/comp/run.sh "$S/script2" \
+    "sleep 1; SSD_APP_ID=org.example.IconTest '$PWD/build/tests/ssd-client' Framed 3060a0" > "$S/out2.txt" 2>&1
+T2=$(sed -n 's/^T=//p' "$S/out2.txt")
+magenta() { python3 -c "
+from PIL import Image
+im = Image.open('$1').convert('RGB')
+print(sum(1 for x in range(0, im.width) for y in range(0, im.height, 1) if im.getpixel((x, y)) == (255, 0, 255)))"; }
+# the folder window's title bar: its folder icon's yellow on the system menu's button
+yellow() { python3 -c "
+from PIL import Image
+im = Image.open('$1').convert('RGB')
+print(sum(1 for x in range(300, 350) for y in range(80, 120) if (lambda c: c[0] > 200 and c[1] > 150 and c[2] < 90)(im.getpixel((x, y)))))"; }
 TH="$T/xdg/data/themes"
 # the window's frame (found by its colours; shadows move it): its top-right
 # corner pixel, a pixel in its left border, the border's width (to the
@@ -65,6 +88,11 @@ check "... back to the scheme's: GTK 3's theme without them" "! grep -q 'frame s
 check "the scheme Modern (Objectspace's own): chosen" "grep -qi 'modern' '$T/pal.txt'"
 check "... its GTK 3 theme the Pipe's edges" "grep -q 'frame style \"pipe\"' '$TH/Objectspace-modern/gtk-3.0/gtk.css'"
 check "... the Pipe, from the scheme" "[ '$m_clear' = 1 ] && ! blue '$m_corner' && blue '$m_side'"
+y=$(yellow "$S/raised.png"); m=$(magenta "$S/app.png")
+echo "  the folder window's title bar: $y yellow pixels; the program's frame: $m magenta pixels"
+check "a folder window: its folder icon on its system menu's button" "[ $y -gt 20 ]"
+check "another program's frame: its app's icon (its .desktop file's) there" "[ $m -gt 200 ]"
+[ -n "$T2" ] && rm -rf "$T2"
 [ -n "$T" ] && rm -rf "$T"
 [ -n "$KEEP_SHOTS" ] && cp "$S"/*.png "$KEEP_SHOTS"/ ; rm -rf "$S"
 echo "$fails failed"

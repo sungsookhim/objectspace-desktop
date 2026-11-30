@@ -104,8 +104,8 @@ Everything still open after 0.4, by area; the version each goes into is in **Pro
 Drawings the owner approves before they are wired in, as the icons and the cursors; with the owner's of 2026-11-29 (frame styles, the Pipe, dialogs tuned up).
 
 - **Window borders:** the frame's border drawn anew.
-- **The title bar's icon** (top left: the system menu's button).
-- **The minimize, maximize and close buttons.**
+- **The title bar's icon** (top left: the system menu's button): the window's own icon (0.9 step 4).
+- **The minimize, maximize and close buttons:** Flat's and the Pipes' drawn in 0.9; the beveled styles keep theirs. Later (the owner's, 2026-11-30): **button designs per scheme** (a scheme choosing its title-bar buttons' glyphs), not in 0.9.
 - **The dotted selection square** (the rubber band, and the dotted outline of a menu's source).
 - **TheBar's icon placement:** how its buttons, icons and parts sit and are spaced.
 

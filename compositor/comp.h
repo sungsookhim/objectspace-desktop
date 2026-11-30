@@ -116,6 +116,8 @@ struct toplevel {
     ui_hit hover, pressed;
     int fw, fh;                       /* the frame drawn, its size */
     int pal_w, pal_h;                 /* a palette's size last placed (the Launcher) */
+    char *icon_png;                   /* (0.9) its app's icon on its frame, and the PNG it came from */
+    cairo_surface_t *icon;
     struct wl_listener map, unmap, commit, destroy, request_move, request_resize, request_maximize,
         request_minimize, request_fullscreen, set_title, set_app_id;
     struct wl_listener deco_request_mode, deco_destroy;
@@ -148,6 +150,9 @@ void comp_minimize(struct toplevel *t, bool on);
 void comp_maximize(struct toplevel *t, bool on);
 void comp_close(struct toplevel *t);
 void comp_redraw_frames(void);
+/* The PNG of an app's icon ("" while there is none, or it is being made;
+ * the frames are drawn again once it is). */
+const char *comp_app_icon(const char *app);
 void comp_set_menu_font(ui_font f);   /* its system menu's (the Font Palette's menu font) */
 double comp_scale_at(double x, double y);   /* the scale of the screen there */
 void comp_panel_edge(bool top);

@@ -15,7 +15,7 @@ static ui_frame_geom geom(ui_surface *s)
     return (ui_frame_geom){ .w = s->w, .h = s->h, .frameless = s->frameless, .maximized = s->maximized,
                             .activated = s->activated, .pointer_inside = s->pointer_inside, .hover = s->hover,
                             .pressed = s->pressed, .own_title_font = s->own_title_font, .title_font = s->title_font,
-                            .own_title_color = s->own_title_color, .title_color = s->title_color };
+                            .own_title_color = s->own_title_color, .title_color = s->title_color, .icon = s->icon };
 }
 
 void ui_window_set_title_font(ui_surface *s, bool own, ui_font f)
@@ -32,6 +32,15 @@ void ui_window_set_title_color(ui_surface *s, const ui_color *c)
     if (s->own_title_color == own && (!own || !memcmp(c, &s->title_color, sizeof *c))) return;
     s->own_title_color = own;
     if (own) s->title_color = *c;
+    ui_frame_damage(s);
+}
+
+void ui_window_set_icon(ui_surface *s, cairo_surface_t *icon)
+{
+    if (s->icon == icon) return;
+    if (icon) cairo_surface_reference(icon);
+    if (s->icon) cairo_surface_destroy(s->icon);
+    s->icon = icon;
     ui_frame_damage(s);
 }
 

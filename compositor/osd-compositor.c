@@ -243,10 +243,24 @@ static const struct wlr_buffer_impl cairo_buffer_impl = {
     .destroy = cb_destroy, .begin_data_ptr_access = cb_begin, .end_data_ptr_access = cb_end,
 };
 
+/* (0.9) Its app's icon for its frame's system menu button, read again
+ * when the PNG for it changes (made, or the app's ID set). */
+static void frame_icon(struct toplevel *t)
+{
+    const char *png = comp_app_icon(view_app(t));
+    if (t->icon_png && !strcmp(t->icon_png, png)) return;
+    free(t->icon_png);
+    t->icon_png = strdup(png);
+    if (t->icon) cairo_surface_destroy(t->icon);
+    t->icon = *png ? cairo_image_surface_create_from_png(png) : NULL;
+    if (t->icon && cairo_surface_status(t->icon) != CAIRO_STATUS_SUCCESS) { cairo_surface_destroy(t->icon); t->icon = NULL; }
+}
+
 static ui_frame_geom geom_of(struct toplevel *t, int w, int h)
 {
     return (ui_frame_geom){ .w = w, .h = h, .maximized = t->maximized, .activated = t->activated,
-                            .pointer_inside = t->hover != UI_HIT_NONE, .hover = t->hover, .pressed = t->pressed };
+                            .pointer_inside = t->hover != UI_HIT_NONE, .hover = t->hover, .pressed = t->pressed,
+                            .icon = t->icon };
 }
 
 /* The frame's size around a client geometry of cw x ch. */
@@ -291,6 +305,7 @@ static void draw_frame(struct toplevel *t)
     cairo_surface_t *s = cairo_image_surface_create(CAIRO_FORMAT_ARGB32, (int)ceil(w * sc), (int)ceil(h * sc));
     cairo_t *cr = cairo_create(s);
     cairo_scale(cr, sc, sc);
+    frame_icon(t);
     ui_frame_geom g = geom_of(t, w, h);
     const char *title = view_title(t) && *view_title(t) ? view_title(t) : view_app(t) ? view_app(t) : "";
     ui_frame_geom_draw(&g, cr, (ui_rect){ 0, 0, w, h }, title);
@@ -2199,6 +2214,8 @@ static void on_destroy(struct wl_listener *l, void *data)
     if (server.grabbed == t) { server.grabbed = NULL; server.mode = MODE_PASS; }
     if (server.last_click_on == t) server.last_click_on = NULL;
     free(t->sent);
+    free(t->icon_png);
+    if (t->icon) cairo_surface_destroy(t->icon);
     free(t->tree->node.data);
     free(t->frame->node.data);
     t->tree->node.data = t->frame->node.data = NULL;

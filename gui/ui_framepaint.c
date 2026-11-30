@@ -159,6 +159,23 @@ static void draw_button(cairo_t *cr, const ui_frame_geom *s, int which)
     bool over = s->pointer_inside && s->hover == me;
     ui_color on_title = s->activated ? k->title_text : k->title_text_inactive;
     const ui_color red = { 0.85, 0.19, 0.17, 1 };
+    if (which == 0 && s->icon) {
+        /* the window's own icon, as OS/2's title bars showed it: no button
+         * round it, a little larger than the buttons, down a pixel when pressed */
+        double d = fmin(k->title_h - 4, r.h + 2), o = down ? 1 : 0;
+        double iw = cairo_image_surface_get_width(s->icon), ih = cairo_image_surface_get_height(s->icon);
+        if (iw > 0 && ih > 0) {
+            double sc = d / fmax(iw, ih);
+            cairo_save(cr);
+            cairo_translate(cr, r.x + (r.w - iw * sc) / 2 + o, r.y + (r.h - ih * sc) / 2 + o);
+            cairo_scale(cr, sc, sc);
+            cairo_set_source_surface(cr, s->icon, 0, 0);
+            cairo_pattern_set_filter(cairo_get_source(cr), CAIRO_FILTER_GOOD);
+            cairo_paint(cr);
+            cairo_restore(cr);
+        }
+        return;
+    }
     switch (k->frame_style) {
     case UI_STYLE_FLAT: {
         /* flat: the glyph on the title bar, a light patch under the pointer */
