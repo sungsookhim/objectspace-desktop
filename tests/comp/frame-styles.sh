@@ -40,7 +40,7 @@ cat > "$S/script2" <<EOS
 4.5 shot $S/app.png
 5 quit
 EOS
-PRE="mkdir -p \"\$T/xdg/data/applications\"; python3 -c \"import cairo; s = cairo.ImageSurface(cairo.FORMAT_ARGB32, 32, 32); c = cairo.Context(s); c.set_source_rgb(1, 0, 1); c.paint(); s.write_to_png('\$T/app.png')\"
+PRE="mkdir -p \"\$T/xdg/data/applications\"; python3 -c \"from PIL import Image; Image.new('RGBA', (32, 32), (255, 0, 255, 255)).save('\$T/app.png')\"
      printf '[Desktop Entry]\\nType=Application\\nName=Icon test\\nIcon=%s/app.png\\n' \"\$T\" > \"\$T/xdg/data/applications/org.example.IconTest.desktop\"" \
 DESKENV="OSD_NO_LAUNCHER=1 OSD_WALLPAPER= OSD_NO_GSETTINGS=1 OSD_SESSION=1" SECS=7 tests/comp/run.sh "$S/script2" \
     "sleep 1; SSD_APP_ID=org.example.IconTest '$PWD/build/tests/ssd-client' Framed 3060a0" > "$S/out2.txt" 2>&1
