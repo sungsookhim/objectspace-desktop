@@ -163,20 +163,39 @@ static double margin_for(ui_surface *s)
     return ui_scheme_now.shadows == 2 ? 18 : ui_scheme_now.shadows == 1 ? 10 : 0;
 }
 
-/* The shadow in the margin: soft, a little below the window. */
-static void draw_shadow(ui_surface *s, cairo_t *cr)
+/* A rectangle with rounded corners (r 0: square). */
+static void round_rect(cairo_t *cr, double x, double y, double w, double h, double r)
+{
+    if (r <= 0) { cairo_rectangle(cr, x, y, w, h); return; }
+    cairo_new_sub_path(cr);
+    cairo_arc(cr, x + w - r, y + r, r, -M_PI / 2, 0);
+    cairo_arc(cr, x + w - r, y + h - r, r, 0, M_PI / 2);
+    cairo_arc(cr, x + r, y + h - r, r, M_PI / 2, M_PI);
+    cairo_arc(cr, x + r, y + r, r, M_PI, 3 * M_PI / 2);
+    cairo_close_path(cr);
+}
+
+/* The shadow in the margin: soft, a little below the window, its rings
+ * rounded as the frame's corners are, and none under the window itself.
+ * under: drawn beneath what is there (the window's rounded corners,
+ * cleared by its frame, take the shadow behind them) instead of afresh. */
+static void draw_shadow(ui_surface *s, cairo_t *cr, bool under)
 {
     double m = s->m, dy = m / 4, a = ui_scheme_now.shadows == 2 ? 0.42 : 0.26;
+    double rad = ui_frame_radius();
     cairo_save(cr);
-    cairo_set_operator(cr, CAIRO_OPERATOR_SOURCE);
-    cairo_set_source_rgba(cr, 0, 0, 0, 0);
-    cairo_paint(cr);
-    cairo_set_operator(cr, CAIRO_OPERATOR_OVER);
-    cairo_set_line_width(cr, 1);
+    if (!under) {
+        cairo_set_operator(cr, CAIRO_OPERATOR_SOURCE);
+        cairo_set_source_rgba(cr, 0, 0, 0, 0);
+        cairo_paint(cr);
+    }
+    cairo_set_operator(cr, under ? CAIRO_OPERATOR_DEST_OVER : CAIRO_OPERATOR_OVER);
+    cairo_set_fill_rule(cr, CAIRO_FILL_RULE_EVEN_ODD);
     for (double i = m; i >= 1; i--) {
         double f = 1 - i / m;
         cairo_set_source_rgba(cr, 0, 0, 0, a * f * f / 3);
-        cairo_rectangle(cr, m - i + 0.5, m - i + dy + 0.5, s->w + 2 * i - 1, s->h + 2 * i - 1);
+        round_rect(cr, m - i, m - i + dy, s->w + 2 * i, s->h + 2 * i, rad > 0 ? rad + i : 0);
+        round_rect(cr, m, m, s->w, s->h, rad);   /* (the window: left out) */
         cairo_fill(cr);
     }
     cairo_restore(cr);
@@ -220,7 +239,7 @@ static void render(ui_surface *s)
         cairo_surface_t *cs = cairo_image_surface_create_for_data(b->data, CAIRO_FORMAT_ARGB32, bw, bh, bw * 4);
         cairo_surface_set_device_scale(cs, s->scale, s->scale);
         cairo_t *cr = cairo_create(cs);
-        if (s->m > 0 && plan.full) draw_shadow(s, cr);
+        if (s->m > 0 && plan.full) draw_shadow(s, cr, false);
         cairo_translate(cr, s->m, s->m);   /* the window inside its margin */
         /* Each rectangle on its own: a scroll damages a thin strip and the
          * scroll bar, and their bounding box would be the whole list. */
@@ -237,6 +256,15 @@ static void render(ui_surface *s)
             cairo_clip(cr);
             s->ops->draw(s, cr, clip);
             cairo_restore(cr);
+            if (s->m > 0 && ui_frame_radius() > 0) {
+                /* rounded corners: the shadow behind them, where the frame cleared */
+                cairo_save(cr);
+                cairo_rectangle(cr, clip.x, clip.y, clip.w, clip.h);
+                cairo_clip(cr);
+                cairo_translate(cr, -s->m, -s->m);
+                draw_shadow(s, cr, true);
+                cairo_restore(cr);
+            }
             drawn += (double)r.w * r.h;
         }
         cairo_destroy(cr);
