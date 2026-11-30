@@ -275,6 +275,14 @@ check("Refresh on Network: answered (its connections read again)", r.get("ok"), 
 t0 = time.time()
 r = c.request(op="connect", address="sftp://hanghost", remember=False)
 check("sftp without a user: the login's put in (sftp://me@host), at once", r.get("ok") and time.time() - t0 < 10, r)
+# no keyring to be had (locked, none running): connected all the same, said in osdd's log
+open(T + "/keyring-locked", "w").close()
+r = c.request(op="connect", address="sftp://pwhost", user="alice", password="secret", remember=True)
+os.remove(T + "/keyring-locked")
+osdd_log = open(T + "/osdd.log").read()
+check("Remember with no keyring to keep it: connected, the keyring's words in osdd's log", r.get("ok")
+      and "the keyring did not keep the password of sftp://alice@pwhost: secret-tool: Cannot create an item in a locked collection" in osdd_log,
+      (r, osdd_log[-400:]))
 stop(p)
 osdd_log = open(T + "/osdd.log").read()
 check("no sanitizer reports", "Sanitizer" not in osdd_log and "runtime error" not in osdd_log)

@@ -22,6 +22,9 @@ if me == "secret-tool":
     op, attrs = sys.argv[1], sys.argv[2:]
     if op == "store":
         attrs = attrs[2:]   # (--label LABEL)
+        if os.path.exists(T + "/keyring-locked"):   # (no keyring to be had, the owner's VM?)
+            sys.stderr.write("secret-tool: Cannot create an item in a locked collection\n")
+            sys.exit(1)
         pw = sys.stdin.read()
         with open(T + "/keyring", "a") as f:
             f.write(" ".join(attrs) + "\t" + pw + "\n")
@@ -66,7 +69,9 @@ if addr.endswith("filer/team"):   # its folder named with the user only when the
         sys.stdout.write("Domain [WORKGROUP]: "); sys.stdout.flush()
         sys.stdin.readline()
     kr = open(T + "/keyring").read() if os.path.exists(T + "/keyring") else ""
-    if not ("alice@" in addr and "server filer user alice\tsecret" in kr):   # (the keyring's, as gvfs takes it)
+    # (gvfs's own look in the keyring wants SMB's workgroup too, as the
+    # owner's: the password the keyring holds is osdd's to give)
+    if not ("alice@" in addr and "server filer user alice domain WORKGROUP\tsecret" in kr):
         sys.stdout.write("Password: "); sys.stdout.flush()
         if sys.stdin.readline().strip() != "secret":
             print("gio: %s: Failed to mount Windows share: Permission denied" % addr, flush=True)
@@ -119,7 +124,7 @@ if addr.endswith("/public"):
     sys.exit(0)
 if addr.endswith("/secure"):
     keyring = open(T + "/keyring").read() if os.path.exists(T + "/keyring") else ""
-    if "server filer user alice" in keyring and "alice@" in addr:   # (as gvfs: the keyring's first)
+    if "server filer user alice domain WORKGROUP" in keyring and "alice@" in addr:   # (as gvfs: the keyring's first, with its workgroup)
         os.makedirs(GVFS + "/smb-share:server=filer,share=secure,user=alice", exist_ok=True)
         sys.exit(0)
     print("Authentication Required\nEnter user and password for share \u201csecure\u201d on \u201cfiler\u201d:", flush=True)

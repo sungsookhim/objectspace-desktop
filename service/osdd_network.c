@@ -93,7 +93,7 @@ bool share_has_key(const char *uuid)
 }
 
 enum { KR_CLEAR, KR_STORE, KR_LOOKUP };
-static bool keyring_run(int mode, const char *address, const char *pass);
+static bool keyring_run(int mode, const char *address, const char *pass, char *got, size_t gotn);
 
 /* ---- the Network folder kept in step with the shares mounted */
 
@@ -286,7 +286,7 @@ static void net_sync_work(void *arg)
     for (size_t k = 0; k < j->nobjs + j->nmarks; k++) {
         const char *uuid = k < j->nobjs ? j->objs[k].uuid : j->marks[k - j->nobjs].uuid;
         const char *addr = k < j->nobjs ? j->objs[k].connect : j->marks[k - j->nobjs].address;
-        if (!uuid[0] || !addr[0] || !keyring_run(KR_LOOKUP, addr, NULL)) continue;
+        if (!uuid[0] || !addr[0] || !keyring_run(KR_LOOKUP, addr, NULL, NULL, 0)) continue;
         j->keys = realloc(j->keys, (j->nkeys + 1) * sizeof *j->keys);
         snprintf(j->keys[j->nkeys++].uuid, sizeof j->keys->uuid, "%s", uuid);
     }
@@ -854,8 +854,10 @@ static int run_gio_mount(struct conn_req *q, char *out, size_t on, bool *asked_p
 
 /* the keyring's network password, as GNOME's Files keeps it (gvfs finds it
  * there when it connects again: no asking) */
-/* (KR_LOOKUP: true if the keyring has its password, which is not read) */
-static bool keyring_run(int mode, const char *address, const char *pass)
+/* KR_LOOKUP: true if the keyring has its password, put in got (if not
+ * NULL); KR_STORE: true if kept (else secret-tool's words in osdd's log:
+ * no keyring, or a locked one) */
+static bool keyring_run(int mode, const char *address, const char *pass, char *got, size_t gotn)
 {
     bool store = mode == KR_STORE;
     char scheme[32], host[256], user[256], dom[128], rest[PATH_MAX];
@@ -877,36 +879,53 @@ static bool keyring_run(int mode, const char *address, const char *pass)
     argv[n] = NULL;
     int in[2], out[2] = { -1, -1 };
     if (pipe2(in, O_CLOEXEC)) return false;
-    if (mode == KR_LOOKUP && pipe2(out, O_CLOEXEC)) { close(in[0]); close(in[1]); return false; }
+    if (pipe2(out, O_CLOEXEC)) { close(in[0]); close(in[1]); return false; }
     posix_spawn_file_actions_t fa;
     posix_spawn_file_actions_init(&fa);
     posix_spawn_file_actions_adddup2(&fa, in[0], 0);
-    if (mode == KR_LOOKUP) posix_spawn_file_actions_adddup2(&fa, out[1], 1);
-    else posix_spawn_file_actions_addopen(&fa, 1, "/dev/null", O_WRONLY, 0);
-    posix_spawn_file_actions_addopen(&fa, 2, "/dev/null", O_WRONLY, 0);
+    /* (a lookup: its password; else: what went wrong) */
+    if (mode == KR_LOOKUP) {
+        posix_spawn_file_actions_adddup2(&fa, out[1], 1);
+        posix_spawn_file_actions_addopen(&fa, 2, "/dev/null", O_WRONLY, 0);
+    } else {
+        posix_spawn_file_actions_addopen(&fa, 1, "/dev/null", O_WRONLY, 0);
+        posix_spawn_file_actions_adddup2(&fa, out[1], 2);
+    }
     pid_t pid;
     int e = posix_spawnp(&pid, "secret-tool", &fa, NULL, argv, environ);
     posix_spawn_file_actions_destroy(&fa);
     close(in[0]);
     if (!e && store && pass) { ssize_t w = write(in[1], pass, strlen(pass)); (void)w; }
     close(in[1]);
-    bool found = false;
-    if (out[1] >= 0) {
-        close(out[1]);
-        char b[64];   /* (only whether there is one: the password itself not kept) */
-        ssize_t r;
-        while ((r = read(out[0], b, sizeof b)) > 0) found = true;
-        explicit_bzero(b, sizeof b);
-        close(out[0]);
-    }
+    close(out[1]);
+    char b[512];
+    size_t nb = 0;
+    ssize_t r;
+    while ((r = read(out[0], b + nb, sizeof b - 1 - nb)) > 0 && nb + (size_t)r < sizeof b - 1) nb += (size_t)r;
+    if (r > 0) nb += (size_t)r;
+    b[nb] = 0;
+    while (read(out[0], (char[64]){0}, 64) > 0) {}
+    close(out[0]);
     int st = 1;
     if (!e) waitpid(pid, &st, 0);
-    return !e && found && WIFEXITED(st) && WEXITSTATUS(st) == 0;
+    bool ok = !e && WIFEXITED(st) && WEXITSTATUS(st) == 0;
+    if (mode == KR_LOOKUP) {
+        ok = ok && nb > 0;
+        if (ok && got) {
+            b[strcspn(b, "\n")] = 0;   /* (secret-tool ends it with a newline at a terminal only) */
+            snprintf(got, gotn, "%s", b);
+        }
+    } else if (!ok && mode == KR_STORE) {
+        b[strcspn(b, "\n")] = 0;
+        log_msg("network: the keyring did not keep the password of %s: %s", address, e ? strerror(e) : b[0] ? b : "secret-tool failed");
+    }
+    explicit_bzero(b, sizeof b);
+    return ok;
 }
 
 static void keyring(bool store, const char *address, const char *pass)
 {
-    keyring_run(store ? KR_STORE : KR_CLEAR, address, pass);
+    keyring_run(store ? KR_STORE : KR_CLEAR, address, pass, NULL, 0);
 }
 
 /* "already mounted", in English or in the session's language: GNOME's
@@ -1077,6 +1096,15 @@ static void connect_work(void *arg)
         }
     }
     if (strcmp(scheme, "smb") && !strchr(q->address, '@') && user[0]) snprintf(q->address, sizeof q->address, "%s", q->remembered);
+    /* a remembered password: osdd's to answer gio's asking (GNOME's own
+     * looking in the keyring wants SMB's workgroup too, the owner's: asked
+     * again); a wrong one: refused, the user asked */
+    if (!q->creds && !q->keyfile[0] && user[0] && keyring_run(KR_LOOKUP, q->remembered, NULL, q->pass, sizeof q->pass)) {
+        q->creds = true;
+        q->remember = false;   /* (kept already) */
+        snprintf(q->user, sizeof q->user, "%s", user);
+        snprintf(q->domain, sizeof q->domain, "%s", dom);
+    }
     if (q->keyfile[0] && !add_key(q)) return;   /* (sftp: the key in the SSH agent first) */
     if (q->remount) {
         /* "already connected" (a connection half made, or GNOME's own):
