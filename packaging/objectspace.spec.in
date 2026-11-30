@@ -68,6 +68,10 @@ Suggests:       xrdb
 Recommends:     gvfs-fuse
 Recommends:     gvfs-smb
 Recommends:     libsecret
+# (Connect and remember: the keyring itself, the owner's VM had none)
+Recommends:     gnome-keyring
+# (... opened at login with the login's password, not asked for)
+Recommends:     gnome-keyring-pam
 Suggests:       gvfs-nfs
 %{?systemd_requires}
 

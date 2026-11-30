@@ -283,6 +283,7 @@ osdd_log = open(T + "/osdd.log").read()
 check("Remember with no keyring to keep it: connected, the keyring's words in osdd's log", r.get("ok")
       and "the keyring did not keep the password of sftp://alice@pwhost: secret-tool: Cannot create an item in a locked collection" in osdd_log,
       (r, osdd_log[-400:]))
+check("... and said to the user (a warning: no keyring)", "could not be remembered" in ((r.get("result") or {}).get("warning") or ""), r)
 stop(p)
 osdd_log = open(T + "/osdd.log").read()
 check("no sanitizer reports", "Sanitizer" not in osdd_log and "runtime error" not in osdd_log)

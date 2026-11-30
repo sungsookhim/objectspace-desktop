@@ -134,6 +134,8 @@ static void connected(void *arg, const cv *reply)
         const cv *res = cv_get(reply, "result");
         const char *folder = res ? cv_text(res, "folder") : NULL;
         if (folder && *folder) open_folder(folder, VIEW_LAST);
+        const char *warn = res ? cv_text(res, "warning") : NULL;   /* (Remember: not kept) */
+        if (warn && *warn) messages_post("The password was not remembered", warn, 1);
         events_raise("object.open", k->address[0] ? k->address : k->target, "share", (ui_rect){ 0, 0, 0, 0 });
         done(k);
         return;

@@ -352,7 +352,7 @@ static void share_forget(struct client *c, int64_t id, const char *target);
 
 struct share_req { struct client *c; int64_t id; char target[PATH_MAX], uuid[OSD_VOLID_MAX], err[256]; };
 
-static void keyring(bool store, const char *address, const char *pass);
+static bool keyring(bool store, const char *address, const char *pass);
 static void disconnect_work(void *arg);
 static bool same_share(const char *a, const char *b);
 
@@ -696,6 +696,7 @@ struct conn_req {
     bool open_reply;   /* (an open of a remembered share: answered as an open, {folder}) */
     char shadow_in[PATH_MAX];   /* (a template's: a shadow of the share there, 0.8) */
     bool remount;               /* (the user's: "already connected": what is there disconnected first) */
+    bool not_kept;              /* (Remember: the keyring did not keep the password) */
 };
 
 /* scheme, host, user and the rest of an address ("smb://dom;u@host/share") */
@@ -923,9 +924,9 @@ static bool keyring_run(int mode, const char *address, const char *pass, char *g
     return ok;
 }
 
-static void keyring(bool store, const char *address, const char *pass)
+static bool keyring(bool store, const char *address, const char *pass)
 {
-    keyring_run(store ? KR_STORE : KR_CLEAR, address, pass, NULL, 0);
+    return keyring_run(store ? KR_STORE : KR_CLEAR, address, pass, NULL, 0);
 }
 
 /* "already mounted", in English or in the session's language: GNOME's
@@ -1177,7 +1178,7 @@ static void connect_work(void *arg)
         explicit_bzero(q->pass, sizeof q->pass);
         return;
     }
-    if (q->remember && q->creds && q->pass[0]) keyring(true, q->remembered, q->pass);
+    if (q->remember && q->creds && q->pass[0]) q->not_kept = !keyring(true, q->remembered, q->pass);
     explicit_bzero(q->pass, sizeof q->pass);
     if (!q->mnt[0] && already) {
         /* GNOME says it is connected, and no folder of it is to be found (a
@@ -1207,8 +1208,13 @@ static void connect_done(void *arg)
             cb_text(&b, "id"); cb_int(&b, q->id);
             cb_text(&b, "ok"); cb_bool(&b, true);
             cb_text(&b, "result");
-            cb_map(&b, 1);
+            cb_map(&b, q->not_kept ? 2 : 1);
             cb_text(&b, "folder"); cb_text(&b, q->mnt);   /* (the GUI opens a folder window) */
+            if (q->not_kept) {   /* (the owner's VM: no gnome-keyring) */
+                cb_text(&b, "warning");
+                cb_text(&b, "Connected, but its password could not be remembered: no keyring to keep it "
+                                                    "(is gnome-keyring installed? sudo dnf install gnome-keyring gnome-keyring-pam, then log in again)");
+            }
             send_frame(q->c, &b);
             cb_free(&b);
         }
