@@ -204,16 +204,22 @@ static void ask_keyfile(struct conn *k)
     last_dialog = k->dlg;
 }
 
+/* the System's "Remember passwords in the keyring" (setup.c; off: no
+ * Connect and remember, the owner's: the keyring the user's choice) */
+bool net_keyring = true;
+
+/* the password dialog's buttons: Connect, [Connect and remember], [Key file...], Cancel */
+static int btn_remember(struct conn *k) { (void)k; return net_keyring ? 1 : -1; }
+static int btn_keyfile(struct conn *k) { return is_sftp(k) ? (net_keyring ? 2 : 1) : -1; }
+
 static void pass_chosen(void *arg, int choice)
 {
     struct conn *k = arg;
-    bool sftp = is_sftp(k);
-    int cancel = sftp ? 3 : 2;
-    if (choice == cancel) { done(k); return; }
-    if (sftp && choice == 2) { ask_keyfile(k); return; }   /* Key file... */
+    if (choice < 0 || (choice != 0 && choice != btn_remember(k) && choice != btn_keyfile(k))) { done(k); return; }   /* Cancel */
+    if (choice == btn_keyfile(k)) { ask_keyfile(k); return; }   /* Key file... */
     snprintf(k->pass, sizeof k->pass, "%s", ui_dialog_text(k->dlg));
     k->creds = true;
-    k->remember = choice == 1;
+    k->remember = choice == btn_remember(k);
     send(k, -1, NULL);
 }
 
@@ -224,13 +230,13 @@ static void user_chosen(void *arg, int choice)
     snprintf(k->user, sizeof k->user, "%s", ui_dialog_text(k->dlg));
     char m[PATH_MAX + 64];
     snprintf(m, sizeof m, "The password for %s:", k->user[0] ? k->user : "it");
-    if (is_sftp(k)) {
-        const char *b[] = { "Connect", "Connect and remember", "Key file...", "Cancel" };
-        k->dlg = ui_dialog_open_entry(app, "Connect to a share", m, true, b, 4, 0, pass_chosen, k);
-    } else {
-        const char *b[] = { "Connect", "Connect and remember", "Cancel" };
-        k->dlg = ui_dialog_open_entry(app, "Connect to a share", m, true, b, 3, 0, pass_chosen, k);
-    }
+    const char *b[4];
+    int nb = 0;
+    b[nb++] = "Connect";
+    if (net_keyring) b[nb++] = "Connect and remember";
+    if (is_sftp(k)) b[nb++] = "Key file...";
+    b[nb++] = "Cancel";
+    k->dlg = ui_dialog_open_entry(app, "Connect to a share", m, true, b, nb, 0, pass_chosen, k);
     last_dialog = k->dlg;
 }
 

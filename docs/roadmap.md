@@ -51,7 +51,11 @@ The owner's, 2026-11-25: the Column view's details of a file. Its picture (the t
 
 More than one screen (the compositor; one desktop across them; the Screens object writing GNOME's `monitors.xml`), sharp X11 programs on scaled screens, and other programs in Objectspace's look: libadwaita programs following the scheme (light or dark, accent, high contrast), a GTK 3 theme from the scheme, Objectspace's pointers and icons for every program, Qt programs' colours through qt6ct; the ten steps of [v0.7-plan.md](v0.7-plan.md), each checked by the owner, and 0.6.1's Column view details. Tagged `v0.7.0`, the RPMs attached to its GitHub release, with aarch64 RPMs marked experimental (the owner's); what it holds is in the [release notes](release-notes-0.7.md).
 
-**Next, 0.8** (started 2026-11-28): [v0.8-plan.md](v0.8-plan.md).
+## Version 0.8 (released 2026-11-29)
+
+Network shares as objects (the Network folder, Connect to a share by address, network templates, the share's state on its icon: an LED for connected, a key for a remembered password; the keyring the user's choice, the owner's), Refresh in folders, undo for jobs (a history of 20), disk full and quota handled, central objects tidied, Find by title, kind and setting with an index, file types from `user.mime_type`, and the Terminal object; the steps of [v0.8-plan.md](v0.8-plan.md), each checked by the owner. Tagged `v0.8.0`, the RPMs attached to its GitHub release, aarch64 experimental; what it holds is in the [release notes](release-notes-0.8.md).
+
+**Next, 0.9:** see **Proposed order**. Carried over from 0.8: a share whose server stops answering shown as unavailable (it can hold a worker now).
 
 ## Open and deferred work
 
@@ -350,7 +354,7 @@ A to do, after 0.2 (with network file systems below).
    - **libadwaita programs keep their own look and title bars** (the owner's), and follow the scheme where libadwaita lets them: light or dark, the nearest accent colour, high contrast, fonts and text size (the owner's, 2026-11-25; no stylesheet over them).
    - **More than one monitor** (the desktop on each; the bar on one) (**D** until then).
    - **Sharp X11 programs on scaled screens.**
-7. **0.8 Network and jobs** (the service and the object core; was 0.7, before that 0.6; started 2026-11-28, [v0.8-design.md](v0.8-design.md), [v0.8-plan.md](v0.8-plan.md); the owner's: the shares mounted and connecting by address, no discovery; undo with a history of 20; RDP deferred; Objectspace Terminal's settings in 0.8):
+7. **0.8 Network and jobs** (released 2026-11-29; the service and the object core; was 0.7, before that 0.6; started 2026-11-28, [v0.8-design.md](v0.8-design.md), [v0.8-plan.md](v0.8-plan.md); the owner's: the shares mounted and connecting by address, no discovery; undo with a history of 20; RDP deferred; Objectspace Terminal's settings in 0.8):
    - **The Network object** and network file systems (NFS, SMB).
    - **Undo for jobs;** disk full and quota errors.
    - **Central objects:** deduplication, cleanup, becoming `.osdobj` files.

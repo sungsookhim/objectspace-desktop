@@ -22,6 +22,9 @@ OS/2 and Workplace Shell are trademarks of IBM. Objectspace is not affiliated wi
 - **Folders as OS/2 had them, and more.** Icon, tree and details views, a Column view (NeXT's browser) and a Gallery view; pictures shown in place of their icons; a menu bar (Alt); icons placed anywhere (OS/2's free layout) or arranged; whole titles; open icons and hatching; folder windows that remember their size, place and view; Work Area folders, whose windows open, minimize and close together.
 - **Settings at every level.** Each setting is a property, looked up from the object, then its file type, its class and the classes above it, the scheme, and the default. **Class...** on any notebook opens the settings of all objects of that class.
 - **Actions on events.** What happens when an object is opened, made, put in the Trash Can or deleted: a sound, a command, a method or settings.
+- **Network shares as objects.** A Network folder of the shares mounted (Windows/SMB, SFTP, WebDAV, NFS), Connect to a share by its address, network templates to drag where a share is wanted, and each share's icon saying whether it is connected and its password remembered.
+- **Undo and safe jobs.** Ctrl+Z undoes moves, copies, renames and the Trash Can (the last 20, across logins); a copy that will not fit is told before it starts, and one that runs out of room waits for Retry or Skip.
+- **Find that knows objects:** by name or title, by kind, by a setting and its value, from an index of the home folder kept in the background.
 - **The desktop's own objects.** My System (System Setup: schemes, fonts, sounds, the mouse, icon themes), the Trash Can, Drives, Programs (the installed programs), Startup, Templates, the Colour and Font Palettes, Messages, a Command Prompt.
 - **TheBar** at the screen's edge: the desktop's menu, trays of objects (as WarpCenter had), the window list, programs, status icons, messages and the clock. A **Launcher** palette for favourite objects.
 - **Its own session.** `osd-compositor` (on wlroots) runs the desktop with OS/2-style window frames for every program, a lock screen, idle handling and suspend; or the GNOME Shell extension puts the desktop inside GNOME.
@@ -30,7 +33,7 @@ OS/2 and Workplace Shell are trademarks of IBM. Objectspace is not affiliated wi
 
 ## Status
 
-Version **0.7** is the current version (0.5 was the first public one). It runs on **Fedora 45 (x86_64)**, which is where it is built and tested (RPMs for 64-bit ARM, aarch64, are offered too, as experimental); other distributions with wlroots 0.20 may work but are not tried. It is young software, used daily by its author, with known gaps listed in [docs/open-issues.md](docs/open-issues.md) and plans in [docs/roadmap.md](docs/roadmap.md).
+Version **0.8** is the current version (0.5 was the first public one). It runs on **Fedora 45 (x86_64)**, which is where it is built and tested (RPMs for 64-bit ARM, aarch64, are offered too, as experimental); other distributions with wlroots 0.20 may work but are not tried. It is young software, used daily by its author, with known gaps listed in [docs/open-issues.md](docs/open-issues.md) and plans in [docs/roadmap.md](docs/roadmap.md).
 
 ## Installing
 
@@ -41,6 +44,8 @@ sudo dnf install ./objectspace-*.rpm
 ```
 
 Reboot (the login screen reads its list of sessions at start), then choose **Objectspace** on the login screen. Or, to have the desktop inside GNOME, log in to GNOME and run `gnome-extensions enable objectspace@sungsookhim.github.io`, then log out and in.
+
+Network shares use GNOME's virtual file systems (`gvfs-fuse` and `gvfs-smb`, recommended by the RPM; `gvfs-nfs` for NFS). **Connect and remember** keeps passwords in a keyring through `secret-tool`; Objectspace does not install a keyring, the choice is yours. For GNOME Keyring: `sudo dnf install gnome-keyring gnome-keyring-pam`, then log in again. Without one, or with **Remember passwords in the keyring** turned off on the System's Network page, a share's password is asked each time.
 
 To remove it: `sudo dnf remove objectspace objectspace-gnome-shell-extension objectspace-devel`. Your objects' state in `~/.local/share/objectspace` and `~/.config/objectspace` is kept.
 
@@ -90,12 +95,13 @@ make visual-baseline && make visual-check   # screenshots in each scheme, compar
 | [docs/cli-design.md](docs/cli-design.md) | Objectspace Terminal and the `osd` command |
 | [docs/roadmap.md](docs/roadmap.md) | What is open, deferred or not yet designed, and the order proposed for it |
 | [docs/open-issues.md](docs/open-issues.md) | Known problems and gaps |
+| [docs/release-notes-0.8.md](docs/release-notes-0.8.md) | What 0.8 brings: network shares as objects (Network, Connect to a share, templates, the LED and key on their icons), undo, disk full, Find by title, kind and setting with an index, the Terminal object |
 | [docs/release-notes-0.7.md](docs/release-notes-0.7.md) | What 0.7 brings: more than one screen and the Screens object, sharp X11 programs, other programs in Objectspace's look (GTK 3, libadwaita, Qt, pointers, icons) |
 | [docs/release-notes-0.6.md](docs/release-notes-0.6.md) | What 0.6 brings: TheBar's trays, a folder menu bar, Column and Gallery views, pictures for icons, suspend after idle |
 | [docs/release-notes-0.5.md](docs/release-notes-0.5.md) | What 0.5 brings, and what is called what for those coming from WPS 0.4.1 |
 | [docs/v0.6-design.md](docs/v0.6-design.md), [docs/v0.6-plan.md](docs/v0.6-plan.md) | 0.6's design and plan; the design's parts for 0.7 (screens and themes) |
 | [docs/v0.7-plan.md](docs/v0.7-plan.md) | 0.7's plan, step by step |
-| [docs/v0.7-plan.md](docs/v0.7-plan.md) | 0.7 in the works: more than one screen, sharp X11 programs, other programs' look from the scheme |
+| [docs/v0.8-design.md](docs/v0.8-design.md), [docs/v0.8-plan.md](docs/v0.8-plan.md) | 0.8's design and plan, step by step |
 | [docs/HISTORY.md](docs/HISTORY.md) | The project's history, its old name, and the old names next to today's |
 | `docs/v0.*-design.md`, `docs/v0.*-plan.md`, `docs/release-notes-*.md` | Each version's design, plan and release notes |
 | [sdk/README.md](sdk/README.md) | Writing plug-ins |

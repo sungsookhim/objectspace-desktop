@@ -182,9 +182,22 @@ void findidx_from_system(osdo_object *o)
     osd_findidx_roots(rs, n);
 }
 
+/* The System's Network page: the keyring used or not (0.8, the owner's) */
+void network_from_system(osdo_object *o)
+{
+    char *t = o ? OsdSetup_osdQuerySettings(o) : NULL;
+    bool on = true;
+    for (char *q = t, *l; q && (l = strsep(&q, "\n"));) {
+        char *tab = strchr(l, '\t');
+        if (tab && !strncmp(l, "keyring\t", 8)) on = strcmp(tab + 1, "0") != 0;
+    }
+    free(t);
+    if (on != share_keyring_on()) { share_keyring_use(on); network_changed(); }   /* (the keys on the icons again) */
+}
+
 void on_object_changed(osdo_object *o)
 {
-    if (osdo_is_a(o, OsdSystemClass)) { terminal_from_system(o); findidx_from_system(o); }
+    if (osdo_is_a(o, OsdSystemClass)) { terminal_from_system(o); findidx_from_system(o); network_from_system(o); }
     {   /* its title, its settings: the index reads it again (0.8) */
         const char *p = osd_object_path(o);
         if (p) osd_findidx_touch(p);

@@ -175,6 +175,7 @@ static void apply_setup_object(const char *cls, const cv *settings)
             else if (!strcmp(key, "confirm_delete")) confirm_delete = !strcmp(val, "1");
             else if (!strcmp(key, "confirm_folder_delete")) confirm_folder_delete = !strcmp(val, "1");
             else if (!strcmp(key, "restore_windows")) restore_windows = !strcmp(val, "1");
+            else if (!strcmp(key, "keyring")) net_keyring = strcmp(val, "0") != 0;
             else if (!strcmp(key, "x11_scale")) winlist_ext("x11-scale", strcmp(val, "0") ? "on" : "off");   /* (the compositor's; xscale.c) */
             else if (!strcmp(key, "cursors") && shell_desktop) cursors_set(strcmp(val, "system") != 0);   /* (the compositor's, GTK 3's) */
             else if (!strcmp(key, "other_icons") && shell_desktop) othericons_set(strcmp(val, "system") != 0);   /* (GTK's file dialogs...) */

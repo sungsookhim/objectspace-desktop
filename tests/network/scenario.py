@@ -203,6 +203,20 @@ it = listing(c, NET)
 n = sum(1 for x in it.values() if x.get("title") == "team on filer")
 check("connected again from its object (the address now with the user): still one object, lit", r.get("ok") and n == 1
       and it["team on filer"].get("icon") == "theme:drive-net-key", (r, n, it.get("team on filer")))
+# the keyring the user's choice (the System's Network page, the owner's): off,
+# no key shown, nothing kept; on again, the key back
+objs = (c.request(op="setup").get("result") or {}).get("objects") or {}
+sysaddr = (objs.get("OsdSystem") or {}).get("address")
+r = c.request(op="settings_set", target=sysaddr, values={"keyring": False})
+it = wait_list(c, NET, lambda it: (it.get("team on filer") or {}).get("icon") == "theme:drive-net")
+check("the keyring turned off: no key on the share", r.get("ok") and it.get("team on filer", {}).get("icon") == "theme:drive-net", (r, it.get("team on filer")))
+kr0 = open(T + "/keyring").read() if os.path.exists(T + "/keyring") else ""
+r = c.request(op="connect", address="sftp://pwhost", user="bob", password="secret2", remember=True)
+kr = open(T + "/keyring").read() if os.path.exists(T + "/keyring") else ""
+check("... Connect and remember: nothing put in the keyring", kr == kr0 and "bob" not in kr, kr)
+r = c.request(op="settings_set", target=sysaddr, values={"keyring": True})
+it = wait_list(c, NET, lambda it: (it.get("team on filer") or {}).get("icon") == "theme:drive-net-key")
+check("... on again: the key back", it.get("team on filer", {}).get("icon") == "theme:drive-net-key", it.get("team on filer"))
 # network resources as templates (0.8 step 10)
 TPL = os.environ["OSD_TEMPLATES_DIR"]
 tl = listing(c, TPL)

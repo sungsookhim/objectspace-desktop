@@ -533,6 +533,10 @@ void network_dir(char *out, size_t n);
 void network_changed(void);
 void network_init(void);
 bool share_query(const char *uuid, osd_drive_state *st, bool details);
+/* the keyring used for shares' passwords (the System's Network page) */
+void share_keyring_use(bool on);
+bool share_keyring_on(void);
+void network_from_system(osdo_object *o);
 bool op_share(struct client *c, int64_t id, const char *op, cv *msg);
 bool op_connect(struct client *c, int64_t id, const char *op, cv *msg);
 void share_gone(const char *target, bool deleted);   /* (worker: a share trashed or deleted: disconnected) */

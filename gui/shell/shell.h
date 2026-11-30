@@ -357,6 +357,7 @@ extern struct jobtrack *jobs;
 extern ui_dialog *last_dialog;
 extern struct another *another_now;
 extern bool confirm_delete, confirm_folder_delete;
+extern bool net_keyring;   /* (netconnect.c: the System's "Remember passwords in the keyring") */
 extern bool hatch_open_all;   /* the System's: every open icon hatched behind too */
 /* Whether target's Properties notebook is open (its icon hatched). */
 bool props_is_open(const char *target);

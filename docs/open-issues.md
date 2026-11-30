@@ -48,11 +48,16 @@ Known problems and gaps found while building and trying the GUI (G2–G5), as of
 - **Delete in tree view** deletes only the item with the cursor, not a selection.
 - **Confirmations are read from `<config>/system.conf`** (`confirm_delete`, `confirm_folder_delete`) until the System object exists.
 
+## Network (0.8)
+
+- A share whose server stops answering is not shown as unavailable; a slow server can hold one of osdd's workers until it answers.
+- No network browsing (by design for 0.8): a share is reached by its address, or a server's address lists its shares.
+- Passwords are remembered only where a keyring service (GNOME Keyring or another Secret Service) runs; Objectspace installs none (the owner's: the user's choice).
+
 ## Central objects
 
-- Local `.wpobj` files should take precedence over central objects with the same identity (deduplication).
-- Central objects left behind by a folder deleted outside WPS are not cleaned up; belongs in the catch-up scan.
-- Moving a central object into a folder that keeps objects as files should turn it into a `.wpobj` file.
+- Done in 0.8: `.osdobj` files win over central objects with the same identity; central objects whose folder was deleted outside Objectspace are cleaned up in the catch-up scan; a central object moved into a folder that keeps objects as files becomes an `.osdobj` file, and back.
+- A folder's "keep objects as files" turned on does not convert the central objects already there.
 - Shadows made before central objects stay as they are (old symlinks are plain links; old `.wpobj` shadows still work).
 
 ## Templates (built 2026-11-19)

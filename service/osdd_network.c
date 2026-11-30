@@ -20,6 +20,7 @@
 
 #include <pwd.h>
 #include <libintl.h>
+#include <stdatomic.h>
 #include <locale.h>
 #include <ctype.h>
 #include <dirent.h>
@@ -82,6 +83,12 @@ struct share_key { char uuid[OSD_VOLID_MAX]; };
 static struct share_key *share_keys;
 static size_t nshare_keys;
 static pthread_mutex_t share_keys_mu = PTHREAD_MUTEX_INITIALIZER;
+
+/* the System's "Remember passwords in the keyring" (off: none kept or
+ * looked up; the loop's, read by workers) */
+static _Atomic bool keyring_on = true;
+void share_keyring_use(bool on) { keyring_on = on; }
+bool share_keyring_on(void) { return keyring_on; }
 
 bool share_has_key(const char *uuid)
 {
@@ -286,7 +293,7 @@ static void net_sync_work(void *arg)
     for (size_t k = 0; k < j->nobjs + j->nmarks; k++) {
         const char *uuid = k < j->nobjs ? j->objs[k].uuid : j->marks[k - j->nobjs].uuid;
         const char *addr = k < j->nobjs ? j->objs[k].connect : j->marks[k - j->nobjs].address;
-        if (!uuid[0] || !addr[0] || !keyring_run(KR_LOOKUP, addr, NULL, NULL, 0)) continue;
+        if (!keyring_on || !uuid[0] || !addr[0] || !keyring_run(KR_LOOKUP, addr, NULL, NULL, 0)) continue;
         j->keys = realloc(j->keys, (j->nkeys + 1) * sizeof *j->keys);
         snprintf(j->keys[j->nkeys++].uuid, sizeof j->keys->uuid, "%s", uuid);
     }
@@ -1100,7 +1107,7 @@ static void connect_work(void *arg)
     /* a remembered password: osdd's to answer gio's asking (GNOME's own
      * looking in the keyring wants SMB's workgroup too, the owner's: asked
      * again); a wrong one: refused, the user asked */
-    if (!q->creds && !q->keyfile[0] && user[0] && keyring_run(KR_LOOKUP, q->remembered, NULL, q->pass, sizeof q->pass)) {
+    if (keyring_on && !q->creds && !q->keyfile[0] && user[0] && keyring_run(KR_LOOKUP, q->remembered, NULL, q->pass, sizeof q->pass)) {
         q->creds = true;
         q->remember = false;   /* (kept already) */
         snprintf(q->user, sizeof q->user, "%s", user);
@@ -1178,7 +1185,7 @@ static void connect_work(void *arg)
         explicit_bzero(q->pass, sizeof q->pass);
         return;
     }
-    if (q->remember && q->creds && q->pass[0]) q->not_kept = !keyring(true, q->remembered, q->pass);
+    if (keyring_on && q->remember && q->creds && q->pass[0]) q->not_kept = !keyring(true, q->remembered, q->pass);
     explicit_bzero(q->pass, sizeof q->pass);
     if (!q->mnt[0] && already) {
         /* GNOME says it is connected, and no folder of it is to be found (a
