@@ -62,6 +62,7 @@ void svc_vmove(const char *target, const char *folder, bool copy, svc_fn fn, voi
 void svc_fits(int64_t selection, const char *dest, const char *kind, svc_fn fn, void *arg);
 void svc_job_decide(int64_t job, const char *decision, bool all);                                 /* "skip", "rename" */
 void svc_job_cancel(int64_t job);
+void svc_job_pause(int64_t job, bool pause);   /* (pause false: resume) */
 void svc_subscribe_jobs(svc_fn fn, void *arg);
 /* A search (G4): replies {find: ID}; the matches come as "found" events
  * with that ID as their sub (svc_on_event). kind: any, folder, file, program. */

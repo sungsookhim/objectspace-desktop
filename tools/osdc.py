@@ -127,7 +127,7 @@ METHOD_RE = re.compile(r"^(method|classmethod)\s+(\w+)\s*\(([^)]*)\)\s*->\s*(\w+
 PROP_TYPES = {"text", "number", "checkbox", "choice", "file", "color", "icon", "info", "hidden"}
 PROP_FLAGS = {"text": "OSDO_P_TEXT", "index": "OSDO_P_INDEX", "readonly": "OSDO_P_READONLY", "nofield": "OSDO_P_NOFIELD",
               "first": "OSDO_P_FIRST", "last": "OSDO_P_LAST"}
-PROP_KEYS = {"page", "label", "get", "set", "show", "store", "options", "backing"}
+PROP_KEYS = {"page", "label", "get", "set", "show", "store", "options", "backing", "group"}
 
 
 def parse_property(raw, where):
@@ -372,10 +372,10 @@ def gen_reg(w, c):
         rows = []
         for p in c.props:
             fl = " | ".join(p["flags"]) or "0"
-            rows.append("    { %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s }," % (
+            rows.append("    { %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s }," % (
                 cstr(p["name"]), cstr(p["type"]), cstr(p["def"]), cstr(p.get("page")), cstr(p.get("label")),
                 cstr(p["choices"]), cstr(p.get("get")), cstr(p.get("set")), cstr(p.get("show")), cstr(p.get("store")),
-                cstr(p.get("options")), cstr(p.get("backing")), fl))
+                cstr(p.get("options")), cstr(p.get("backing")), cstr(p.get("group")), fl))
         o.extend([f"static const osdo_property_def {n}_props[] = {{"] + rows + ["};", ""])
         pt, pn = f"{n}_props", str(len(c.props))
     et, en = "NULL", "0"

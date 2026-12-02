@@ -44,7 +44,7 @@ px() { python3 -c "from PIL import Image; print('%d %d %d' % Image.open('$1').co
 colours() { python3 -c "
 from PIL import Image
 im = Image.open('$1').convert('RGB')
-print(len({im.getpixel((x, y)) for x in range(343, 445, 2) for y in range(772, 798, 2)}))"; }
+print(len({im.getpixel((x, y)) for x in range(324, 445, 2) for y in range(772, 798, 2)}))"; }
 check "the first tray's objects drawn on the bar" "[ \$(colours '$S/first.png') -gt 12 ]"
 check "a click on My System opens it" "grep -q \"window 'My System\" '$S/out.txt'"
 check "the tray button: the next tray (Work), kept in TheBar's settings" "grep -q 'Work' '$T/current.txt'"

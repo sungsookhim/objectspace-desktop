@@ -21,13 +21,13 @@
 /* (sizes for the 13-pixel font; a bigger Dialogs font makes them bigger) */
 #define GROW ui_dialog_grow()
 #define TAB_H (24 + GROW)
-#define ROW_H (30 + GROW)
+#define ROW_H (32 + GROW)   /* (0.9 step 6: the 8 px grid) */
 #define FIELD_H (24 + GROW)
-#define LABEL_W (170 * ui_dialog_wider())    /* the label column at least... */
+#define LABEL_W (40 * ui_dialog_wider())     /* the label column at least (0.9: as wide as its labels)... */
 #define LABEL_MAX (330 * ui_dialog_wider())  /* ...and at most: longer labels wrap */
 #define CONTROL_MIN (280 * ui_dialog_wider())
 #define INFO_MAX (440 * ui_dialog_wider())   /* information text: wider than this wraps */
-#define MARGIN 14
+#define MARGIN 16
 #define BUTTON_W (80 * ui_dialog_wider())
 #define BUTTON_H (24 + GROW)
 #define STATUS_H (20 + GROW)
@@ -50,6 +50,8 @@ struct field {
     cairo_surface_t *pv_img; /* file: preview read */
     const ui_canvas *canvas; /* canvas: its owner's */
     char *pv_read;           /* (from this path) */
+    char *group;             /* (0.9) its group box, or NULL */
+    int mnem;                /* (0.9) its label's mnemonic's byte (Alt+it: focused), -1 none */
 };
 
 struct page {
@@ -111,6 +113,7 @@ static void free_pages(struct page *p, size_t n)
             struct field *f = &p[i].f[k];
             free(f->key);
             free(f->label);
+            free(f->group);
             free(f->from);
             free(f->preview);
             free(f->pv_read);
@@ -142,6 +145,27 @@ static void entry_from_value(struct field *f)
     }
 }
 
+/* (0.9 step 6) Each page's labels' mnemonics, as the dialogs' pick them:
+ * the words' first letters, then any letter, none taken twice on a page. */
+static void page_mnemonics(struct page *pg)
+{
+    bool used[256] = { false };
+    for (int pass = 0; pass < 3; pass++)
+        for (size_t k = 0; k < pg->n; k++) {
+            struct field *f = &pg->f[k];
+            if (pass == 0) { f->mnem = -1; continue; }
+            if (f->mnem >= 0 || f->kind == UI_FIELD_INFO || f->kind == UI_FIELD_CANVAS || !f->label) continue;
+            for (int i = 0; f->label[i]; i++) {
+                unsigned char c = (unsigned char)f->label[i];
+                if (!isalpha(c) || c >= 0x80 || used[tolower(c)]) continue;
+                if (pass == 1 && i && f->label[i - 1] != ' ') continue;
+                f->mnem = i;
+                used[tolower(c)] = true;
+                break;
+            }
+        }
+}
+
 static struct page *copy_pages(const ui_page_desc *src, size_t n)
 {
     struct page *p = calloc(n ? n : 1, sizeof *p);
@@ -155,6 +179,7 @@ static struct page *copy_pages(const ui_page_desc *src, size_t n)
             f->key = strdup(d->key);
             f->label = strdup(d->label ? d->label : d->key);
             f->own = d->own;
+            f->group = d->group && *d->group ? strdup(d->group) : NULL;
             f->from = d->from && *d->from ? strdup(d->from) : NULL;
             f->preview = d->preview && *d->preview ? strdup(d->preview) : NULL;
             f->kind = d->kind;
@@ -170,6 +195,7 @@ static struct page *copy_pages(const ui_page_desc *src, size_t n)
                 entry_from_value(f);
             }
         }
+        page_mnemonics(&p[i]);
     }
     return p;
 }
@@ -249,7 +275,8 @@ static double label_w(const struct page *pages, size_t n)
     for (size_t i = 0; i < n; i++)
         for (size_t k = 0; k < pages[i].n; k++) {
             const struct field *f = &pages[i].f[k];
-            double t = ui_text_width(UI_FONT_DIALOG, f->label ? f->label : "") + 14;
+            if (f->kind == UI_FIELD_CHECKBOX || f->kind == UI_FIELD_CANVAS) continue;   /* (0.9: a check box's label after it) */
+            double t = ui_text_width(UI_FONT_DIALOG, f->label ? f->label : "") + 10;
             if (f->from) {
                 char fr[160];
                 snprintf(fr, sizeof fr, "(%s)", f->from);
@@ -268,16 +295,36 @@ static double choice_w(const struct field *f)
     return ceil(w);
 }
 
-/* A row: taller when its label (or information text) takes more lines */
-static double row_h_in(const struct field *f, double lw, double cw)
+/* (0.9 step 6) Group boxes: fields one after the other with one group
+ * name, inset in a box with the name in its line; boxes 8 apart. */
+#define GROUP_IN 12
+#define GROUP_TOP (ui_font_line_h(UI_FONT_DIALOG) + 6)   /* its line (and title) above the first row */
+#define GROUP_END 6                                       /* below the last row, to the line */
+#define GROUP_GAP 8
+static double inset(const struct field *f) { return f->group ? GROUP_IN : 0; }
+static bool same_group(const struct field *a, const struct field *b) { return a->group && b->group && !strcmp(a->group, b->group); }
+static bool starts_group(const struct page *pg, size_t k) { return pg->f[k].group && (k == 0 || !same_group(&pg->f[k - 1], &pg->f[k])); }
+static bool ends_group(const struct page *pg, size_t k) { return pg->f[k].group && (k + 1 == pg->n || !same_group(&pg->f[k], &pg->f[k + 1])); }
+
+/* The width a label takes: a check box's after its box (avail: from the
+ * label column's start to the page's right), others' in the column. */
+static double label_room(const struct field *f, double lw, double avail)
+{
+    return f->kind == UI_FIELD_CHECKBOX ? avail - FIELD_H - 6 : lw - 8;
+}
+
+/* A row: taller when its label (or information text) takes more lines.
+ * avail: from where its label starts to the page's right. */
+static double row_h_in(const struct field *f, double lw, double avail)
 {
     if (f->kind == UI_FIELD_CANVAS) return f->canvas->height + 8;
-    double base = f->kind == UI_FIELD_ICON ? ICON_ROW : ROW_H, lh = ui_font_line_h(UI_FONT_DIALOG);
-    int lines = wrap_text(NULL, f->label, 0, 0, lw - 8);
+    double base = f->kind == UI_FIELD_ICON ? ICON_ROW : ROW_H, lh = ui_font_line_h(UI_FONT_DIALOG), cw = avail - lw;
+    double room = label_room(f, lw, avail);
+    int lines = wrap_text(NULL, f->label, 0, 0, room);
     if (f->from) {   /* (shown below the label when it does not fit after it) */
         char fr[160];
         snprintf(fr, sizeof fr, "(%s)", f->from);
-        if (lines > 1 || ui_text_width(UI_FONT_DIALOG, f->label ? f->label : "") + 6 + ui_text_width(UI_FONT_DIALOG, fr) > lw - 8) lines++;
+        if (lines > 1 || ui_text_width(UI_FONT_DIALOG, f->label ? f->label : "") + 6 + ui_text_width(UI_FONT_DIALOG, fr) > room) lines++;
     }
     if (f->kind == UI_FIELD_INFO) {
         int il = wrap_text(NULL, f->v.text, 0, 0, cw);
@@ -286,26 +333,41 @@ static double row_h_in(const struct field *f, double lw, double cw)
     return fmax(base, ROW_H + (lines - 1) * lh);
 }
 
-static double nb_label_w(ui_notebook *nb) { return label_w(nb->pages, nb->npages); }
+/* Field k's row's top from the page's first (k == n: the height the
+ * page's rows and boxes take); avail: the page's width inside its margins. */
+static double stack_y(const struct page *pg, size_t k, double lw, double avail)
+{
+    double y = 0;
+    for (size_t i = 0; i < pg->n; i++) {
+        if (starts_group(pg, i)) y += GROUP_TOP;
+        if (i == k) break;
+        y += row_h_in(&pg->f[i], lw, avail - 2 * inset(&pg->f[i]));
+        if (ends_group(pg, i)) y += GROUP_END + (i + 1 < pg->n ? GROUP_GAP : 0);
+    }
+    return y;
+}
+
+/* (0.9 step 6) each page its own column: its labels beside their fields */
+static double nb_label_w(ui_notebook *nb) { return nb->npages ? label_w(&nb->pages[nb->page], 1) : LABEL_W; }
 
 static double row_h(ui_notebook *nb, const struct field *f)
 {
     ui_rect p = page_rect(nb);
-    double lw = nb_label_w(nb);
-    return row_h_in(f, lw, p.w - 2 * MARGIN - lw);
+    return row_h_in(f, nb_label_w(nb), p.w - 2 * MARGIN - 2 * inset(f));
 }
 
 static ui_rect control_rect(ui_notebook *nb, size_t k)
 {
     ui_rect p = page_rect(nb);
     double lw = nb_label_w(nb);
-    double x = p.x + MARGIN + lw, w = p.w - 2 * MARGIN - lw;
     struct page *pg = &nb->pages[nb->page];
     struct field *f = &pg->f[k];
-    double y = p.y + MARGIN;
-    for (size_t i = 0; i < k; i++) y += row_h(nb, &pg->f[i]);
-    if (f->kind == UI_FIELD_CANVAS) return (ui_rect){ p.x + MARGIN, y, p.w - 2 * MARGIN, f->canvas->height };
-    if (f->kind == UI_FIELD_CHECKBOX) w = FIELD_H;
+    double lx = p.x + MARGIN + inset(f), avail = p.w - 2 * MARGIN - 2 * inset(f);
+    double x = lx + lw, w = avail - lw;
+    double y = p.y + MARGIN + stack_y(pg, k, lw, p.w - 2 * MARGIN);
+    if (f->kind == UI_FIELD_CANVAS) return (ui_rect){ lx, y, avail, f->canvas->height };
+    if (f->kind == UI_FIELD_CHECKBOX)   /* (0.9) the box, its label after it: both take a press */
+        return (ui_rect){ lx, y, fmin(avail, FIELD_H + 6 + ui_text_width(UI_FONT_DIALOG, f->label ? f->label : "") + 2), FIELD_H };
     else if (f->kind == UI_FIELD_NUMBER) w = fmin(w, 140);
     else if (f->kind == UI_FIELD_COLOR) w = fmin(w, FIELD_H + 6 + 100);
     else if (f->kind == UI_FIELD_CHOICE) w = fmin(w, choice_w(f));
@@ -430,21 +492,6 @@ static int focusable_buttons(ui_notebook *nb)
     return n;
 }
 
-static void draw_check(cairo_t *cr, ui_rect r, bool on)
-{
-    const ui_scheme *k = &ui_scheme_now;
-    ui_rect b = { r.x + 4, r.y + 4, r.h - 8, r.h - 8 };
-    ui_fill(cr, b, k->client_bg);
-    ui_bevel(cr, b, false);
-    if (!on) return;
-    ui_set_color(cr, k->text);
-    cairo_set_line_width(cr, 2);
-    cairo_move_to(cr, b.x + 3, b.y + b.h / 2);
-    cairo_line_to(cr, b.x + b.w / 2 - 1, b.y + b.h - 4);
-    cairo_line_to(cr, b.x + b.w - 3, b.y + 3);
-    cairo_stroke(cr);
-}
-
 static void focus_ring(cairo_t *cr, ui_rect r);
 
 /* An icon field: its picture (the object's own icon, or a note that it
@@ -546,19 +593,26 @@ static void nb_draw(ui_surface *s, cairo_t *cr, ui_rect clip)
         ui_rect t = tab_rect(nb, i);
         bool on = i == nb->page;
         if (!on) { t.y += 2; t.h -= 2; }
-        ui_fill(cr, t, on ? k->face : (ui_color){ k->face.r * 0.9, k->face.g * 0.9, k->face.b * 0.9, 1 });
-        ui_bevel(cr, (ui_rect){ t.x, t.y, t.w, t.h + (on ? 2 : 0) }, true);
+        ui_draw_tab(cr, t, on);
         ui_set_color(cr, k->text);
         ui_text_draw(cr, on ? UI_FONT_DIALOG_BOLD : UI_FONT_DIALOG, t.x + 12, t.y + (t.h + ui_font_ascent(UI_FONT_DIALOG)) / 2 - 1,
                      nb->pages[i].title, 0);
     }
     ui_rect p = page_rect(nb);
-    ui_bevel(cr, p, true);
+    ui_draw_page(cr, p);
     if (nb->npages) {
         ui_rect t = tab_rect(nb, nb->page);
         ui_fill(cr, (ui_rect){ t.x + 1, p.y, t.w - 2, 1 }, k->face);   /* the tab opens into the page */
     }
     struct page *pg = nb->npages ? &nb->pages[nb->page] : NULL;
+    /* (0.9 step 6) the group boxes, round their rows */
+    for (size_t i = 0; pg && i < pg->n; i++) {
+        if (!starts_group(pg, i)) continue;
+        size_t e = i;
+        while (!ends_group(pg, e)) e++;
+        double top = control_rect(nb, i).y - GROUP_TOP, bottom = control_rect(nb, e).y + row_h(nb, &pg->f[e]) + GROUP_END;
+        ui_draw_group(cr, (ui_rect){ p.x + MARGIN, top, p.w - 2 * MARGIN, bottom - top }, pg->f[i].group);
+    }
     for (size_t i = 0; pg && i < pg->n; i++) {
         struct field *f = &pg->f[i];
         ui_rect r = control_rect(nb, i);
@@ -566,14 +620,24 @@ static void nb_draw(ui_surface *s, cairo_t *cr, ui_rect clip)
         ui_set_color(cr, k->text);
         double lcol = nb_label_w(nb);
         double lw = ui_text_width(UI_FONT_DIALOG, f->label ? f->label : "");
-        int ll = wrap_text(cr, f->label, p.x + MARGIN, r.y + base_off, lcol - 8);
+        /* the label: in the column, or (a check box's) after its box */
+        double lx = p.x + MARGIN + inset(f), room = label_room(f, lcol, p.w - 2 * MARGIN - 2 * inset(f));
+        if (f->kind == UI_FIELD_CHECKBOX) lx += FIELD_H + 6;
+        int ll = f->kind == UI_FIELD_CANVAS ? 1 : wrap_text(cr, f->label, lx, r.y + base_off, room);
+        if (f->mnem >= 0 && ll == 1) {   /* its mnemonic (a label on one line) */
+            double x0 = ui_text_caret_x(UI_FONT_DIALOG, f->label, (size_t)f->mnem), x1 = ui_text_caret_x(UI_FONT_DIALOG, f->label, (size_t)f->mnem + 1);
+            cairo_set_line_width(cr, 1);
+            cairo_move_to(cr, lx + x0, floor(r.y + base_off + 2) + 0.5);
+            cairo_line_to(cr, lx + x1, floor(r.y + base_off + 2) + 0.5);
+            cairo_stroke(cr);
+        }
         if (f->from) {   /* where an inherited value comes from: after it, or below */
             char fr[160];
             snprintf(fr, sizeof fr, "(%s)", f->from);
             ui_set_color(cr, k->disabled_text);
             double fw = ui_text_width(UI_FONT_DIALOG, fr);
-            if (ll == 1 && lw + 6 + fw <= lcol - 8) ui_text_draw(cr, UI_FONT_DIALOG, p.x + MARGIN + lw + 6, r.y + base_off, fr, 0);
-            else ui_text_draw(cr, UI_FONT_DIALOG, p.x + MARGIN, r.y + base_off + ll * ui_font_line_h(UI_FONT_DIALOG), fr, lcol - 8);
+            if (ll == 1 && lw + 6 + fw <= room) ui_text_draw(cr, UI_FONT_DIALOG, lx + lw + 6, r.y + base_off, fr, 0);
+            else ui_text_draw(cr, UI_FONT_DIALOG, lx, r.y + base_off + ll * ui_font_line_h(UI_FONT_DIALOG), fr, room);
         }
         switch (f->kind) {
         case UI_FIELD_TEXT:
@@ -668,8 +732,8 @@ static void nb_draw(ui_surface *s, cairo_t *cr, ui_rect clip)
             break;
         }
         case UI_FIELD_CHECKBOX:
-            draw_check(cr, r, f->v.checked);
-            if (focused) focus_ring(cr, r);
+            ui_draw_check(cr, (ui_rect){ r.x + 4, r.y + 4, FIELD_H - 8, FIELD_H - 8 }, f->v.checked);
+            if (focused) focus_ring(cr, (ui_rect){ r.x + FIELD_H + 3, r.y + 3, r.w - FIELD_H - 3, r.h - 6 });
             break;
         case UI_FIELD_CHOICE: {
             ui_fill(cr, r, k->client_bg);
@@ -692,8 +756,7 @@ static void nb_draw(ui_surface *s, cairo_t *cr, ui_rect clip)
         ui_rect b = button_rect(nb, i);
         bool enabled = button_enabled(nb, i);   /* (Help: later) */
         bool down = nb->pressed_button == i;
-        ui_fill(cr, b, k->face);
-        ui_bevel(cr, b, !down);
+        ui_draw_button(cr, b, down, false);
         ui_set_color(cr, enabled ? k->text : k->disabled_text);
         double tw = ui_text_width(UI_FONT_DIALOG, button_label(nb, i));
         ui_text_draw(cr, UI_FONT_DIALOG, b.x + (b.w - tw) / 2 + (down ? 1 : 0), b.y + (b.h + ui_font_ascent(UI_FONT_DIALOG)) / 2 - 1 + (down ? 1 : 0),
@@ -1341,6 +1404,17 @@ static void nb_key(ui_surface *s, const ui_key_event *e)
         if (n) show_page(nb, (nb->page + (e->sym == XKB_KEY_Page_Down ? 1 : n - 1)) % n);
         return;
     }
+    if ((e->mods & UI_MOD_ALT) && !(e->mods & UI_MOD_CTRL) && pg) {   /* (0.9) a label's mnemonic: its field */
+        uint32_t lo = e->sym >= XKB_KEY_A && e->sym <= XKB_KEY_Z ? e->sym - XKB_KEY_A + XKB_KEY_a : e->sym;
+        for (size_t k = 0; lo >= XKB_KEY_a && lo <= XKB_KEY_z && k < pg->n; k++) {
+            struct field *g = &pg->f[k];
+            if (g->mnem < 0 || tolower((unsigned char)g->label[g->mnem]) != (int)(lo - XKB_KEY_a + 'a')) continue;
+            set_focus(nb, (int)k);
+            if (g->kind == UI_FIELD_CHECKBOX) { g->v.checked = !g->v.checked; apply(nb, g); }
+            damage(nb);
+            return;
+        }
+    }
     if (e->sym == XKB_KEY_Escape && !(f && f->entry)) {   /* Escape closes, as in OS/2 */
         ui_notebook_close(nb);
         return;
@@ -1443,25 +1517,28 @@ ui_notebook *ui_notebook_open(ui_app *a, const char *title, const ui_page_desc *
      * for every label and control in full (labels past LABEL_MAX wrap) */
     double w = 2 * ui_scheme_now.border + 2 * MARGIN + 8, least = ceil(520 * ui_dialog_wider());
     for (size_t i = 0; i < n; i++) w += ui_text_width(UI_FONT_DIALOG, pages[i].title ? pages[i].title : "") + 28;
-    double lw = label_w(nb->pages, nb->npages), cw = CONTROL_MIN;
-    for (size_t i = 0; i < nb->npages; i++)
+    double lw = 0, cw = CONTROL_MIN, in = 0;   /* (the page needing most: its labels and controls) */
+    for (size_t i = 0; i < nb->npages; i++) {
+        double plw = label_w(&nb->pages[i], 1), pcw = CONTROL_MIN;
         for (size_t k = 0; k < nb->pages[i].n; k++) {
             const struct field *f = &nb->pages[i].f[k];
-            if (f->kind == UI_FIELD_CHOICE) cw = fmax(cw, choice_w(f));
-            else if (f->kind == UI_FIELD_ICON) cw = fmax(cw, icon_field_w());
-            else if (f->kind == UI_FIELD_FILE) cw = fmax(cw, BROWSE_W + NONE_W + PLAY_W + PV_W + 22 + 160);
-            else if (f->kind == UI_FIELD_INFO) cw = fmax(cw, fmin(INFO_MAX, ui_text_width(UI_FONT_DIALOG, f->v.text ? f->v.text : "") + 4));
+            in = fmax(in, 2 * inset(f));
+            if (f->kind == UI_FIELD_CHOICE) pcw = fmax(pcw, choice_w(f));
+            else if (f->kind == UI_FIELD_ICON) pcw = fmax(pcw, icon_field_w());
+            else if (f->kind == UI_FIELD_FILE) pcw = fmax(pcw, BROWSE_W + NONE_W + PLAY_W + PV_W + 22 + 160);
+            else if (f->kind == UI_FIELD_INFO) pcw = fmax(pcw, fmin(INFO_MAX, ui_text_width(UI_FONT_DIALOG, f->v.text ? f->v.text : "") + 4));
         }
+        if (plw + pcw > lw + cw) { lw = plw; cw = pcw; }
+    }
     /* (the page inside the frame: client - 2 (MARGIN - 4); fields inside it: - 2 MARGIN) */
-    double fields_w = 2 * ui_scheme_now.border + 2 * (MARGIN - 4) + 2 * MARGIN + lw + cw;
+    double fields_w = 2 * ui_scheme_now.border + 2 * (MARGIN - 4) + 2 * MARGIN + lw + cw + in;
     if (fields_w > w) w = fields_w;
     if (least > w) w = least;
     w = ceil(w);
     double most = ROW_H;   /* the tallest page, at that width */
-    double ctl = w - 2 * ui_scheme_now.border - 2 * (MARGIN - 4) - 2 * MARGIN - lw;
+    double avail = w - 2 * ui_scheme_now.border - 2 * (MARGIN - 4) - 2 * MARGIN;
     for (size_t i = 0; i < nb->npages; i++) {
-        double t = 0;
-        for (size_t k = 0; k < nb->pages[i].n; k++) t += row_h_in(&nb->pages[i].f[k], lw, ctl);
+        double t = stack_y(&nb->pages[i], nb->pages[i].n, label_w(&nb->pages[i], 1), avail);
         if (t > most) most = t;
     }
     double h = ui_scheme_now.title_h + 2 * ui_scheme_now.border + 8 + TAB_H + 2 * MARGIN + most +
@@ -1528,12 +1605,12 @@ bool ui_notebook_page_fits(ui_notebook *nb, char *why, size_t n)
     for (size_t k = 0; k < pg->n; k++) {
         struct field *f = &pg->f[k];
         ui_rect r = control_rect(nb, k);
-        double rh = row_h(nb, f);
-        int ll = wrap_text(NULL, f->label, 0, 0, lw - 8);
+        double rh = row_h(nb, f) + (ends_group(pg, k) ? GROUP_END : 0);
+        int ll = wrap_text(NULL, f->label, 0, 0, label_room(f, lw, p.w - 2 * MARGIN - 2 * inset(f)));
         const char *what = NULL;
-        if (r.x + r.w > right || (f->kind == UI_FIELD_ICON && r.w < icon_field_w() - 0.5)) what = "its control goes past the page's edge";
+        if (r.x + r.w > right - inset(f) || (f->kind == UI_FIELD_ICON && r.w < icon_field_w() - 0.5)) what = "its control goes past the page's edge";
         else if (r.y + rh > p.y + p.h + 0.5) what = "below the page's bottom";
-        else if ((ll - 1) * lh + ROW_H > rh + 0.5) what = "its label is taller than its row";
+        else if (f->kind != UI_FIELD_CANVAS && (ll - 1) * lh + ROW_H > rh + 0.5) what = "its label is taller than its row";
         else if (f->kind == UI_FIELD_CHOICE)
             for (size_t i = 0; i < f->nchoices && !what; i++)
                 if (ui_text_width(UI_FONT_DIALOG, f->choices[i]) > r.w - 30) what = "a choice is cut";

@@ -638,6 +638,14 @@ void svc_job_decide(int64_t job, const char *decision, bool all)
     send_req(o, id, ignore, NULL);
 }
 
+void svc_job_pause(int64_t job, bool pause)
+{
+    int64_t id;
+    struct out *o = begin(pause ? "job_pause" : "job_resume", 1, &id);
+    cb_text(&o->b, "job"); cb_int(&o->b, job);
+    send_req(o, id, ignore, NULL);
+}
+
 void svc_job_cancel(int64_t job)
 {
     int64_t id;

@@ -346,7 +346,7 @@ static bool redeclared(const osdo_class *c, const osdo_property_def *p)
     return c->parent && osdo_find_property(c->parent, p->name, NULL) != NULL;
 }
 
-static char *field_lines(osdo_object *self, const osdo_property_def *p, const char **page)
+static char *field_lines(osdo_object *self, const osdo_property_def *p, const char **page, const char **group)
 {
     if (!shown(self, p)) return osd_strdup("");
     char *v = osd_prop_get(self, p->name);
@@ -358,11 +358,14 @@ static char *field_lines(osdo_object *self, const osdo_property_def *p, const ch
     else if (!strcmp(p->type, "checkbox")) fv = !strcmp(fv, "1") ? "1" : "0";
     const char *pg = p->page ? p->page : "General";
     size_t l = strlen(pg) + strlen(p->name) + strlen(p->label ? p->label : "") + strlen(fv) +
-               strlen(ch ? ch : "") + 64;
+               strlen(ch ? ch : "") + strlen(p->group ? p->group : "") + 80;
     char *line = malloc(l);
     size_t o = 0;
-    if (!*page || strcmp(*page, pg)) o += (size_t)snprintf(line, l, "page\t%s\n", pg);
+    if (!*page || strcmp(*page, pg)) { o += (size_t)snprintf(line, l, "page\t%s\n", pg); *group = NULL; }
     *page = pg;
+    const char *gp = p->group ? p->group : "";
+    if (!*group || strcmp(*group, gp)) o += (size_t)snprintf(line + o, l - o, "group\t%s\n", gp);
+    *group = gp;
     snprintf(line + o, l - o, "field\t%s\t%s\t%s\t%s\t@prop%s%s\n", p->name, p->type, p->label ? p->label : p->name, fv,
              ch ? "\t" : "", ch ? ch : "");
     free(v);
@@ -376,7 +379,7 @@ char *osd_prop_pages(osdo_object *self, const osdo_class *only)
     size_t n;
     chain(self->cls, c, &n);
     char *out = osd_strdup("");
-    const char *page = NULL;
+    const char *page = NULL, *group = NULL;
     /* pages marked first, then the others, then those marked last; each
      * property where it was first declared, as its nearest declaration (a
      * subclass's label) */
@@ -389,7 +392,7 @@ char *osd_prop_pages(osdo_object *self, const osdo_class *only)
                 const osdo_property_def *p = osdo_find_property(self->cls, d->name, NULL);
                 int want = (p && (p->flags & OSDO_P_FIRST)) ? 0 : (p && (p->flags & OSDO_P_LAST)) ? 2 : 1;
                 if (!p || want != pass) continue;
-                char *line = field_lines(self, p, &page);
+                char *line = field_lines(self, p, &page, &group);
                 out = append(out, line);
                 free(line);
             }

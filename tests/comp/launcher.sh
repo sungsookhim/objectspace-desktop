@@ -62,8 +62,8 @@ check "the clock's tooltip: the date" "yellow '$S/tip-clock.png' 1080 1280 740 7
 check "Super alone: the Objectspace menu (above the Desktop button)" "[ \"\$(px '$S/super.png' 150 700)\" = '204 204 204' ]"
 check "the menu closed by a click elsewhere" "[ \"\$(px '$S/closed.png' 150 700)\" != '204 204 204' ]"
 check "Super again: the menu closed" "[ \"\$(px '$S/super-twice.png' 150 700)\" != '204 204 204' ]"
-# (vertical, kept on the screen: 168x309+520+460; its first drawer arrow at 674..686 x 640..682 on the right, 523..535 on the left)
-check "vertical: placed on the screen" "grep -q \"Launcher' app io.github.sungsookhim.Objectspace.Launcher 168x309+520+460\" '$S/out.txt'"
+# (vertical, kept on the screen: 168x309+520+459; its first drawer arrow at 674..686 x 640..682 on the right, 523..535 on the left)
+check "vertical: placed on the screen" "grep -q \"Launcher' app io.github.sungsookhim.Objectspace.Launcher 168x309+520+459\" '$S/out.txt'"
 check "drawers on the right: one opens out to the right" "[ \"\$(px '$S/right.png' 760 668)\" = '204 204 204' ] && [ \"\$(px '$S/right.png' 450 668)\" != '204 204 204' ]"
 check "drawers on the left: out to the left" "[ \"\$(px '$S/left.png' 450 668)\" = '204 204 204' ] && [ \"\$(px '$S/left.png' 760 668)\" != '204 204 204' ]"
 # (the drawer, on the left, spans x 323..520; a cascade from its folder opens left of it)

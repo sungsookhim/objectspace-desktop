@@ -112,7 +112,7 @@ class WPFolder : WPFileSystem
 wpoc generates a table of **property descriptors**:
 - name and type: text, int, bool, choice, colour, font, file, icon, size, action, list;
 - default, or `inherit`;
-- page, label and hint;
+- page, label and hint; (0.9) a `group`: fields one after another with one group name share a group box on their page;
 - flags (hidden, read-only, per-user, not copied);
 - an optional **backing** (2.6).
 

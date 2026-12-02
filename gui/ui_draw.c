@@ -451,6 +451,95 @@ void ui_draw_check(cairo_t *cr, ui_rect b, bool on)
     cairo_set_line_width(cr, 1);
 }
 
+/* (0.9 step 6) A group box: an etched line (shadow, light inside it by 1)
+ * or, in the Pipes, a rounded shadow line; its title in the top line, from
+ * 8 in, on the face. */
+void ui_draw_group(cairo_t *cr, ui_rect r, const char *title)
+{
+    const ui_scheme *k = &ui_scheme_now;
+    double lh = ui_font_line_h(UI_FONT_DIALOG), top = floor(r.y + lh / 2);
+    double x = floor(r.x) + 0.5, y = top + 0.5, w = floor(r.w) - 1, h = floor(r.y + r.h) - top - 1;
+    double tw = title && *title ? ui_text_width(UI_FONT_DIALOG, title) : 0;
+    cairo_save(cr);
+    if (tw > 0) {   /* (the line broken where the title is) */
+        cairo_rectangle(cr, r.x - 2, r.y - 2, r.w + 4, r.h + 4);
+        cairo_rectangle(cr, r.x + 8, r.y, tw + 8, lh);
+        cairo_set_fill_rule(cr, CAIRO_FILL_RULE_EVEN_ODD);
+        cairo_clip(cr);
+    }
+    cairo_set_line_width(cr, 1);
+    if (style_round()) {
+        round_path(cr, x, y, w, h, 4);
+        ui_set_color(cr, k->shadow);
+        cairo_stroke(cr);
+    } else {
+        cairo_rectangle(cr, x + 1, y + 1, w - 1, h - 1);
+        ui_set_color(cr, k->light);
+        cairo_stroke(cr);
+        cairo_rectangle(cr, x, y, w - 1, h - 1);
+        ui_set_color(cr, k->shadow);
+        cairo_stroke(cr);
+    }
+    cairo_restore(cr);
+    if (tw > 0) {
+        ui_set_color(cr, k->text);
+        ui_text_draw(cr, UI_FONT_DIALOG, r.x + 12, r.y + (lh + ui_font_ascent(UI_FONT_DIALOG)) / 2 - 1, title, 0);
+    }
+}
+
+void ui_draw_tab(cairo_t *cr, ui_rect r, bool on)
+{
+    const ui_scheme *k = &ui_scheme_now;
+    ui_color back = on ? k->face : shade_color(k->face, 0.9);
+    if (style_round()) {
+        double x = r.x + 0.5, y = r.y + 0.5, w = r.w - 1, h = r.h + (on ? 1 : 0), rr = 5;
+        cairo_new_path(cr);
+        cairo_move_to(cr, x, y + h);
+        cairo_arc(cr, x + rr, y + rr, rr, M_PI, 3 * M_PI / 2);
+        cairo_arc(cr, x + w - rr, y + rr, rr, 3 * M_PI / 2, 2 * M_PI);
+        cairo_line_to(cr, x + w, y + h);
+        ui_set_color(cr, back);
+        cairo_fill_preserve(cr);
+        ui_set_color(cr, k->shadow);
+        cairo_set_line_width(cr, 1);
+        cairo_stroke(cr);
+        return;
+    }
+    ui_fill(cr, r, back);
+    ui_bevel(cr, (ui_rect){ r.x, r.y, r.w, r.h + (on ? 2 : 0) }, true);
+}
+
+void ui_draw_page(cairo_t *cr, ui_rect r)
+{
+    if (style_round()) {
+        round_path(cr, r.x + 0.5, r.y + 0.5, r.w - 1, r.h - 1, 6);
+        ui_set_color(cr, ui_scheme_now.shadow);
+        cairo_set_line_width(cr, 1);
+        cairo_stroke(cr);
+        return;
+    }
+    ui_bevel(cr, r, true);
+}
+
+/* (0.9 step 6, the owner's B) The rubber band and a menu source's outline:
+ * the selection colour, translucent (fill_alpha), with a solid edge;
+ * rounded in the Pipes. */
+void ui_draw_marquee(cairo_t *cr, ui_rect r, double fill_alpha)
+{
+    const ui_scheme *k = &ui_scheme_now;
+    double x = floor(r.x) + 0.5, y = floor(r.y) + 0.5, w = floor(r.w) - 1, h = floor(r.h) - 1;
+    if (w < 1 || h < 1) return;
+    cairo_new_path(cr);
+    if (style_round() && w > 8 && h > 8) round_path(cr, x, y, w, h, 3);
+    else cairo_rectangle(cr, x, y, w, h);
+    ui_color c = k->selection;
+    cairo_set_source_rgba(cr, c.r, c.g, c.b, fill_alpha);
+    cairo_fill_preserve(cr);
+    ui_set_color(cr, c);
+    cairo_set_line_width(cr, 1);
+    cairo_stroke(cr);
+}
+
 /* A message's kind (the owner's, 2026-12-01: flat symbols): information a
  * blue disc with an i, a question a green one with a ?, a warning a yellow
  * triangle with a !, an error a red disc with an x; drawn at size (32 the

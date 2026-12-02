@@ -154,7 +154,7 @@ static void register_proxy(struct host *h, const cv *c)
         const cv *q = &ps->items[i];
         #define DUP(f) (cv_text(q, #f) ? strdup(cv_text(q, #f)) : NULL)
         props[i] = (osdo_property_def){ DUP(name), DUP(type), DUP(def), DUP(page), DUP(label), DUP(choices), NULL, NULL, NULL,
-                                       DUP(store), NULL, DUP(backing), 0 };
+                                       DUP(store), NULL, DUP(backing), DUP(group), 0 };
         #undef DUP
         int64_t fl = 0;
         cv_int(q, "flags", &fl);

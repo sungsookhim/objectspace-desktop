@@ -125,6 +125,7 @@ typedef struct {
     const char *options;   /* a method giving a choice's options now ("a,b,c"), or NULL */
     const char *backing;   /* where Linux keeps it (mimeapps, desktop:KEY, gsettings:...), or NULL:
                               the service reads and writes it there (object-properties-design.md 2.6) */
+    const char *group;     /* (0.9) the group box its field is in on its page, or NULL */
     uint32_t flags;        /* OSDO_P_* */
 } osdo_property_def;
 

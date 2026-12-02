@@ -349,7 +349,7 @@ static char *scope_pages(const osdo_class *cls, const char *target)
     size_t nc = 0;
     for (const osdo_class *k = cls; k && nc < 64; k = k->parent) chain[nc++] = k;
     char *out = strdup("");
-    const char *page = NULL;
+    const char *page = NULL, *group = NULL;
     char origin[160];
     for (int pass = 0; pass < 3; pass++)   /* pages marked first, the others, those marked last (Actions) */
     for (size_t j = nc; j-- > 0;)
@@ -365,11 +365,14 @@ static char *scope_pages(const osdo_class *cls, const char *target)
             const char *fv = v ? v : "";
             if (!strcmp(p->type, "choice")) { snprintf(shown, sizeof shown, "%d", osd_option_index(ch, fv)); fv = shown; }
             const char *pg = p->page ? p->page : "General";
-            size_t l = strlen(pg) + strlen(p->name) + strlen(p->label ? p->label : "") + strlen(fv) + strlen(ch ? ch : "") + 64;
+            size_t l = strlen(pg) + strlen(p->name) + strlen(p->label ? p->label : "") + strlen(fv) + strlen(ch ? ch : "") + strlen(p->group ? p->group : "") + 80;
             char *line = malloc(l);
             size_t o = 0;
-            if (!page || strcmp(page, pg)) o += (size_t)snprintf(line, l, "page\t%s\n", pg);
+            if (!page || strcmp(page, pg)) { o += (size_t)snprintf(line, l, "page\t%s\n", pg); group = NULL; }
             page = pg;
+            const char *gp = p->group ? p->group : "";
+            if (!group || strcmp(group, gp)) o += (size_t)snprintf(line + o, l - o, "group\t%s\n", gp);
+            group = gp;
             snprintf(line + o, l - o, "field\t%s\t%s\t%s\t%s\t@prop%s%s\n", p->name, p->type, p->label ? p->label : p->name, fv,
                      ch ? "\t" : "", ch ? ch : "");
             free(ch);

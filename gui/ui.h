@@ -172,6 +172,14 @@ void ui_bevel(cairo_t *cr, ui_rect r, bool raised);
 void ui_draw_button(cairo_t *cr, ui_rect r, bool down, bool marked);
 void ui_draw_sunken(cairo_t *cr, ui_rect r);
 void ui_draw_check(cairo_t *cr, ui_rect box, bool on);
+/* (0.9 step 6) The rubber band, a menu source's outline: translucent selection colour, a solid edge. */
+void ui_draw_marquee(cairo_t *cr, ui_rect r, double fill_alpha);
+/* (0.9 step 6) A notebook's parts in the frame style: a group box (OS/2's
+ * etched line, its title in the line; rounded in the Pipes), a tab (on:
+ * the shown one, open at its foot), the page. */
+void ui_draw_group(cairo_t *cr, ui_rect r, const char *title);
+void ui_draw_tab(cairo_t *cr, ui_rect r, bool on);
+void ui_draw_page(cairo_t *cr, ui_rect r);
 /* A message's kind as an icon (UI_DIALOG_INFO..ERROR), size px square. */
 void ui_draw_message_icon(cairo_t *cr, double x, double y, double size, int kind);
 void ui_fill(cairo_t *cr, ui_rect r, ui_color c);
@@ -585,6 +593,7 @@ typedef struct {
     const char *from;          /* an inherited value's source ("Folder default"), shown by the label */
     const char *preview;       /* a colour field's default colour, a file field's picture (above) */
     const ui_canvas *canvas;   /* UI_FIELD_CANVAS: its picture (kept by its owner while the notebook is open) */
+    const char *group;         /* (0.9) the group box it is in (fields after each other with one name), or NULL */
 } ui_field_desc;
 typedef struct { const char *title; const ui_field_desc *fields; size_t nfields; } ui_page_desc;
 typedef struct ui_notebook ui_notebook;

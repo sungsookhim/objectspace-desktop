@@ -42,6 +42,7 @@ static size_t parse_settings(const char *text, char pages[][64], int *page_of, s
 {
     size_t nf = 0;
     int cur = -1;
+    char group[64] = "";   /* (0.9: "group" lines: the group box of the fields after it) */
     *npages = 0;
     for (const char *l = text; l && *l && nf < max; l = strchr(l, '\n') ? strchr(l, '\n') + 1 : NULL) {
         char line[2048], *f[7] = { 0 };
@@ -55,6 +56,9 @@ static size_t parse_settings(const char *text, char pages[][64], int *page_of, s
             cur = -1;
             for (size_t p = 0; p < *npages && cur < 0; p++) if (!strcmp(pages[p], f[1])) cur = (int)p;
             if (cur < 0 && *npages < 16) { snprintf(pages[*npages], 64, "%s", f[1]); cur = (int)(*npages)++; }
+            group[0] = 0;
+        } else if (k >= 1 && !strcmp(f[0], "group")) {
+            snprintf(group, sizeof group, "%s", f[1] ? f[1] : "");
         } else if (k >= 6 && !strcmp(f[0], "field") && cur >= 0) {
             struct field *x = &fields[nf];
             page_of[nf++] = cur;
@@ -64,6 +68,7 @@ static size_t parse_settings(const char *text, char pages[][64], int *page_of, s
             snprintf(x->value, sizeof x->value, "%s", f[4]);
             snprintf(x->setter, sizeof x->setter, "%s", f[5]);
             snprintf(x->choices, sizeof x->choices, "%s", f[6] ? f[6] : "");
+            snprintf(x->group, sizeof x->group, "%s", group);
         }
     }
     return nf;
@@ -126,7 +131,8 @@ void put_settings_with(cbuf *b, const char *text, const char *icon_shown, origin
             bool own = false;
             char from[200] = "";
             if (!strcmp(x->setter, "@prop") && of) of(ctx, x->key, &own, from, sizeof from);
-            cb_map(b, (x->choices[0] ? 5 : 4) + own + (from[0] != 0));
+            cb_map(b, (x->choices[0] ? 5 : 4) + own + (from[0] != 0) + (x->group[0] != 0));
+            if (x->group[0]) { cb_text(b, "group"); cb_text(b, x->group); }
             if (own) { cb_text(b, "own"); cb_bool(b, true); }
             if (from[0]) { cb_text(b, "from"); cb_text(b, from); }
             cb_text(b, "key"); cb_text(b, x->key);

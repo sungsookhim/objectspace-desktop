@@ -25,7 +25,7 @@ for run in classic dark "high contrast" \
         *) style=; scheme=$run; tag=$(echo "$scheme" | tr ' ' -) ;;
     esac
     # First the desktop's notebook (a right click at 600,300 on the desktop,
-    # 650,382 its Properties, 782,153 the Background tab), closed with
+    # 650,382 its Properties, Ctrl+PageUp twice the Background tab), closed with
     # Alt+F4; then Projects (icon at 54,30), which opens at 320,96 (640x480).
     # The pointer is parked at 700,600 before each shot (no tooltips).
     # (0.9 step 5) Last, an error dialog with its Details open (osd ask).
@@ -37,7 +37,8 @@ for run in classic dark "high contrast" \
 5.5 click 650 382
 7 move 700 600
 7.5 shot $OUT/$tag-notebook.png
-7.7 click 782 153
+7.7 key ctrl+Page_Up
+7.9 key ctrl+Page_Up
 8.5 move 700 600
 9 shot $OUT/$tag-notebook-background.png
 9.2 key alt+F4

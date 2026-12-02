@@ -30,8 +30,13 @@
 
 bool open_properties(const char *target);   /* (shell.h: its notebook) */
 
-#define PAD 3
-#define BTN_W 34
+/* (0.9 step 6, the owner's: on the 8 px grid) 4 round the parts, which
+ * are 24 high at the 13-pixel font; 2 between the parts of a group, 8
+ * between groups. */
+#define PAD 4
+#define IN 2
+#define GROUP 8
+#define BTN_W 28
 #define KEY_W 40
 #define SYS_W 28           /* Lockup, Find, Log off, Shut down */
 #define METER_W 9
@@ -87,7 +92,7 @@ static struct {
 
 /* ------------------------------------------------------------- layout */
 
-static double bar_h(void) { return ceil(ui_scheme_now.font_px * 1.9) + 2 * PAD; }
+static double bar_h(void) { return fmax(24, ceil(ui_scheme_now.font_px * 1.84)) + 2 * PAD; }
 
 /* (the clock's text with its digits as 8s: it does not jitter as they change) */
 static double clock_w(void)
@@ -151,15 +156,15 @@ static ui_rect part_rect(int p)
     double h = wc.h - 2 * PAD;
     switch (p) {
     case P_DESKTOP: return (ui_rect){ PAD, PAD, desk_w(), h };
-    case P_WINDOWS: return (ui_rect){ PAD + desk_w() + 2, PAD, BTN_W, h };
+    case P_WINDOWS: return (ui_rect){ PAD + desk_w() + IN, PAD, BTN_W, h };
     case P_LOCK: case P_FIND: case P_LOGOFF: case P_SHUTDOWN:
         if (!wc.shown[p]) return (ui_rect){ 0, 0, 0, 0 };
-        return (ui_rect){ PAD + desk_w() + 2 + BTN_W + 6 + (p - P_LOCK) * (SYS_W + 2), PAD, SYS_W, h };
+        return (ui_rect){ PAD + desk_w() + IN + BTN_W + GROUP + (p - P_LOCK) * (SYS_W + IN), PAD, SYS_W, h };
     case P_TRAYBTN: case P_TRAYOBJS: {
         if (!part_shown(p)) return (ui_rect){ 0, 0, 0, 0 };
-        double x = PAD + desk_w() + 2 + BTN_W + 8 + (wc.shown[P_LOCK] ? 4 * (SYS_W + 2) + 6 : 0);
+        double x = PAD + desk_w() + IN + BTN_W + GROUP + (wc.shown[P_LOCK] ? 4 * SYS_W + 3 * IN + GROUP : 0);
         if (p == P_TRAYBTN) return (ui_rect){ x, PAD, traybtn_w(), h };
-        return (ui_rect){ x + traybtn_w() + 2, PAD, trayobjs_w(), h };
+        return (ui_rect){ x + traybtn_w() + IN, PAD, trayobjs_w(), h };
     }
     default: break;
     }
@@ -172,7 +177,7 @@ static ui_rect part_rect(int p)
                  : q == P_TRAY ? (double)tray_count() * tray_cell() + 4 : NMETERS * (METER_W + 3) + 7;
         x -= w;
         if (q == p) return (ui_rect){ x, PAD, w, h };
-        x -= 4;
+        x -= IN;
     }
     return (ui_rect){ 0, 0, 0, 0 };
 }
@@ -261,6 +266,39 @@ static void centred_text(cairo_t *cr, ui_rect r, const char *t, double d)
     ui_text_draw(cr, wc_font, r.x + (r.w - tw) / 2 + d, r.y + (r.h + ui_font_ascent(wc_font)) / 2 - 1 + d, t, r.w);
 }
 
+/* (0.9 step 6) In the Pipes, icons flat on the bar (the owner's): no
+ * face or well behind them; pressed, a rounded patch. Elsewhere a button
+ * (raised; down: pressed) or a well (sunk). */
+static bool flat_icons(void) { return ui_scheme_now.frame_style == UI_STYLE_PIPE || ui_scheme_now.frame_style == UI_STYLE_SLIM_PIPE; }
+
+static void icon_back(cairo_t *cr, ui_rect r, bool down, bool is_well)
+{
+    if (!flat_icons()) {
+        if (is_well) ui_bevel(cr, r, down);
+        else ui_draw_button(cr, r, down, false);
+        return;
+    }
+    if (!down) return;
+    ui_color c = ui_scheme_now.shadow;
+    cairo_set_source_rgba(cr, c.r, c.g, c.b, 0.35);
+    double x = r.x + 1, y = r.y + 1, w = r.w - 2, h = r.h - 2, rad = 5;
+    cairo_new_sub_path(cr);
+    cairo_arc(cr, x + w - rad, y + rad, rad, -M_PI / 2, 0);
+    cairo_arc(cr, x + w - rad, y + h - rad, rad, 0, M_PI / 2);
+    cairo_arc(cr, x + rad, y + h - rad, rad, M_PI / 2, M_PI);
+    cairo_arc(cr, x + rad, y + rad, rad, M_PI, 3 * M_PI / 2);
+    cairo_close_path(cr);
+    cairo_fill(cr);
+}
+
+/* a text part's well (the keyboard, the clock): sunk in the box styles
+ * (raised while pressed), a rounded button in the Pipes */
+static void text_well(cairo_t *cr, ui_rect r, bool down)
+{
+    if (flat_icons()) ui_draw_button(cr, r, down, false);
+    else ui_bevel(cr, r, down);
+}
+
 static void wc_draw_in(ui_surface *s, cairo_t *cr, ui_rect clip)
 {
     (void)s; (void)clip;
@@ -268,7 +306,7 @@ static void wc_draw_in(ui_surface *s, cairo_t *cr, ui_rect clip)
     ui_rect all = { 0, 0, wc.w, wc.h };
     ui_fill(cr, all, k->face);
     /* a raised bar; the edge towards the screen's middle lit */
-    ui_fill(cr, (ui_rect){ 0, wc.top ? wc.h - 1 : 0, wc.w, 1 }, wc.top ? k->shadow : k->light);
+    ui_fill(cr, (ui_rect){ 0, wc.top ? wc.h - 1 : 0, wc.w, 1 }, wc.top || flat_icons() ? k->shadow : k->light);
     for (int p = 0; p < NPARTS; p++) {
         ui_rect r = part_rect(p);
         if (r.w <= 0) continue;
@@ -276,7 +314,8 @@ static void wc_draw_in(ui_surface *s, cairo_t *cr, ui_rect clip)
                     ((p == P_CLOCK || p == P_METERS) && wc.pop && wc.pop_kind == p);
         double d = down ? 1 : 0;
         if (p == P_DESKTOP || p == P_WINDOWS) {
-            ui_bevel(cr, r, !down);
+            if (p == P_DESKTOP) ui_draw_button(cr, r, down, false);   /* (text: a button in every style) */
+            else icon_back(cr, r, down, false);
             cairo_save(cr);
             cairo_translate(cr, d, d);
             if (p == P_DESKTOP) {
@@ -286,7 +325,7 @@ static void wc_draw_in(ui_surface *s, cairo_t *cr, ui_rect clip)
             } else glyph_windows(cr, r);
             cairo_restore(cr);
         } else if (p >= P_LOCK && p <= P_SHUTDOWN) {
-            ui_bevel(cr, r, !down);
+            icon_back(cr, r, down, false);
             cairo_save(cr);
             cairo_translate(cr, r.x + r.w / 2 + d, r.y + r.h / 2 + d);
             double sc = fmin(r.w, r.h) / 30;
@@ -295,7 +334,7 @@ static void wc_draw_in(ui_surface *s, cairo_t *cr, ui_rect clip)
             else launcher_glyph(cr, p == P_LOCK ? 0 : p == P_FIND ? 1 : 2, (ui_rect){ -15, -15, 30, 30 });
             cairo_restore(cr);
         } else if (p == P_TRAYBTN) {
-            ui_bevel(cr, r, !down);
+            ui_draw_button(cr, r, down, false);
             ui_set_color(cr, ui_scheme_now.text);
             ui_text_draw(cr, wc_bold, r.x + 6 + d, r.y + (r.h + ui_font_ascent(wc_font)) / 2 - 1 + d, trays_current(), r.w - 24);
             double ax = r.x + r.w - 11 + d, ay = r.y + r.h / 2 + d;   /* the arrow: the trays' menu */
@@ -305,7 +344,7 @@ static void wc_draw_in(ui_surface *s, cairo_t *cr, ui_rect clip)
             cairo_close_path(cr);
             cairo_fill(cr);
         } else if (p == P_TRAYOBJS) {
-            ui_bevel(cr, r, false);
+            icon_back(cr, r, false, true);
             double c = wc.h - 2 * PAD, sz = fmin(24, c - 4);
             int px = (int)(sz * ui_surface_scale(s) + 0.5);
             for (size_t i = 0, n = trays_n(); i < n; i++) {
@@ -321,10 +360,10 @@ static void wc_draw_in(ui_surface *s, cairo_t *cr, ui_rect clip)
                 cairo_fill(cr);
             }
         } else if (p == P_KEYBOARD) {
-            ui_bevel(cr, r, down);
+            text_well(cr, r, down);
             centred_text(cr, r, wc.key_label[0] ? wc.key_label : "--", d);
         } else if (p == P_MESSAGES) {
-            ui_bevel(cr, r, down);
+            icon_back(cr, r, down, true);
             glyph_envelope(cr, (ui_rect){ r.x + d + 2, r.y + d, r.h, r.h }, wc.unread > 0);
             if (wc.unread) {
                 char t[16];
@@ -333,10 +372,10 @@ static void wc_draw_in(ui_surface *s, cairo_t *cr, ui_rect clip)
                 ui_text_draw(cr, wc_bold, r.x + r.h + 2 + d, r.y + (r.h + ui_font_ascent(wc_font)) / 2 - 1 + d, t, r.w - r.h);
             }
         } else if (p == P_CLOCK) {
-            ui_bevel(cr, r, false);
+            text_well(cr, r, false);
             centred_text(cr, r, wc.clock, d);
         } else if (p == P_TRAY) {
-            ui_bevel(cr, r, false);
+            icon_back(cr, r, false, true);
             double c = tray_cell(), sz = fmin(22, c - 4);
             for (size_t i = 0, n = tray_count(); i < n; i++) {
                 cairo_surface_t *im = tray_icon(i);
@@ -358,7 +397,7 @@ static void wc_draw_in(ui_surface *s, cairo_t *cr, ui_rect clip)
                 cairo_restore(cr);
             }
         } else if (p == P_METERS) {
-            ui_bevel(cr, r, false);
+            icon_back(cr, r, false, true);
             const ui_color col[NMETERS] = { k->meter_cpu, k->meter_memory, k->meter_disk, k->meter_network };   /* (the scheme's) */
             for (int m = 0; m < NMETERS; m++) {
                 ui_rect b = { r.x + 4 + m * (METER_W + 3), r.y + 4, METER_W, r.h - 8 };

@@ -33,7 +33,7 @@ cat > "$S/monitors.xml" <<EOX
 EOX
 # The Screens shadow lands at 560,45; its notebook at 380,98: the picture's
 # second screen at 715,300; the tab of the second's page at 680,146, its
-# On at 590,212, Resolution at 687,242, Scale at 687,302.
+# On at 424,215, Resolution at 605,247, Scale at 605,311 (0.9: the grid).
 cat > "$S/script" <<EOS
 5 dclick 560 45
 7.5 down 715 300
@@ -43,20 +43,20 @@ cat > "$S/script" <<EOS
 9 screens
 9.2 shot $S/arranged.png
 9.5 click 680 146
-10 click 687 242
+10 click 605 247
 10.3 key Escape
 10.6 key Up
 11.5 screens
 16 screens
-16.5 click 687 302
+16.5 click 605 311
 16.8 key Escape
 17.1 key Down
 17.8 key Return
 19 screens
-19.5 click 590 212
+19.5 click 424 215
 20.2 key Return
 21.5 screens
-22 click 590 212
+22 click 424 215
 22.7 key Return
 24 screens
 24.5 quit

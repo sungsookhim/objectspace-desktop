@@ -137,13 +137,13 @@ static void hello(const char *error)
         cb_array(&b, c->nprops);
         for (size_t k = 0; k < c->nprops; k++) {
             const osdo_property_def *p = &c->props[k];
-            const char *f[12][2] = { { "name", p->name }, { "type", p->type }, { "def", p->def }, { "page", p->page },
+            const char *f[13][2] = { { "name", p->name }, { "type", p->type }, { "def", p->def }, { "page", p->page },
                                      { "label", p->label }, { "choices", p->choices }, { "get", p->get }, { "set", p->set },
-                                     { "show", p->show }, { "store", p->store }, { "options", p->options }, { "backing", p->backing } };
+                                     { "show", p->show }, { "store", p->store }, { "options", p->options }, { "backing", p->backing }, { "group", p->group } };
             size_t nf = 1;
-            for (int i = 0; i < 12; i++) nf += f[i][1] != NULL;
+            for (int i = 0; i < 13; i++) nf += f[i][1] != NULL;
             cb_map(&b, nf);
-            for (int i = 0; i < 12; i++) if (f[i][1]) { cb_text(&b, f[i][0]); cb_text(&b, f[i][1]); }
+            for (int i = 0; i < 13; i++) if (f[i][1]) { cb_text(&b, f[i][0]); cb_text(&b, f[i][1]); }
             cb_text(&b, "flags"); cb_int(&b, p->flags);
         }
         cb_text(&b, "events");

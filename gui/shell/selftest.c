@@ -223,6 +223,37 @@ void win_frame(ui_surface *s, double now)
 {
     struct folder *f = ui_surface_data(s);
     const char *st = getenv("OSD_SHELL_SELFTEST");
+    if (st && !strcmp(st, "progress")) {
+        /* The jobs' progress window (0.9 step 6): a job's numbers given as
+         * its events would; no window at first, one after 2 s (its gist,
+         * the bar by bytes), Resume while paused, gone when it ends. A
+         * shot of it kept with OSD_PROGRESS_HOLD (tests/comp: seconds). */
+        static double t0;
+        static int step;
+        static const int64_t job = 990001;
+        if (!t0) { if (!f->m.complete) return; t0 = now; }
+        double t = now - t0;
+        char dest[PATH_MAX];
+        snprintf(dest, sizeof dest, "%s/Reports", f->path);
+        if (step == 0) {
+            progress_update(job, "copy", dest, 52 * 1048576LL, "running", 12, 40, 16357785LL, "plan.txt");
+            fprintf(stderr, "selftest: progress: at once: a window %d\n", progress_window_shown(job));
+            step++;
+        } else if (step == 1 && t > 2700) {
+            fprintf(stderr, "selftest: progress: after 2 s: a window %d\n", progress_window_shown(job));
+            progress_update(job, "copy", dest, 52 * 1048576LL, "paused", 12, 40, 16357785LL, "plan.txt");
+            fprintf(stderr, "selftest: progress: paused: still shown %d\n", progress_window_shown(job));
+            step++;
+            t0 = now;
+        } else if (step == 2 && t > (getenv("OSD_PROGRESS_HOLD") ? atof(getenv("OSD_PROGRESS_HOLD")) * 1000 : 300)) {
+            progress_update(job, "copy", dest, 52 * 1048576LL, "running", 40, 40, 52 * 1048576LL, "last.txt");
+            progress_end(job);
+            fprintf(stderr, "selftest: progress: ended: a window %d\n", progress_window_shown(job));
+            ui_app_quit(app);
+            step++;
+        }
+        return;
+    }
     if (st && !strcmp(st, "dialogs")) {
         /* Dialogs (0.9 step 5): kinds, mnemonics and the Tab order; the
          * Connect to a share form filled in by keys and read back, then
@@ -953,8 +984,8 @@ void win_frame(ui_surface *s, double now)
         if (step == 0) {
             static const char *const kind[] = { "image" };
             static ui_field_desc fd[2];
-            fd[0] = (ui_field_desc){ "picture", "Image", UI_FIELD_FILE, { .text = "" }, kind, 1, false, NULL, NULL, NULL };
-            fd[1] = (ui_field_desc){ "colour", "Colour", UI_FIELD_COLOR, { .text = "#336699" }, NULL, 0, false, NULL, NULL, NULL };
+            fd[0] = (ui_field_desc){ "picture", "Image", UI_FIELD_FILE, { .text = "" }, kind, 1, false, NULL, NULL, NULL, NULL };
+            fd[1] = (ui_field_desc){ "colour", "Colour", UI_FIELD_COLOR, { .text = "#336699" }, NULL, 0, false, NULL, NULL, NULL, NULL };
             static ui_page_desc pd[1];
             pd[0] = (ui_page_desc){ "Background", fd, 2 };
             selftest_nb = ui_notebook_open(app, "Fields", pd, 1, selftest_field_set, NULL, NULL);

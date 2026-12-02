@@ -336,6 +336,12 @@ void on_job_event(const cv *st)
     bool move = !strcmp(t->kind, "move");
     char m[400];
     if (!state) return;
+    /* (0.9 step 6) its progress window */
+    bool ended = !strcmp(state, "done") || !strcmp(state, "failed") || !strcmp(state, "cancelled");
+    int64_t bytes = 0;
+    cv_int(st, "bytes_done", &bytes);
+    if (ended) progress_end(id);
+    else progress_update(id, t->kind, t->dest, t->bytes_total, state, done, total, bytes, cur);
     if (!strcmp(t->kind, "trash") || !strcmp(t->kind, "delete")) {
         if (deletion_event(t, st, state, done, total)) { *pp = t->next; free(t); }
         return;

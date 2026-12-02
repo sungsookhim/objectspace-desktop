@@ -374,6 +374,7 @@ static void got_job(void *arg, const cv *reply)
         t->folder = x->folder;
         snprintf(t->kind, sizeof t->kind, "%s", x->kind);
         snprintf(t->dest, sizeof t->dest, "%s", x->dest);
+        t->bytes_total = x->need;
         t->next = jobs;
         jobs = t;
     } else {
@@ -411,9 +412,10 @@ static void got_fits(void *arg, const cv *reply)
 {
     struct xfer *x = arg;
     const cv *res = reply ? cv_get(reply, "result") : NULL, *ok = res ? cv_get(res, "fits") : NULL;
-    if (!ok || ok->k != CV_BOOL || ok->b) { start_xfer(x); return; }
     int64_t need = 0, free_ = 0;
-    cv_int(res, "need", &need);
+    if (res) cv_int(res, "need", &need);
+    x->need = need;   /* (0.9: the progress window's bar by bytes) */
+    if (!ok || ok->k != CV_BOOL || ok->b) { start_xfer(x); return; }
     cv_int(res, "free", &free_);
     char a[32], b[32], msg[PATH_MAX + 300];
     human_size((double)need, a, sizeof a);

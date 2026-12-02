@@ -1276,20 +1276,8 @@ static void draw_scrollbar(ui_container *c, cairo_t *cr)
 
 /* Rows, band and cursor that meet `clip`, in content coordinates. */
 /* Dotted, black and white by turns: it shows on any scheme or picture. */
-static void emph_rect(cairo_t *cr, ui_rect r)
-{
-    double x = floor(r.x) + 0.5, y = floor(r.y) + 0.5, w = floor(r.w) - 1, h = floor(r.h) - 1;
-    cairo_set_line_width(cr, 1);
-    cairo_set_source_rgb(cr, 0, 0, 0);
-    cairo_rectangle(cr, x, y, w, h);
-    cairo_stroke(cr);
-    double dash = 2;
-    cairo_set_dash(cr, &dash, 1, 0);
-    cairo_set_source_rgb(cr, 1, 1, 1);
-    cairo_rectangle(cr, x, y, w, h);
-    cairo_stroke(cr);
-    cairo_set_dash(cr, NULL, 0, 0);
-}
+/* A menu's source (0.9 step 6, the owner's B): the selection colour's edge, lightly filled. */
+static void emph_rect(cairo_t *cr, ui_rect r) { ui_draw_marquee(cr, r, 0.12); }
 
 static void draw_content(ui_container *c, cairo_t *cr, ui_rect clip)
 {
@@ -1362,7 +1350,7 @@ static void draw_content(ui_container *c, cairo_t *cr, ui_rect clip)
     }
     if (c->emph == 2) {
         ui_rect w = window_crect(c);
-        emph_rect(cr, (ui_rect){ w.x + 2, w.y + 2, w.w - 4, w.h - 4 });
+        ui_draw_marquee(cr, (ui_rect){ w.x + 2, w.y + 2, w.w - 4, w.h - 4 }, 0);   /* (the whole view: its edge only) */
     } else if (c->emph == 1 && c->emph_i < c->count) {
         /* the icon clicked, and the selection when it is part of it (the
          * menu is for all of them) */
@@ -1377,13 +1365,7 @@ static void draw_content(ui_container *c, cairo_t *cr, ui_rect clip)
     if (c->band) {
         double bx = fmin(c->bx0, c->bx1), by = fmin(c->by0, c->by1);
         double bw = fabs(c->bx1 - c->bx0), bh = fabs(c->by1 - c->by0);
-        ui_set_color(cr, k->text);
-        double dash = 2;
-        cairo_set_dash(cr, &dash, 1, 0);
-        cairo_set_line_width(cr, 1);
-        cairo_rectangle(cr, floor(bx) + 0.5, floor(by) + 0.5, floor(bw), floor(bh));
-        cairo_stroke(cr);
-        cairo_set_dash(cr, NULL, 0, 0);
+        ui_draw_marquee(cr, (ui_rect){ bx, by, bw + 1, bh + 1 }, 0.18);   /* (0.9 step 6, the owner's B) */
     }
 }
 
