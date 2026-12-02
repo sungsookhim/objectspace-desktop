@@ -167,6 +167,13 @@ size_t ui_text_hit(ui_font f, const char *s, double x);        /* byte nearest t
 /* --------------------------------------------------------------- drawing */
 
 void ui_bevel(cairo_t *cr, ui_rect r, bool raised);
+/* (0.9 step 5) Controls drawn in the frame style: a push button (marked:
+ * the default one), a field's sunken box (client_bg), a check box. */
+void ui_draw_button(cairo_t *cr, ui_rect r, bool down, bool marked);
+void ui_draw_sunken(cairo_t *cr, ui_rect r);
+void ui_draw_check(cairo_t *cr, ui_rect box, bool on);
+/* A message's kind as an icon (UI_DIALOG_INFO..ERROR), size px square. */
+void ui_draw_message_icon(cairo_t *cr, double x, double y, double size, int kind);
 void ui_fill(cairo_t *cr, ui_rect r, ui_color c);
 
 /* ------------------------------------------------------------- app, input */
@@ -384,6 +391,7 @@ typedef struct {
     bool own_title_color;      /* its active title bar in title_color, not the scheme's */
     ui_color title_color;
     cairo_surface_t *icon;     /* (0.9) its own icon in the system menu's button (NULL: drawn) */
+    bool close_only;           /* (0.9) a dialog's: no minimize or maximize button */
 } ui_frame_geom;
 ui_rect ui_frame_geom_client(const ui_frame_geom *g);
 ui_hit ui_frame_geom_hit(const ui_frame_geom *g, double x, double y);
@@ -404,6 +412,8 @@ void ui_window_set_title_font(ui_surface *s, bool own, ui_font f);
 void ui_window_set_title_color(ui_surface *s, const ui_color *c);
 /* (0.9) One window's own icon, shown in its system menu's button, as
  * OS/2's title bars did (a reference is kept); NULL: the drawn button. */
+/* (0.9 step 5) A dialog's frame: the system menu's and the close button only. */
+void ui_window_set_close_only(ui_surface *s, bool on);
 void ui_window_set_icon(ui_surface *s, cairo_surface_t *icon);
 void ui_frame_system_menu(ui_surface *s, uint32_t serial);
 
@@ -623,8 +633,14 @@ void ui_action(const char *name, ui_surface *s, ui_rect at);
 /* ---------------------------------------------------------------- dialogs */
 
 /* A message and a row of buttons; fn gets the chosen button's index
- * (Escape and the close button choose the last one). */
+ * (Escape and the close button choose the last one). (0.9 step 5, the
+ * owner's OS/2 layout) The kind's icon at the left; the message's first
+ * paragraph (to a newline, else its first sentence) in bold, the rest
+ * below it; the buttons centred, all as wide as the widest; each button,
+ * field and check box a mnemonic (Alt+letter; "~" before a letter
+ * chooses it, else one is picked; Cancel and a lone button have none). */
 typedef struct ui_dialog ui_dialog;
+enum { UI_DIALOG_AUTO = -1, UI_DIALOG_PLAIN, UI_DIALOG_INFO, UI_DIALOG_QUESTION, UI_DIALOG_WARNING, UI_DIALOG_ERROR };
 typedef void (*ui_dialog_fn)(void *ctx, int choice);
 ui_dialog *ui_dialog_open(ui_app *a, const char *title, const char *message, const char *const *buttons, size_t n,
                           int default_button, ui_dialog_fn fn, void *ctx);
@@ -641,6 +657,21 @@ ui_surface *ui_dialog_surface(ui_dialog *d);
 void ui_dialog_choose(ui_dialog *d, int choice);
 void ui_dialog_set_message(ui_dialog *d, const char *message);
 void ui_dialog_key(ui_dialog *d, const ui_key_event *e);   /* as if typed (self-tests) */
+/* (0.9 step 5) Its kind (default AUTO: a question with several buttons or
+ * a field, else information); a long text (a server's words) behind a
+ * Details disclosure, selectable and copied with Ctrl+C. */
+void ui_dialog_set_kind(ui_dialog *d, int kind);
+void ui_dialog_set_details(ui_dialog *d, const char *text);
+/* Forms: labelled fields and check boxes, in order, below the message
+ * (an entry dialog's own field is field 0); their index returned. */
+int ui_dialog_add_field(ui_dialog *d, const char *label, const char *text, bool secret);
+int ui_dialog_add_check(ui_dialog *d, const char *label, bool on);
+const char *ui_dialog_field(ui_dialog *d, int i);
+bool ui_dialog_checked(ui_dialog *d, int i);
+void ui_dialog_focus_field(ui_dialog *d, int i);
+int ui_dialog_kind(ui_dialog *d);
+char ui_dialog_mnemonic(ui_dialog *d, int button);   /* its letter, 0: none */
+bool ui_dialog_fits(ui_dialog *d);   /* self-tests: every text inside its place */
 
 /* An object kind's icon (the GUI's own, until icon objects). */
 void ui_draw_kind_icon(cairo_t *cr, ui_kind k, double x, double y, double size);

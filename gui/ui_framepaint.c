@@ -62,7 +62,7 @@ ui_hit ui_frame_geom_hit(const ui_frame_geom *s, double x, double y)
     ui_rect t = title_rect(s);
     if (ui_rect_has(t, x, y)) {
         for (int i = 0; i < 4; i++)
-            if (ui_rect_has(ui_frame_geom_button(s, i), x, y)) {
+            if (!(s->close_only && (i == 1 || i == 2)) && ui_rect_has(ui_frame_geom_button(s, i), x, y)) {
                 if (i && !buttons_shown(s) && ui_scheme_now.buttons_on_hover) return UI_HIT_TITLE;
                 return (ui_hit)(UI_HIT_SYSMENU + i);
             }
@@ -350,7 +350,7 @@ void ui_frame_geom_draw(const ui_frame_geom *s, cairo_t *cr, ui_rect clip, const
     } else {
         ui_fill(cr, t, tc);
     }
-    ui_rect sys = ui_frame_geom_button(s, 0), mn = ui_frame_geom_button(s, 1);
+    ui_rect sys = ui_frame_geom_button(s, 0), mn = ui_frame_geom_button(s, s->close_only ? 3 : 1);
     double left, right;
     if (!k->title_mirrored) {
         left = sys.x + sys.w + 6;
@@ -366,7 +366,8 @@ void ui_frame_geom_draw(const ui_frame_geom *s, cairo_t *cr, ui_rect clip, const
     ui_text_draw(cr, tf, tx, t.y + (t.h + ui_font_ascent(tf)) / 2 - 1, title, right - tx);
     draw_button(cr, s, 0);
     if (buttons_shown(s))
-        for (int i = 1; i < 4; i++) draw_button(cr, s, i);
+        for (int i = 1; i < 4; i++)
+            if (!(s->close_only && (i == 1 || i == 2))) draw_button(cr, s, i);
     if (rad > 0 && !pipe) {
         rounded(cr, 0.5, 0.5, s->w - 1, s->h - 1, rad);
         ui_set_color(cr, k->dark);

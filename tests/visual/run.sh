@@ -28,6 +28,7 @@ for run in classic dark "high contrast" \
     # 650,382 its Properties, 782,153 the Background tab), closed with
     # Alt+F4; then Projects (icon at 54,30), which opens at 320,96 (640x480).
     # The pointer is parked at 700,600 before each shot (no tooltips).
+    # (0.9 step 5) Last, an error dialog with its Details open (osd ask).
     cat > "$S/script" <<EOS
 4 move 700 600
 4.5 shot $OUT/$tag-desktop.png
@@ -45,7 +46,12 @@ for run in classic dark "high contrast" \
 11.8 shot $OUT/$tag-folder.png
 12 click 400 160 right
 12.7 shot $OUT/$tag-object-menu.png
-13 quit
+13 key Escape
+14.6 key alt+d
+15.3 move 700 600
+15.8 shot $OUT/$tag-dialog.png
+16.2 key Escape
+16.5 quit
 EOS
     PRE="mkdir -p \"\$T/desk/Projects/Reports\"; echo a > \"\$T/desk/Projects/plan.txt\"; echo b > \"\$T/desk/Projects/notes.md\"
          printf '#!/bin/sh\n' > \"\$T/desk/Projects/build.sh\"; chmod +x \"\$T/desk/Projects/build.sh\"
@@ -56,9 +62,9 @@ EOS
              y=\$('$W' setup | python3 -c 'import json,sys; print(json.load(sys.stdin)[\"result\"][\"objects\"][\"OsdSystem\"][\"address\"])')
              '$W' settings_set \"\$y\" frame_style='$style' > /dev/null
          fi" \
-    DESKENV="OSD_THEBAR=1 OSD_LAUNCHER=1 OSD_NO_GSETTINGS=1 OSD_WALLPAPER= TZ=UTC" SECS=16 \
-        tests/comp/run.sh "$S/script" "sleep 30" > "$S/$tag.txt" 2>&1
-    for f in desktop desktop-menu folder object-menu notebook notebook-background; do
+    DESKENV="OSD_THEBAR=1 OSD_LAUNCHER=1 OSD_NO_GSETTINGS=1 OSD_WALLPAPER= TZ=UTC" SECS=19 \
+        tests/comp/run.sh "$S/script" "sleep 13.8; '$REPO/build/osd' ask --error --details 'gio: smb://fileserver/projects: Failed to mount Windows share: Permission denied' \"\$(printf 'The share could not be connected.\\nThe server refused the password.')\" Retry Cancel; sleep 30" > "$S/$tag.txt" 2>&1
+    for f in desktop desktop-menu folder object-menu notebook notebook-background dialog; do
         [ -s "$OUT/$tag-$f.png" ] || { echo "missing: $tag-$f.png"; fails=$((fails + 1)); }
     done
     T=$(sed -n 's/^T=//p' "$S/$tag.txt")

@@ -423,6 +423,7 @@ static void got_fits(void *arg, const cv *reply)
              move ? "Moving" : "Copying", x->n == 1 ? "this" : "these", a, b, x->dest, move ? "Move" : "Copy");
     const char *buttons[] = { move ? "Move anyway" : "Copy anyway", "Cancel" };
     last_dialog = ask(move ? "Move" : "Copy", msg, buttons, 2, 1, fits_chosen, x);
+    ui_dialog_set_kind(last_dialog, UI_DIALOG_WARNING);
 }
 
 void got_sel(void *arg, const cv *reply)

@@ -12,7 +12,8 @@
  *   osd shadow PATH FOLDER           a shadow; prints its path
  *   osd say [--stay] TEXT            a message at the bottom of the desktop
  *   osd notify TITLE [TEXT]          a notification
- *   osd ask TEXT [BUTTON...]         an Objectspace dialog; prints the button chosen
+ *   osd ask [--info|--question|--warning|--error] [--details TEXT] TEXT [BUTTON...]
+ *                                    an Objectspace dialog; prints the button chosen
  *   osd folder                       the folder it was started from ($OSD_FOLDER)
  *   osd selection                    the active folder window's selected objects
  */
@@ -174,7 +175,7 @@ static int notify(const char *title, const char *text)
 static void usage(void)
 {
     fputs("usage: osd open PATH... | get PATH NAME | set PATH 'NAME=VALUE;...' | create FOLDER CLASS TITLE\n"
-          "       osd shadow PATH FOLDER | say [--stay] TEXT | notify TITLE [TEXT] | ask TEXT [BUTTON...]\n"
+          "       osd shadow PATH FOLDER | say [--stay] TEXT | notify TITLE [TEXT] | ask [--KIND] [--details TEXT] TEXT [BUTTON...]\n"
           "       osd folder | selection\n", stderr);
     exit(2);
 }
@@ -246,12 +247,22 @@ int main(int argc, char **argv)
         return 0;
     }
     if (!strcmp(cmd, "ask")) {
-        if (argc < 3) usage();
-        begin(&b, "ask", 2);
-        cb_text(&b, "text"); cb_text(&b, argv[2]);
+        int a = 2;
+        const char *kind = NULL, *details = NULL;
+        for (; a < argc && !strncmp(argv[a], "--", 2); a++) {
+            if (!strcmp(argv[a], "--details") && a + 1 < argc) details = argv[++a];
+            else if (!strcmp(argv[a], "--info") || !strcmp(argv[a], "--question") || !strcmp(argv[a], "--warning") ||
+                     !strcmp(argv[a], "--error")) kind = argv[a] + 2;
+            else usage();
+        }
+        if (a >= argc) usage();
+        begin(&b, "ask", 2 + (kind ? 1 : 0) + (details ? 1 : 0));
+        cb_text(&b, "text"); cb_text(&b, argv[a]);
+        if (kind) { cb_text(&b, "kind"); cb_text(&b, kind); }
+        if (details) { cb_text(&b, "details"); cb_text(&b, details); }
         cb_text(&b, "buttons");
-        cb_array(&b, argc > 3 ? (size_t)(argc - 3) : 1);
-        if (argc > 3) for (int i = 3; i < argc; i++) cb_text(&b, argv[i]);
+        cb_array(&b, argc > a + 1 ? (size_t)(argc - a - 1) : 1);
+        if (argc > a + 1) for (int i = a + 1; i < argc; i++) cb_text(&b, argv[i]);
         else cb_text(&b, "OK");
         const cv *res = request(&b);
         const char *v = res && res->k == CV_MAP ? cv_text(res, "value") : NULL;

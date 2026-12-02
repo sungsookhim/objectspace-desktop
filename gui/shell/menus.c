@@ -200,7 +200,8 @@ static void drive_acted(void *arg, const cv *reply)
             set_status(f->id, "Wrong passphrase?");
         } else {
             const char *b[] = { "OK" };
-            ask(!strcmp(x->action, "disconnect") || !strcmp(x->action, "forget") ? "Network share" : "Drive", m, b, 1, 0, NULL, NULL);
+            ui_dialog_set_kind(ask(!strcmp(x->action, "disconnect") || !strcmp(x->action, "forget") ? "Network share" : "Drive", m, b, 1, 0, NULL, NULL),
+                               UI_DIALOG_ERROR);
         }
     }
     free(x);
@@ -344,6 +345,7 @@ static void empty_trash_ask(struct folder *f)
     const char *buttons[] = { "Empty", "Cancel" };
     last_dialog = ask("Empty trash", "Delete everything in the trash for good?\nThis cannot be undone.", buttons, 2, 1,
                       empty_confirmed, (void *)(intptr_t)f->id);
+    ui_dialog_set_kind(last_dialog, UI_DIALOG_WARNING);
 }
 
 static void restored(void *arg, const cv *reply)

@@ -480,7 +480,7 @@ static void tray_menu_chosen(void *arg, int64_t id)
         char msg[NAME_MAX + 128];
         snprintf(msg, sizeof msg, "Delete the tray \"%s\"? Its objects stay where they are; only the tray goes.", tr.cur);
         static const char *const b[] = { "Delete", "Cancel" };
-        ui_dialog_open(tr.app, "Delete Tray", msg, b, 2, 1, delete_chosen, strdup(tr.cur));
+        ui_dialog_set_kind(ui_dialog_open(tr.app, "Delete Tray", msg, b, 2, 1, delete_chosen, strdup(tr.cur)), UI_DIALOG_WARNING);
     }
 }
 

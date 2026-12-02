@@ -15,7 +15,8 @@ static ui_frame_geom geom(ui_surface *s)
     return (ui_frame_geom){ .w = s->w, .h = s->h, .frameless = s->frameless, .maximized = s->maximized,
                             .activated = s->activated, .pointer_inside = s->pointer_inside, .hover = s->hover,
                             .pressed = s->pressed, .own_title_font = s->own_title_font, .title_font = s->title_font,
-                            .own_title_color = s->own_title_color, .title_color = s->title_color, .icon = s->icon };
+                            .own_title_color = s->own_title_color, .title_color = s->title_color, .icon = s->icon,
+                            .close_only = s->close_only };
 }
 
 void ui_window_set_title_font(ui_surface *s, bool own, ui_font f)
@@ -32,6 +33,12 @@ void ui_window_set_title_color(ui_surface *s, const ui_color *c)
     if (s->own_title_color == own && (!own || !memcmp(c, &s->title_color, sizeof *c))) return;
     s->own_title_color = own;
     if (own) s->title_color = *c;
+    ui_frame_damage(s);
+}
+
+void ui_window_set_close_only(ui_surface *s, bool on)
+{
+    s->close_only = on;
     ui_frame_damage(s);
 }
 
@@ -143,7 +150,7 @@ bool ui_frame_pointer(ui_surface *s, const ui_pointer_event *e)
     if (e->kind == UI_PRESS && e->button == ui_mouse_button(UI_ACT_SELECT)) {
         switch (h) {
         case UI_HIT_TITLE:
-            if (e->clicks == 2) ui_window_toggle_maximize(s);
+            if (e->clicks == 2) { if (!s->close_only) ui_window_toggle_maximize(s); }
             else ui_window_move(s, e->serial);
             return true;
         case UI_HIT_BORDER:

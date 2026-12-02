@@ -30,6 +30,7 @@ struct conn {
 };
 
 static void ask_user(struct conn *k);
+static void ask_user_said(struct conn *k, const char *refused);
 static void connected(void *arg, const cv *reply);
 
 static void done(struct conn *k)
@@ -153,17 +154,21 @@ static void connected(void *arg, const cv *reply)
         return;
     }
     if (e && (!strcmp(e, "password needed") || (!strcmp(e, "refused") && k->tries < 4))) {
-        if (!strcmp(e, "refused")) {   /* (said, then asked again) */
-            const char *b[] = { "OK" };
-            ask("Connect to a share", msg && *msg ? msg : "The server refused the user name or password.", b, 1, 0, NULL, NULL);
-        }
         k->keyfile[0] = 0;
-        ask_user(k);
+        if (!strcmp(e, "refused")) ask_user_said(k, msg && *msg ? msg : "The server refused the user name or password.");   /* (said in the form) */
+        else ask_user(k);
         return;
     }
     const char *b[] = { "OK" };
     events_raise("alert.error", "", "", (ui_rect){ 0, 0, 0, 0 });
-    ask("Connect to a share", msg && *msg ? msg : reply ? "It could not be connected." : "Lost the connection to osdd.", b, 1, 0, NULL, NULL);
+    /* (0.9 step 5) a short message said; a long one (a server's words) behind Details */
+    bool lng = msg && (strlen(msg) > 100 || strchr(msg, '\n'));
+    k->dlg = ui_dialog_open(app, "Connect to a share",
+                            lng || !(msg && *msg) ? (reply ? "The share could not be connected." : "Lost the connection to osdd.") : msg, b, 1, 0,
+                            NULL, NULL);
+    ui_dialog_set_kind(k->dlg, UI_DIALOG_ERROR);
+    if (lng) ui_dialog_set_details(k->dlg, msg);
+    last_dialog = k->dlg;
     done(k);
 }
 
@@ -184,14 +189,14 @@ static void keyfile_chosen(void *arg, int choice)
     if (t[0] == '~' && home) snprintf(k->keyfile, sizeof k->keyfile, "%s%s", home, t + 1);
     else snprintf(k->keyfile, sizeof k->keyfile, "%s", t);
     const char *b[] = { "Connect", "Cancel" };
-    k->dlg = ui_dialog_open_entry(app, "Connect to a share", "The key's passphrase (empty if it has none):", true, b, 2, 0, keypass_chosen, k);
+    k->dlg = ui_dialog_open_entry(app, "Connect to a share", "The key's passphrase.\nEmpty if it has none:", true, b, 2, 0, keypass_chosen, k);
     last_dialog = k->dlg;
 }
 
 static void ask_keyfile(struct conn *k)
 {
     const char *b[] = { "Next", "Cancel" };
-    k->dlg = ui_dialog_open_entry(app, "Connect to a share", "The SSH key file (its private key), added to your SSH agent for this connection:",
+    k->dlg = ui_dialog_open_entry(app, "Connect to a share", "The SSH key file (its private key).\nIt is added to your SSH agent for this connection:",
                                   false, b, 2, 0, keyfile_chosen, k);
     const char *home = getenv("HOME");
     char def[PATH_MAX] = "~/.ssh/id_ed25519", p[PATH_MAX];
@@ -205,52 +210,68 @@ static void ask_keyfile(struct conn *k)
 }
 
 /* the System's "Remember passwords in the keyring" (setup.c; off: no
- * Connect and remember, the owner's: the keyring the user's choice) */
+ * Remember the password, the owner's: the keyring the user's choice) */
 bool net_keyring = true;
 
-/* the password dialog's buttons: Connect, [Connect and remember], [Key file...], Cancel */
-static int btn_remember(struct conn *k) { (void)k; return net_keyring ? 1 : -1; }
-static int btn_keyfile(struct conn *k) { return is_sftp(k) ? (net_keyring ? 2 : 1) : -1; }
+/* (0.9 step 5) One form: user, the domain (a Windows share's), the
+ * password, Remember; Connect, Key file... (SFTP), Cancel. */
+struct form { int user, domain, pass, remember, keyfile; };
+static struct form form_of(struct conn *k)
+{
+    bool smb = !strncmp(k->address, "smb://", 6);
+    struct form f = { 0, smb ? 1 : -1, smb ? 2 : 1, -1, is_sftp(k) ? 1 : -1 };
+    if (net_keyring) f.remember = f.pass + 1;
+    return f;
+}
 
-static void pass_chosen(void *arg, int choice)
+/* what was last sent (self-tests: the form read back; never the password) */
+char netconnect_sent[600];
+
+static void form_chosen(void *arg, int choice)
 {
     struct conn *k = arg;
-    if (choice < 0 || (choice != 0 && choice != btn_remember(k) && choice != btn_keyfile(k))) { done(k); return; }   /* Cancel */
-    if (choice == btn_keyfile(k)) { ask_keyfile(k); return; }   /* Key file... */
-    snprintf(k->pass, sizeof k->pass, "%s", ui_dialog_text(k->dlg));
+    struct form f = form_of(k);
+    if (choice < 0 || (choice != 0 && choice != f.keyfile)) { done(k); return; }   /* Cancel */
+    const char *user = ui_dialog_field(k->dlg, f.user), *dom = f.domain >= 0 ? ui_dialog_field(k->dlg, f.domain) : "";
+    if (*dom && !strchr(user, '\\')) snprintf(k->user, sizeof k->user, "%s\\%s", dom, user);   /* (as the service takes it) */
+    else snprintf(k->user, sizeof k->user, "%s", user);
+    if (choice == f.keyfile) { ask_keyfile(k); return; }   /* Key file... */
+    snprintf(k->pass, sizeof k->pass, "%s", ui_dialog_field(k->dlg, f.pass));
     k->creds = true;
-    k->remember = choice == btn_remember(k);
+    k->remember = f.remember >= 0 && ui_dialog_checked(k->dlg, f.remember);
+    snprintf(netconnect_sent, sizeof netconnect_sent, "user=%s password=%zu chars remember=%d", k->user, strlen(k->pass), k->remember);
     send(k, -1, NULL);
 }
 
-static void user_chosen(void *arg, int choice)
+static void ask_user_said(struct conn *k, const char *refused)
 {
-    struct conn *k = arg;
-    if (choice != 0) { done(k); return; }
-    snprintf(k->user, sizeof k->user, "%s", ui_dialog_text(k->dlg));
-    char m[PATH_MAX + 64];
-    snprintf(m, sizeof m, "The password for %s:", k->user[0] ? k->user : "it");
-    const char *b[4];
+    const char *b[3];
     int nb = 0;
     b[nb++] = "Connect";
-    if (net_keyring) b[nb++] = "Connect and remember";
     if (is_sftp(k)) b[nb++] = "Key file...";
     b[nb++] = "Cancel";
-    k->dlg = ui_dialog_open_entry(app, "Connect to a share", m, true, b, nb, 0, pass_chosen, k);
+    char m[PATH_MAX + 1200];
+    const char *where = k->address[0] ? k->address : "The share";
+    if (refused) snprintf(m, sizeof m, "%s\nTry again: %s asks for a user name and password.", refused, where);
+    else snprintf(m, sizeof m, "%s asks who you are.\nIts user name and password:", where);
+    k->dlg = ui_dialog_open(app, "Connect to a share", m, b, (size_t)nb, 0, form_chosen, k);
+    if (refused) ui_dialog_set_kind(k->dlg, UI_DIALOG_WARNING);
+    struct form f = form_of(k);
+    /* the user (DOMAIN\user split), else the session's */
+    const char *me = getenv("USER");
+    char user[256], dom[128] = "";
+    snprintf(user, sizeof user, "%s", k->user[0] ? k->user : me ? me : "");
+    char *bs = strchr(user, '\\');
+    if (bs && f.domain >= 0) { *bs = 0; snprintf(dom, sizeof dom, "%s", user); memmove(user, bs + 1, strlen(bs + 1) + 1); }
+    ui_dialog_add_field(k->dlg, "User:", user, false);
+    if (f.domain >= 0) ui_dialog_add_field(k->dlg, "Domain:", dom, false);
+    ui_dialog_add_field(k->dlg, "Password:", "", true);
+    if (f.remember >= 0) ui_dialog_add_check(k->dlg, "Remember the password", false);
+    ui_dialog_focus_field(k->dlg, k->user[0] ? f.pass : f.user);   /* (a user known: its password) */
     last_dialog = k->dlg;
 }
 
-static void ask_user(struct conn *k)
-{
-    const char *b[] = { "Next", "Cancel" };
-    char m[PATH_MAX + 160];
-    snprintf(m, sizeof m, "%s asks for a user name and password. The user name%s:", k->address[0] ? k->address : "The share",
-             !strncmp(k->address, "smb://", 6) ? " (DOMAIN\\user for a Windows domain)" : "");
-    k->dlg = ui_dialog_open_entry(app, "Connect to a share", m, false, b, 2, 0, user_chosen, k);
-    const char *me = getenv("USER");
-    ui_dialog_set_text(k->dlg, k->user[0] ? k->user : me ? me : "");
-    last_dialog = k->dlg;
-}
+static void ask_user(struct conn *k) { ask_user_said(k, NULL); }
 
 static void address_chosen(void *arg, int choice)
 {
@@ -276,8 +297,8 @@ void netconnect_open_at(const char *start, const char *folder)
     if (folder) snprintf(k->shadow_in, sizeof k->shadow_in, "%s", folder);
     const char *b[] = { "Connect", "Cancel" };
     k->dlg = ui_dialog_open_entry(app, "Connect to a share",
-                                  "The share's or server's address: smb://server or smb://server/share (Windows), nfs://server/export, "
-                                  "sftp://host/folder, dav://host/folder (WebDAV) or ftp://host",
+                                  "The share's or server's address.\nsmb://server or smb://server/share (Windows), nfs://server/export, "
+                                  "sftp://host/folder, dav://host/folder (WebDAV) or ftp://host:",
                                   false, b, 2, 0, address_chosen, k);
     ui_dialog_set_text_end(k->dlg, start && *start ? start : "smb://");   /* (typed on after: the server) */
     last_dialog = k->dlg;
@@ -289,4 +310,13 @@ void netconnect_password(const char *target)
     struct conn *k = calloc(1, sizeof *k);
     snprintf(k->target, sizeof k->target, "%s", target);
     ask_user(k);
+}
+
+/* Self-tests: the form for an address, as if its server had asked. */
+ui_dialog *netconnect_form_for(const char *address)
+{
+    struct conn *k = calloc(1, sizeof *k);
+    snprintf(k->address, sizeof k->address, "%s", address);
+    ask_user(k);
+    return k->dlg;
 }

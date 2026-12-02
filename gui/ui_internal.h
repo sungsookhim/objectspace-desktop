@@ -54,6 +54,7 @@ struct ui_surface {
     bool own_title_color;    /* its own active title bar colour (a folder's) */
     ui_color title_color;
     cairo_surface_t *icon;   /* (0.9) its own icon on the system menu's button */
+    bool close_only;         /* (0.9) a dialog's frame: no minimize or maximize */
     bool needs_draw, frame_pending, continuous;
     struct wl_callback *frame_cb;   /* destroyed with the surface */
     struct ui_buffer bufs[UI_BUFFERS];

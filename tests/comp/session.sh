@@ -51,7 +51,7 @@ T3=$(sed -n 's/^T=//p' "$S/buttons.txt")
 fails=0
 check() { if eval "$2"; then echo "ok   $1"; else echo "FAIL $1"; fails=$((fails + 1)); fi; }
 # a dialog's title bar (the active window's colour) at the screen's middle
-titlebar() { python3 -c "from PIL import Image; r,g,b = Image.open('$1').convert('RGB').getpixel((500, 225)); exit(0 if b > 100 and r < 60 else 1)"; }
+titlebar() { python3 -c "from PIL import Image; r,g,b = Image.open('$1').convert('RGB').getpixel((640, 225)); exit(0 if b > 100 and r < 60 else 1)"; }
 check "Shut down... asks (its dialog shown)" "titlebar '$S/shutdown.png'"
 check "Log off... asks (its dialog shown)" "titlebar '$S/logoff.png'"
 check "Escape cancels it: no session.end poweroff" "! grep -q 'session.end.*poweroff' '$T1/shell.log'"

@@ -38,7 +38,7 @@ static void undone(void *arg, const cv *reply)
     static const char *const b[] = { "OK" };
     if (!ok || ok->k != CV_BOOL || !ok->b) {
         const char *m = reply ? cv_text(reply, "message") : NULL;
-        ask("Undo", m && *m ? m : "Lost the connection to osdd.", b, 1, 0, NULL, NULL);
+        ui_dialog_set_kind(ask("Undo", m && *m ? m : "Lost the connection to osdd.", b, 1, 0, NULL, NULL), UI_DIALOG_ERROR);
         return;
     }
     const cv *res = cv_get(reply, "result");

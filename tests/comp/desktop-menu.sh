@@ -55,7 +55,7 @@ env -u OSD_SESSION DESKENV="$ENV" SECS=11 tests/comp/run.sh "$S/four" true > "$S
 fails=0
 check() { if eval "$2"; then echo "ok   $1"; else echo "FAIL $1"; fails=$((fails + 1)); fi; }
 # a dialog's title bar (the active window's colour) at the screen's middle
-titlebar() { python3 -c "from PIL import Image; r,g,b = Image.open('$1').convert('RGB').getpixel((500, 225)); exit(0 if b > 100 and r < 60 else 1)"; }
+titlebar() { python3 -c "from PIL import Image; r,g,b = Image.open('$1').convert('RGB').getpixel((640, 225)); exit(0 if b > 100 and r < 60 else 1)"; }
 check "Properties again: its open notebook comes to the front" "grep \"window '\" '$S/four.txt' | grep -q \"Properties' .* active\""
 check "the menu is above other windows" "python3 -c \"from PIL import Image; r,g,b = Image.open('$S/over.png').convert('RGB').getpixel((500, 300)); exit(0 if abs(r - g) < 8 and abs(g - b) < 8 and r > 150 else 1)\""
 check "System setup opens the System Setup folder (OSD_SETUP_DIR: setup)" "grep -q \"window 'setup - \" '$T1/comp.log'"

@@ -555,6 +555,8 @@ void qtpalette_update(void);   /* the System's other programs' icons: Objectspac
 void netconnect_open(void);
 void netconnect_open_at(const char *start, const char *folder);   /* (a template's: a shadow there once connected) */
 void netconnect_password(const char *target);
+extern char netconnect_sent[600];
+ui_dialog *netconnect_form_for(const char *address);   /* (self-tests) */   /* (self-tests: the form as sent, never the password) */
 
 /* The Screens object (screens.c, 0.7): the compositor's M lines read;
  * its notebook (inside GNOME: GNOME's Settings, Displays). */

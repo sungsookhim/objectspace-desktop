@@ -176,6 +176,7 @@ void delete_request(struct folder *f, size_t i, bool permanent)
                   any_folder ? "\nFolders go with everything in them." : "");
     const char *buttons[] = { "Delete", "Cancel" };
     last_dialog = ask(permanent ? "Delete for good" : "Delete", msg, buttons, 2, 0, delete_confirmed, d);
+    ui_dialog_set_kind(last_dialog, UI_DIALOG_WARNING);
 }
 
 /* Objects dropped on the Trash Can go to the trash (shadows are deleted,
@@ -317,6 +318,7 @@ static bool deletion_event(struct jobtrack *t, const cv *st, const char *state, 
         else snprintf(msg, sizeof msg, "%zu objects cannot go to the trash (they are in the trash already, or their drive has none).\nDelete them for good?", d->n);
         const char *buttons[] = { "Delete", "Cancel" };
         last_dialog = ask("Delete for good", msg, buttons, 2, 1, forgood_confirmed, d);
+        ui_dialog_set_kind(last_dialog, UI_DIALOG_WARNING);
     }
     return true;
 }
@@ -371,6 +373,7 @@ void on_job_event(const cv *st)
         t->asking = true;
         events_raise("alert.warning", "", "", (ui_rect){ 0, 0, 0, 0 });
         last_dialog = ui_dialog_open(app, move ? "Move" : "Copy", msg, buttons, 3, 0, full_decided, d);
+        ui_dialog_set_kind(last_dialog, UI_DIALOG_WARNING);
         return;
     }
     if (!strcmp(state, "needs-decision") && !t->asking) {

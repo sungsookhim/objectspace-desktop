@@ -247,7 +247,7 @@ static void defaults_restored(void *arg, const cv *reply)
         char m[512];
         snprintf(m, sizeof m, "The default objects could not be restored: %s",
                  reply && cv_text(reply, "message") ? cv_text(reply, "message") : "no answer from osdd");
-        ui_dialog_open(app, "Restore Desktop", m, ok, 1, 0, NULL, NULL);
+        ui_dialog_set_kind(ui_dialog_open(app, "Restore Desktop", m, ok, 1, 0, NULL, NULL), UI_DIALOG_ERROR);
         return;
     }
     char m[2048];
@@ -279,7 +279,7 @@ static void restore_defaults_ask(void)
 {
     static const char *const b[] = { "Restore", "Cancel" };
     ui_dialog_open(app, "Restore Desktop",
-                   "Put the default objects back where they belong? System, Programs and the Trash Can on the desktop; "
+                   "Put the default objects back where they belong?\nSystem, Programs and the Trash Can on the desktop; "
                    "Templates, Startup, the Minimized Window Viewer and the settings objects in System. Ones moved "
                    "elsewhere or into the Trash Can are moved back; ones gone are made again. Nothing else changes.",
                    b, 2, 1, restore_chosen, NULL);

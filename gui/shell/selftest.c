@@ -7,6 +7,9 @@
 #include <spawn.h>
 #include <sys/wait.h>
 
+static int dlg_chosen = -1;
+static void selftest_choice(void *ctx, int choice) { (void)ctx; dlg_chosen = choice; }
+
 static void selftest_record(const osd_event *e, void *ctx)
 {
     char *seen = ctx;
@@ -220,6 +223,88 @@ void win_frame(ui_surface *s, double now)
 {
     struct folder *f = ui_surface_data(s);
     const char *st = getenv("OSD_SHELL_SELFTEST");
+    if (st && !strcmp(st, "dialogs")) {
+        /* Dialogs (0.9 step 5): kinds, mnemonics and the Tab order; the
+         * Connect to a share form filled in by keys and read back, then
+         * sent (told after); Details opened and copied; everything fits
+         * with the Dialogs font made larger. */
+        static double t0;
+        static int step;
+        static ui_dialog *was;
+        if (!t0) { if (!f->m.complete) return; t0 = now; }
+        double t = now - t0;
+        if (step == 0) {
+            static const char *const four[] = { "Replace", "Keep both", "Skip", "Cancel" }, *const one[] = { "OK" };
+            ui_dialog *d = ui_dialog_open(app, "Replace", "Replace plan.txt?\nReports already has one.", four, 4, 0, selftest_choice, NULL);
+            fprintf(stderr, "selftest: dialogs: kinds: %d buttons a question %d", 4, ui_dialog_kind(d) == UI_DIALOG_QUESTION);
+            fprintf(stderr, ", mnemonics %c%c%c%c\n", ui_dialog_mnemonic(d, 0) ? ui_dialog_mnemonic(d, 0) : '-',
+                    ui_dialog_mnemonic(d, 1) ? ui_dialog_mnemonic(d, 1) : '-', ui_dialog_mnemonic(d, 2) ? ui_dialog_mnemonic(d, 2) : '-',
+                    ui_dialog_mnemonic(d, 3) ? ui_dialog_mnemonic(d, 3) : '-');
+            ui_key_event tab = { .sym = XKB_KEY_Tab }, enter = { .sym = XKB_KEY_Return };
+            ui_dialog_key(d, &tab);
+            ui_dialog_key(d, &tab);
+            ui_dialog_key(d, &enter);
+            fprintf(stderr, "selftest: dialogs: Tab, Tab, Enter: chose %d (Skip)\n", dlg_chosen);
+            d = ui_dialog_open(app, "Replace", "Replace plan.txt?", four, 4, 0, selftest_choice, NULL);
+            ui_key_event altk = { .sym = XKB_KEY_k, .utf8 = "k", .mods = UI_MOD_ALT };
+            ui_dialog_key(d, &altk);
+            fprintf(stderr, "selftest: dialogs: Alt+K: chose %d (Keep both)\n", dlg_chosen);
+            d = ui_dialog_open(app, "Copy", "3 objects were copied to Reports.", one, 1, 0, selftest_choice, NULL);
+            fprintf(stderr, "selftest: dialogs: one button: information %d, no mnemonic %d, fits %d\n", ui_dialog_kind(d) == UI_DIALOG_INFO,
+                    !ui_dialog_mnemonic(d, 0), ui_dialog_fits(d));
+            ui_dialog_key(d, &enter);
+            /* an error with the server's words behind Details */
+            d = ui_dialog_open(app, "Connect to a share", "The share could not be connected.", one, 1, 0, selftest_choice, NULL);
+            ui_dialog_set_kind(d, UI_DIALOG_ERROR);
+            ui_dialog_set_details(d, "gio: smb://fileserver/projects: Failed to mount Windows share: Permission denied");
+            double h0 = ui_surface_height(ui_dialog_surface(d));
+            ui_key_event altd = { .sym = XKB_KEY_d, .utf8 = "d", .mods = UI_MOD_ALT }, copy = { .sym = XKB_KEY_c, .utf8 = "c", .mods = UI_MOD_CTRL };
+            ui_dialog_key(d, &altd);
+            ui_dialog_key(d, &copy);
+            const char *clip = ui_clipboard_text();
+            fprintf(stderr, "selftest: dialogs: Details: opened (taller) %d, copied %d, fits %d\n", ui_surface_height(ui_dialog_surface(d)) > h0,
+                    clip && strstr(clip, "Permission denied") != NULL, ui_dialog_fits(d));
+            ui_dialog_key(d, &enter);
+            /* the form */
+            net_keyring = true;
+            d = netconnect_form_for("smb://fileserver.invalid/projects");
+            static const char *const typed[] = { "alice", "WORKGROUP", "secret12" };
+            for (int i = 0; i < 3; i++) {
+                for (const char *c = typed[i]; *c; c++) {
+                    ui_key_event k = { .sym = (uint32_t)(unsigned char)*c, .utf8 = { *c } };
+                    ui_dialog_key(d, &k);
+                }
+                if (i < 2) ui_dialog_key(d, &tab);
+            }
+            ui_key_event altr = { .sym = XKB_KEY_r, .utf8 = "r", .mods = UI_MOD_ALT };
+            ui_dialog_key(d, &altr);
+            fprintf(stderr, "selftest: dialogs: the form: user %s, domain %s, password %zu chars, remember %d, fits %d\n",
+                    ui_dialog_field(d, 0), ui_dialog_field(d, 1), strlen(ui_dialog_field(d, 2)), ui_dialog_checked(d, 3), ui_dialog_fits(d));
+            was = last_dialog = d;
+            ui_dialog_key(d, &enter);
+            fprintf(stderr, "selftest: dialogs: Connect sent %s\n", netconnect_sent);
+            /* the Dialogs font larger: the form again, nothing cut off */
+            ui_set_dialog_font("20.Sans");
+            d = netconnect_form_for("smb://fileserver.invalid/projects");
+            fprintf(stderr, "selftest: dialogs: a 20-point Dialogs font: the form fits %d\n", ui_dialog_fits(d));
+            ui_key_event esc = { .sym = XKB_KEY_Escape };
+            ui_dialog_key(d, &esc);
+            ui_set_dialog_font(ui_scheme_now.font_dialogs);
+            last_dialog = was;
+            step++;
+            t0 = now;
+        } else if (step == 1 && ((last_dialog && last_dialog != was) || t > 15000)) {
+            fprintf(stderr, "selftest: dialogs: the share not connected: told %d\n", last_dialog && last_dialog != was);
+            if (last_dialog && last_dialog != was) {
+                ui_key_event enter = { .sym = XKB_KEY_Return };
+                ui_dialog_key(last_dialog, &enter);
+            }
+            last_dialog = NULL;
+            ui_app_quit(app);
+            step++;
+        }
+        return;
+    }
     if (st && !strcmp(st, "ext")) {
         /* Show file extensions off (0.3 step 8): titles without them, and
          * renaming keeps the file's. <D>: report.odt archive.tar.gz notes dir.d/ */
@@ -566,9 +651,8 @@ void win_frame(ui_surface *s, double now)
             for (size_t i = 0; i < f->m.total; i++) if (model_name(&f->m, i) && !strcmp(model_name(&f->m, i), "a.txt")) a = i;
             create_another(f, a);
             ui_dialog_set_text(another_now->dlg, "made.txt");
-            ui_key_event tab = { .sym = XKB_KEY_Tab }, enter = { .sym = XKB_KEY_Return };
-            ui_dialog_key(another_now->dlg, &tab);
-            ui_dialog_key(another_now->dlg, &enter);   /* Folder... */
+            ui_key_event altf = { .sym = XKB_KEY_f, .utf8 = "f", .mods = UI_MOD_ALT }, enter = { .sym = XKB_KEY_Return };
+            ui_dialog_key(another_now->dlg, &altf);   /* Folder... (0.9: its mnemonic) */
             snprintf(p, sizeof p, "%s/sub", f->path);
             fprintf(stderr, "selftest: templates: Folder...: the picker %d\n", filepick_is_open());
             filepick_go(p);

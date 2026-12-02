@@ -273,8 +273,7 @@ void ui_entry_draw(ui_entry *e, cairo_t *cr, ui_rect r, bool focused)
 {
     const ui_scheme *k = &ui_scheme_now;
     if (e->preedit) { draw_preedit(e, cr, r, focused); return; }
-    ui_fill(cr, r, k->client_bg);
-    ui_bevel(cr, r, false);
+    ui_draw_sunken(cr, r);   /* (0.9: rounded in the Pipes) */
     double inner = r.w - 2 * PAD;
     double cx = ui_text_caret_x(e->font, e->s, e->cursor);
     /* Keep the caret in view. */

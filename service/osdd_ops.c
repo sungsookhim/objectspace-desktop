@@ -329,7 +329,8 @@ static bool op_say(struct client *c, int64_t id, const char *op, cv *msg)
 }
 
 /* The osd command's questions for the desktop (0.4.1 step 14):
- *   {op:"ask", text, buttons?}  a dialog; replies {value: the button, "" closed}
+ *   {op:"ask", text, buttons?, kind?, details?}  a dialog (kind: info, question,
+ *                               warning, error); replies {value: the button, "" closed}
  *   {op:"selection"}            the active folder window's; replies {paths: [...]}
  *   {op:"show", target}         a folder's window (osd open on a folder)
  *   {op:"answer", ask, value? | paths?}   the desktop's answer
@@ -339,10 +340,10 @@ struct pending_ask { struct pending_ask *next; int64_t ask, id; struct client *c
 static struct pending_ask *asks;
 static int64_t next_ask = 1;
 
-static bool ask_desktop(struct client *c, int64_t id, const char *kind, const char *text, const cv *buttons)
+static bool ask_desktop(struct client *c, int64_t id, const char *kind, const char *text, const cv *buttons, const cv *msg)
 {
     int64_t ask = next_ask++;
-    if (!desktop_broadcast(kind, ask, text, buttons)) {
+    if (!desktop_broadcast(kind, ask, text, buttons, msg)) {
         reply_error(c, id, "no desktop", "the Objectspace desktop is not running");
         return false;
     }
@@ -361,13 +362,13 @@ static bool op_ask(struct client *c, int64_t id, const char *op, cv *msg)
     (void)op;
     const char *t = cv_text(msg, "text");
     if (!t || !*t) { reply_error(c, id, "bad request", "missing text"); return false; }
-    return ask_desktop(c, id, "ask", t, cv_get(msg, "buttons"));
+    return ask_desktop(c, id, "ask", t, cv_get(msg, "buttons"), msg);
 }
 
 static bool op_selection(struct client *c, int64_t id, const char *op, cv *msg)
 {
     (void)op; (void)msg;
-    return ask_desktop(c, id, "selection", "", NULL);
+    return ask_desktop(c, id, "selection", "", NULL, NULL);
 }
 
 static bool op_show(struct client *c, int64_t id, const char *op, cv *msg)
@@ -375,7 +376,7 @@ static bool op_show(struct client *c, int64_t id, const char *op, cv *msg)
     (void)op;
     const char *t = cv_text(msg, "target");
     if (!t || t[0] != '/') { reply_error(c, id, "bad request", "show needs a folder's path"); return false; }
-    if (!desktop_broadcast("show", 0, t, NULL)) { reply_error(c, id, "no desktop", "the Objectspace desktop is not running"); return false; }
+    if (!desktop_broadcast("show", 0, t, NULL, NULL)) { reply_error(c, id, "no desktop", "the Objectspace desktop is not running"); return false; }
     reply_int(c, id, 0);
     return false;
 }

@@ -350,6 +350,165 @@ void ui_bevel(cairo_t *cr, ui_rect r, bool raised)
     cairo_stroke(cr);
 }
 
+/* (0.9 step 5) Controls in the frame style: the box styles as before (the
+ * face and a bevel; the default button a dark outline round it, as OS/2's);
+ * the Pipes rounded (the Pipe's buttons shaded as a tube; the default one
+ * outlined in the title bar's colour). */
+static bool style_round(void)
+{
+    return ui_scheme_now.frame_style == UI_STYLE_PIPE || ui_scheme_now.frame_style == UI_STYLE_SLIM_PIPE;
+}
+
+static void round_path(cairo_t *cr, double x, double y, double w, double h, double r)
+{
+    cairo_new_sub_path(cr);
+    cairo_arc(cr, x + w - r, y + r, r, -M_PI / 2, 0);
+    cairo_arc(cr, x + w - r, y + h - r, r, 0, M_PI / 2);
+    cairo_arc(cr, x + r, y + h - r, r, M_PI / 2, M_PI);
+    cairo_arc(cr, x + r, y + r, r, M_PI, 3 * M_PI / 2);
+    cairo_close_path(cr);
+}
+
+static ui_color shade_color(ui_color c, double f)
+{
+    if (f < 1) return (ui_color){ c.r * f, c.g * f, c.b * f, c.a };
+    double t = f - 1 > 1 ? 1 : f - 1;
+    return (ui_color){ c.r + (1 - c.r) * t, c.g + (1 - c.g) * t, c.b + (1 - c.b) * t, c.a };
+}
+
+void ui_draw_button(cairo_t *cr, ui_rect r, bool down, bool marked)
+{
+    const ui_scheme *k = &ui_scheme_now;
+    if (style_round()) {
+        round_path(cr, r.x + 0.5, r.y + 0.5, r.w - 1, r.h - 1, 6);
+        if (k->frame_style == UI_STYLE_PIPE) {
+            cairo_pattern_t *g = cairo_pattern_create_linear(0, r.y, 0, r.y + r.h);
+            ui_color a = shade_color(k->face, down ? 0.9 : 1.12), b = shade_color(k->face, down ? 1.05 : 0.94);
+            cairo_pattern_add_color_stop_rgba(g, 0, a.r, a.g, a.b, a.a);
+            cairo_pattern_add_color_stop_rgba(g, 1, b.r, b.g, b.b, b.a);
+            cairo_set_source(cr, g);
+            cairo_fill_preserve(cr);
+            cairo_pattern_destroy(g);
+        } else {
+            ui_set_color(cr, down ? shade_color(k->face, 0.9) : k->face);
+            cairo_fill_preserve(cr);
+        }
+        ui_set_color(cr, marked ? k->title_active : down ? k->dark : k->shadow);
+        cairo_set_line_width(cr, marked ? 2 : 1);
+        cairo_stroke(cr);
+        cairo_set_line_width(cr, 1);
+        return;
+    }
+    ui_fill(cr, r, k->face);
+    ui_bevel(cr, r, !down);
+    if (marked) {
+        ui_set_color(cr, k->dark);
+        cairo_set_line_width(cr, 1);
+        cairo_rectangle(cr, r.x - 1.5, r.y - 1.5, r.w + 3, r.h + 3);
+        cairo_stroke(cr);
+    }
+}
+
+void ui_draw_sunken(cairo_t *cr, ui_rect r)
+{
+    const ui_scheme *k = &ui_scheme_now;
+    if (style_round()) {
+        round_path(cr, r.x + 0.5, r.y + 0.5, r.w - 1, r.h - 1, 4);
+        ui_set_color(cr, k->client_bg);
+        cairo_fill_preserve(cr);
+        ui_set_color(cr, k->shadow);
+        cairo_set_line_width(cr, 1);
+        cairo_stroke(cr);
+        return;
+    }
+    ui_fill(cr, r, k->client_bg);
+    ui_bevel(cr, r, false);
+}
+
+void ui_draw_check(cairo_t *cr, ui_rect b, bool on)
+{
+    const ui_scheme *k = &ui_scheme_now;
+    ui_color mark = k->text;
+    if (style_round()) {
+        round_path(cr, b.x + 0.5, b.y + 0.5, b.w - 1, b.h - 1, 3);
+        ui_set_color(cr, on ? k->title_active : k->client_bg);
+        cairo_fill_preserve(cr);
+        ui_set_color(cr, on ? k->title_active : k->shadow);
+        cairo_set_line_width(cr, 1);
+        cairo_stroke(cr);
+        mark = k->title_text;
+    } else {
+        ui_fill(cr, b, k->client_bg);
+        ui_bevel(cr, b, false);
+    }
+    if (!on) return;
+    ui_set_color(cr, mark);
+    cairo_set_line_width(cr, 2);
+    cairo_move_to(cr, b.x + 3, b.y + b.h / 2);
+    cairo_line_to(cr, b.x + b.w / 2 - 1, b.y + b.h - 4);
+    cairo_line_to(cr, b.x + b.w - 3, b.y + 3);
+    cairo_stroke(cr);
+    cairo_set_line_width(cr, 1);
+}
+
+/* A message's kind (the owner's, 2026-12-01: flat symbols): information a
+ * blue disc with an i, a question a green one with a ?, a warning a yellow
+ * triangle with a !, an error a red disc with an x; drawn at size (32 the
+ * design's), the same in every scheme. */
+void ui_draw_message_icon(cairo_t *cr, double x, double y, double size, int kind)
+{
+    static const double col[][3] = { { 0, 0, 0 }, { 0.23, 0.42, 0.82 }, { 0.24, 0.66, 0.29 }, { 0.95, 0.77, 0.17 }, { 0.82, 0.23, 0.19 } };
+    if (kind < UI_DIALOG_INFO || kind > UI_DIALOG_ERROR) return;
+    cairo_save(cr);
+    cairo_translate(cr, x, y);
+    cairo_scale(cr, size / 32, size / 32);
+    cairo_new_path(cr);
+    if (kind == UI_DIALOG_WARNING) {
+        cairo_move_to(cr, 16, 2);
+        cairo_line_to(cr, 31, 29);
+        cairo_line_to(cr, 1, 29);
+        cairo_close_path(cr);
+    } else {
+        cairo_arc(cr, 16, 16, 15, 0, 2 * M_PI);
+    }
+    const double *c = col[kind];
+    cairo_set_source_rgb(cr, c[0], c[1], c[2]);
+    cairo_fill_preserve(cr);
+    cairo_set_source_rgb(cr, c[0] * 0.6, c[1] * 0.6, c[2] * 0.6);
+    cairo_set_line_width(cr, 1);
+    cairo_stroke(cr);
+    if (kind == UI_DIALOG_WARNING) cairo_set_source_rgb(cr, 0.13, 0.12, 0.17);
+    else cairo_set_source_rgb(cr, 1, 1, 1);
+    cairo_set_line_cap(cr, CAIRO_LINE_CAP_ROUND);
+    switch (kind) {
+    case UI_DIALOG_INFO:
+        cairo_arc(cr, 16, 9, 2.4, 0, 2 * M_PI); cairo_fill(cr);
+        cairo_set_line_width(cr, 3.6);
+        cairo_move_to(cr, 16, 14.5); cairo_line_to(cr, 16, 23.5); cairo_stroke(cr);
+        break;
+    case UI_DIALOG_WARNING:
+        cairo_set_line_width(cr, 3.2);
+        cairo_move_to(cr, 16, 11.5); cairo_line_to(cr, 16, 19.5); cairo_stroke(cr);
+        cairo_arc(cr, 16, 24.5, 1.9, 0, 2 * M_PI); cairo_fill(cr);
+        break;
+    case UI_DIALOG_ERROR:
+        cairo_set_line_width(cr, 3.4);
+        cairo_move_to(cr, 11, 11); cairo_line_to(cr, 21, 21);
+        cairo_move_to(cr, 21, 11); cairo_line_to(cr, 11, 21);
+        cairo_stroke(cr);
+        break;
+    case UI_DIALOG_QUESTION:
+        cairo_set_line_width(cr, 3.2);
+        cairo_arc(cr, 16, 12.5, 4.5, M_PI, 2 * M_PI + M_PI / 4);
+        cairo_line_to(cr, 16, 18.5);
+        cairo_line_to(cr, 16, 19.5);
+        cairo_stroke(cr);
+        cairo_arc(cr, 16, 24.5, 1.9, 0, 2 * M_PI); cairo_fill(cr);
+        break;
+    }
+    cairo_restore(cr);
+}
+
 /* ------------------------------------------------------------------- text */
 
 static FT_Library ft;

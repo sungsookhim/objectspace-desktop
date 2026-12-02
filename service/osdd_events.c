@@ -113,9 +113,12 @@ static void collect_shadow(const char *vol, const char *id, void *user)
 
 /* The osd command's questions for the desktop (0.4.1 step 14): "ask" (a
  * dialog: text, buttons), "selection" (the active folder window's), "show"
- * (a folder's window, or a view); once per client. How many were sent. */
-size_t desktop_broadcast(const char *kind, int64_t ask, const char *text, const cv *buttons)
+ * (a folder's window, or a view); once per client. How many were sent.
+ * (0.9) An ask's msg may carry kind and details. */
+size_t desktop_broadcast(const char *kind, int64_t ask, const char *text, const cv *buttons, const cv *msg)
 {
+    /* (0.9 step 5) an ask's kind and Details, passed on */
+    const char *mk = msg ? cv_text(msg, "kind") : NULL, *md = msg ? cv_text(msg, "details") : NULL;
     size_t n = 0;
     for (struct sub *x = subs; x; x = x->next) {
         if (x->c->dead) continue;
@@ -124,12 +127,14 @@ size_t desktop_broadcast(const char *kind, int64_t ask, const char *text, const 
         if (sent) continue;
         cbuf b;
         size_t nb = buttons && buttons->k == CV_ARRAY ? buttons->n : 0;
-        event_head(&b, kind, x->id, 3);
+        event_head(&b, kind, x->id, 3 + (mk ? 1 : 0) + (md ? 1 : 0));
         cb_text(&b, "ask"); cb_int(&b, ask);
         cb_text(&b, "text"); cb_text(&b, text ? text : "");
         cb_text(&b, "buttons");
         cb_array(&b, nb);
         for (size_t i = 0; i < nb; i++) cb_text(&b, buttons->items[i].k == CV_TEXT ? buttons->items[i].s : "");
+        if (mk) { cb_text(&b, "kind"); cb_text(&b, mk); }
+        if (md) { cb_text(&b, "details"); cb_text(&b, md); }
         send_frame(x->c, &b);
         cb_free(&b);
         n++;

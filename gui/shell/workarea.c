@@ -194,7 +194,12 @@ bool osd_command_event(const cv *ev)
         a->n = n;
         for (size_t i = 0; i < n; i++)
             a->labels[i] = strdup(bs && bs->k == CV_ARRAY && i < bs->n && bs->items[i].k == CV_TEXT ? bs->items[i].s : "OK");
-        ui_dialog_open(app, "Objectspace", cv_text(ev, "text") ? cv_text(ev, "text") : "", (const char *const *)a->labels, n, 0, asked, a);
+        ui_dialog *d = ui_dialog_open(app, "Objectspace", cv_text(ev, "text") ? cv_text(ev, "text") : "", (const char *const *)a->labels, n, 0,
+                                      asked, a);
+        const char *k = cv_text(ev, "kind"), *det = cv_text(ev, "details");   /* (0.9 step 5) */
+        static const char *const kinds[] = { "plain", "info", "question", "warning", "error" };
+        for (int i = 0; k && i < 5; i++) if (!strcmp(k, kinds[i])) ui_dialog_set_kind(d, i);
+        if (det && *det) ui_dialog_set_details(d, det);
         return true;
     }
     /* the selection: the active folder window's (else the desktop's) selected objects */
