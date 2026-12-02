@@ -202,18 +202,52 @@ static struct page *copy_pages(const ui_page_desc *src, size_t n)
 
 /* ------------------------------------------------------------ geometry */
 
+/* The tabs, in rows: as many across as fit the page's width, the rest on
+ * further rows above the page (all of them can be clicked; the owner's:
+ * System's many pages ran off the window). A tab keeps its row whichever
+ * is shown; the shown one opens into the page from the last row. */
+static double tab_w(ui_notebook *nb, size_t i) { return ui_text_width(UI_FONT_DIALOG, nb->pages[i].title) + 24; }
+
+/* tab i's row and x from the row's start, the tabs laid in width avail */
+static void tab_place(ui_notebook *nb, double avail, size_t i, int *row, double *x)
+{
+    int r = 0;
+    double at = 0;
+    for (size_t k = 0; k <= i; k++) {
+        double tw = tab_w(nb, k);
+        if (at > 0 && at + tw > avail) { r++; at = 0; }
+        if (k == i) break;
+        at += tw + 4;
+    }
+    *row = r;
+    *x = at;
+}
+
+static int tab_rows_in(ui_notebook *nb, double avail)
+{
+    int row = 0;
+    double x;
+    if (nb->npages) tab_place(nb, avail, nb->npages - 1, &row, &x);
+    return row + 1;
+}
+
+static double tabs_avail(ui_notebook *nb) { return ui_frame_client(nb->win).w - 2 * MARGIN; }
+static int tab_rows(ui_notebook *nb) { return tab_rows_in(nb, tabs_avail(nb)); }
+
 static ui_rect tab_rect(ui_notebook *nb, size_t i)
 {
     ui_rect c = ui_frame_client(nb->win);
-    double x = c.x + MARGIN;
-    for (size_t k = 0; k < i; k++) x += ui_text_width(UI_FONT_DIALOG, nb->pages[k].title) + 28;
-    return (ui_rect){ x, c.y + 8, ui_text_width(UI_FONT_DIALOG, nb->pages[i].title) + 24, TAB_H };
+    int row;
+    double x;
+    tab_place(nb, tabs_avail(nb), i, &row, &x);
+    return (ui_rect){ c.x + MARGIN + x, c.y + 8 + row * TAB_H, tab_w(nb, i), TAB_H };
 }
 
 static ui_rect page_rect(ui_notebook *nb)
 {
     ui_rect c = ui_frame_client(nb->win);
-    return (ui_rect){ c.x + MARGIN - 4, c.y + 8 + TAB_H, c.w - 2 * (MARGIN - 4), c.h - 8 - TAB_H - BUTTON_H - 22 - STATUS_H };
+    double tabs = tab_rows(nb) * TAB_H;
+    return (ui_rect){ c.x + MARGIN - 4, c.y + 8 + tabs, c.w - 2 * (MARGIN - 4), c.h - 8 - tabs - BUTTON_H - 22 - STATUS_H };
 }
 
 #define ICON_BOX 76           /* an icon field's picture */
@@ -592,7 +626,7 @@ static void nb_draw(ui_surface *s, cairo_t *cr, ui_rect clip)
     for (size_t i = 0; i < nb->npages; i++) {
         ui_rect t = tab_rect(nb, i);
         bool on = i == nb->page;
-        if (!on) { t.y += 2; t.h -= 2; }
+        if (!on && t.y + t.h >= page_rect(nb).y) { t.y += 2; t.h -= 2; }
         ui_draw_tab(cr, t, on);
         ui_set_color(cr, k->text);
         ui_text_draw(cr, on ? UI_FONT_DIALOG_BOLD : UI_FONT_DIALOG, t.x + 12, t.y + (t.h + ui_font_ascent(UI_FONT_DIALOG)) / 2 - 1,
@@ -600,7 +634,7 @@ static void nb_draw(ui_surface *s, cairo_t *cr, ui_rect clip)
     }
     ui_rect p = page_rect(nb);
     ui_draw_page(cr, p);
-    if (nb->npages) {
+    if (nb->npages && tab_rect(nb, nb->page).y + TAB_H >= p.y) {
         ui_rect t = tab_rect(nb, nb->page);
         ui_fill(cr, (ui_rect){ t.x + 1, p.y, t.w - 2, 1 }, k->face);   /* the tab opens into the page */
     }
@@ -1513,10 +1547,11 @@ ui_notebook *ui_notebook_open(ui_app *a, const char *title, const ui_page_desc *
     nb->set = set;
     nb->closed = closed;
     nb->ctx = ctx;
-    /* wide enough for every tab (a class's pages, the Actions page), and
+    /* wide enough for the tabs (up to 720: more go on further rows), and
      * for every label and control in full (labels past LABEL_MAX wrap) */
     double w = 2 * ui_scheme_now.border + 2 * MARGIN + 8, least = ceil(520 * ui_dialog_wider());
-    for (size_t i = 0; i < n; i++) w += ui_text_width(UI_FONT_DIALOG, pages[i].title ? pages[i].title : "") + 28;
+    for (size_t i = 0; i < n; i++) w += tab_w(nb, i) + 4;
+    w = fmin(w, ceil(720 * ui_dialog_wider()));   /* (more tabs: further rows) */
     double lw = 0, cw = CONTROL_MIN, in = 0;   /* (the page needing most: its labels and controls) */
     for (size_t i = 0; i < nb->npages; i++) {
         double plw = label_w(&nb->pages[i], 1), pcw = CONTROL_MIN;
@@ -1541,7 +1576,7 @@ ui_notebook *ui_notebook_open(ui_app *a, const char *title, const ui_page_desc *
         double t = stack_y(&nb->pages[i], nb->pages[i].n, label_w(&nb->pages[i], 1), avail);
         if (t > most) most = t;
     }
-    double h = ui_scheme_now.title_h + 2 * ui_scheme_now.border + 8 + TAB_H + 2 * MARGIN + most +
+    double h = ui_scheme_now.title_h + 2 * ui_scheme_now.border + 8 + tab_rows_in(nb, w - 2 * ui_scheme_now.border - 2 * MARGIN) * TAB_H + 2 * MARGIN + most +
                BUTTON_H + 22 + STATUS_H + 20;
     nb->win = ui_window_new(a, &nb_ops, nb, "io.github.sungsookhim.Objectspace.notebook", w > least ? ceil(w) : least, h < 280 ? 280 : h);
     ui_window_set_title(nb->win, title);
