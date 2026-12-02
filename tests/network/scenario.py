@@ -6,7 +6,8 @@ notebook; opening it opens its folder; a file made on it behind a window's
 back told to the window; a title set on a file there (no attributes: the
 database, by the share's address) kept when osdd starts again with the
 share at another place; the share gone: its object gone from Network, back
-(with its title) when the share is; Disconnect: gio's unmount."""
+(with its title) when the share is; Disconnect: gio's unmount; a server that
+stops answering (0.9): the share not answering, then back."""
 import os
 import subprocess
 import sys
@@ -298,6 +299,44 @@ check("Remember with no keyring to keep it: connected, the keyring's words in os
       and "the keyring did not keep the password of sftp://alice@pwhost: secret-tool: Cannot create an item in a locked collection" in osdd_log,
       (r, osdd_log[-400:]))
 check("... and said to the user (a warning: no keyring)", "could not be remembered" in ((r.get("result") or {}).get("warning") or ""), r)
+
+# (0.9 step 7) a server that stops answering: every look at its shares waits
+# while $T/hang is there (OSD_SHARE_HANG); past the limit (OSD_SHARE_LIMIT_MS,
+# 2 s here) the share is not answering: its icon dark, looks at it refused at
+# once, the service answering all along; back when the server answers
+PUB = [T + "/gvfs2/" + n for n in os.listdir(T + "/gvfs2") if "share=public" in n][0]
+c.request(op="subscribe", objects=[], folders=[PUB], jobs=False)
+c.events(0.3)
+open(T + "/hang", "w").close()
+t0 = time.time()
+ev = c.events(8, until=lambda m: m.get("event") == "share_answering" and not m.get("answering"))
+took = time.time() - t0
+hung = [m for m in ev if m.get("event") == "share_answering"]
+check("a server that stops answering: its share not answering, past the limit (2 s)",
+      hung and hung[-1].get("mount") == PUB and hung[-1].get("answering") is False and took < 6, (took, hung))
+t0 = time.time()
+r = c.request(op="list", target=PUB, offset=0, count=100)
+check("... a look at it refused at once: \"Not answering\"", r.get("error") == "not answering"
+      and r.get("message") == "Not answering" and time.time() - t0 < 1, (r, time.time() - t0))
+t0 = time.time()
+r = c.request(op="resolve", target=PUB + "/Reports")
+check("... a request on an object there: the same", r.get("error") == "not answering" and time.time() - t0 < 1, r)
+t0 = time.time()
+home = listing(c, T + "/desk")
+check("... the service still answering (another folder read)", time.time() - t0 < 1 and isinstance(home, dict), time.time() - t0)
+it = listing(c, NET)
+check("... its icon dark (not answering)", (it.get("public on filer") or {}).get("icon", "").startswith("theme:drive-net-off"),
+      (it.get("public on filer") or {}).get("icon"))
+os.remove(T + "/hang")
+ev = c.events(6, until=lambda m: m.get("event") == "share_answering" and m.get("answering"))
+check("the server answering again: the share back", any(m.get("event") == "share_answering" and m.get("answering") for m in ev),
+      [m.get("event") for m in ev])
+r = c.request(op="list", target=PUB, offset=0, count=100)
+it = listing(c, NET)
+check("... read again, its icon lit", r.get("ok") and (it.get("public on filer") or {}).get("icon", "").startswith("theme:drive-net")
+      and "-off" not in it["public on filer"]["icon"], (r.get("error"), (it.get("public on filer") or {}).get("icon")))
+osdd_log = open(T + "/osdd.log").read()
+check("... both said in osdd's log", "is not answering" in osdd_log and "answers again" in osdd_log)
 stop(p)
 osdd_log = open(T + "/osdd.log").read()
 check("no sanitizer reports", "Sanitizer" not in osdd_log and "runtime error" not in osdd_log)

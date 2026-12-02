@@ -16,6 +16,8 @@ static void local_call_reply(struct req *r, osdo_object *o);
  *   {op:"restore_defaults", desktop?}   the default objects back where they belong (moved back,
  *                                       out of the trash, or made again) -> {restored:[titles]}
  *   {event:"drives_changed", sub}       drives came, went, mounted or unmounted
+ *   {event:"share_answering", sub, mount, answering}   a share stopped answering (0.9: looks at it refused,
+ *                                       "not answering"), or answers again
  *   {op:"drive", uuid|target, action, pass}   mount|unmount|eject|poweroff|unlock|lock -> its mount point
  *   {op:"drives"}                       the volumes udisks2 (or mountinfo) shows -> [{uuid, title, kind, mount, ...}]
  *   {op:"restore", target}              an item in a trash: back where it was; its new path

@@ -20,7 +20,8 @@ cp tests/network/fake_gio.py "$T/bin/secret-tool"
 chmod +x "$T/bin/gio" "$T/bin/secret-tool"
 export T REPO PATH="$T/bin:$PATH" OSD_CONFIG_DIR="$T/config" OSD_STATE_DIR="$T/state" OSD_RUNTIME_DIR="$RT" OSD_SAVE_DELAY_MS=100
 export XDG_CONFIG_HOME="$T/xdg/config" XDG_DATA_HOME="$T/xdg/data" OSD_TEMPLATES_DIR="$T/templates"
-export OSD_UDISKS_BUS="unix:path=$RT/none" OSD_GVFS_DIR="$T/gvfs" OSD_NET_NO_XATTR=1 OSD_NET_POLL_MS=1000
+export OSD_UDISKS_BUS="unix:path=$RT/none" OSD_GVFS_DIR="$T/gvfs" OSD_NET_NO_XATTR=1 OSD_NET_POLL_MS=1000 \
+    OSD_SHARE_HANG="$T/hang" OSD_SHARE_LIMIT_MS=2000
 # a Korean session, where its words are installed (the owner's VM): GNOME's
 # daemon's messages in Korean
 if locale -a 2>/dev/null | grep -qi '^ko_KR.utf8$' && [ -f /usr/share/locale/ko/LC_MESSAGES/gvfs.mo ]; then

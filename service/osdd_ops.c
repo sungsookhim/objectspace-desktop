@@ -643,7 +643,17 @@ static bool op_resolve(struct client *c, int64_t id, const char *op, cv *msg)
         if (p && r->nobj < MAX_ARGS) snprintf(r->objpath[r->nobj++], PATH_MAX, "%s", p);
     }
     r->objs = calloc((size_t)r->nobj + 1, sizeof *r->objs);
-    osdo_defer(loop, op, prepare_work, prepare_done, r);
+    bool hung = osd_share_not_answering(r->target);   /* (0.9: on a share not answering: refused at once) */
+    for (int i = 0; i < r->nobj && !hung; i++) hung = osd_share_not_answering(r->objpath[i]);
+    if (hung) {
+        reply_error(c, id, "not answering", "Not answering");
+        client_unref(c);
+        cv_free(&r->msg);
+        free(r->objs);
+        free(r);
+        return true;
+    }
+    osd_share_defer(r->target, op, prepare_work, prepare_done, r);   /* (on a share: a thread of its own) */
     return true;   /* the request keeps msg */
 }
 

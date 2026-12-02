@@ -69,7 +69,7 @@ bool share_query(const char *uuid, osd_drive_state *st, bool details)
     snprintf(st->fstype, sizeof st->fstype, "%s", v.fstype);
     snprintf(st->mount, sizeof st->mount, "%s", v.mnt);
     struct statvfs sv;   /* (details: the notebook's, asked for on a worker) */
-    if (details && statvfs(v.mnt, &sv) == 0) {
+    if (details && !osd_share_not_answering(v.mnt) && statvfs(v.mnt, &sv) == 0) {
         human_size((uint64_t)sv.f_blocks * sv.f_frsize, st->size, sizeof st->size);
         human_size((uint64_t)sv.f_bavail * sv.f_frsize, st->free, sizeof st->free);
     }
@@ -527,7 +527,7 @@ static void poll_work(void *arg)
             j->now[i].names[j->now[i].n++] = strdup(de->d_name);
         }
         closedir(d);
-        qsort(j->now[i].names, j->now[i].n, sizeof(char *), by_str);
+        if (j->now[i].n) qsort(j->now[i].names, j->now[i].n, sizeof(char *), by_str);   /* (empty: no array) */
         j->now[i].ok = true;
     }
 }
@@ -596,7 +596,7 @@ static void poll_shares(void)
             bool have = false;
             for (size_t k = 0; k < npl && !have; k++) have = !strcmp(pl[k].folder, x->folders[i]);
             osd_volume v;
-            if (have || !osd_volume_for_path(x->folders[i], &v) || !osd_volume_is_net(&v)) continue;
+            if (have || !osd_volume_for_path(x->folders[i], &v) || !osd_volume_is_net(&v) || osd_share_not_answering(v.mnt)) continue;
             pl = realloc(pl, (npl + 1) * sizeof *pl);
             pl[npl++] = (struct polled){ strdup(x->folders[i]), NULL, 0, false };
         }
@@ -607,7 +607,7 @@ static void poll_shares(void)
     j->now = calloc(npl, sizeof *j->now);
     for (size_t k = 0; k < npl; k++) j->f[k].folder = strdup(pl[k].folder);
     polling = true;
-    osdo_defer(loop, "share folders", poll_work, poll_done, j);
+    osd_share_defer(j->f[0].folder, "share folders", poll_work, poll_done, j);   /* (a thread of its own) */
 }
 
 /* GNOME's shares: the ones in its folder now against the volumes known
@@ -672,8 +672,26 @@ static void on_tick(int fd, short rev, void *arg)
     poll_shares();
 }
 
+/* (0.9 step 7) a share stopped answering, or answers again: its icon (its
+ * LED dark while not answering) and the windows on it ("Not answering" in
+ * their status lines; read again when it answers) */
+static void share_answer_changed(const char *mnt, bool answering)
+{
+    drives_broadcast();
+    for (struct sub *x = subs; x; x = x->next) {
+        if (x->c->dead) continue;
+        cbuf b;
+        event_head(&b, "share_answering", x->id, 2);
+        cb_text(&b, "mount"); cb_text(&b, mnt);
+        cb_text(&b, "answering"); cb_bool(&b, answering);
+        send_frame(x->c, &b);
+        cb_free(&b);
+    }
+}
+
 void network_init(void)
 {
+    osd_answer_init(loop, share_answer_changed);
     char dir[PATH_MAX];
     network_dir(dir, sizeof dir);
     osd_listing_folder_icon(dir, "network.png");

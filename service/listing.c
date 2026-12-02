@@ -1,6 +1,7 @@
 /* SPDX-License-Identifier: MIT */
 /* SPDX-FileCopyrightText: 2026 Sungsoo Khim */
 #define _GNU_SOURCE
+#include "answer.h"
 #include "listing.h"
 #include "osd_themes.h"
 #include "osd_classes.h"
@@ -259,7 +260,8 @@ static void drive_icon(const osd_loaded *ld, char *out, size_t n)
     char name[64];
     if (dp && osd_props_str(dp, "uuid", &u) && !strncmp(u, "net:", 4)) {   /* a network share (0.8): lit while connected */
         osd_volume v;
-        snprintf(out, n, "theme:drive-net%s%s", osd_volume_for_uuid(u, &v) ? "" : "-off", share_has_key(u) ? "-key" : "");
+        bool lit = osd_volume_for_uuid(u, &v) && !osd_share_not_answering(v.mnt);   /* (0.9: dark while not answering) */
+        snprintf(out, n, "theme:drive-net%s%s", lit ? "" : "-off", share_has_key(u) ? "-key" : "");
         free(u);
         return;
     }
@@ -471,7 +473,11 @@ static void answer(struct listing *l, struct waiter *w)
         snprintf(pg.items[i].name, sizeof pg.items[i].name, "%s", l->names[w->offset + i]);
         pg.items[i].type = l->types[w->offset + i];
     }
-    if (w->details && pg.n) {
+    if (w->details && pg.n && osd_share_not_answering(l->path)) {   /* (0.9: not answering: not looked at) */
+        pg.err = ETIMEDOUT;
+        w->reply(w->arg, &pg);
+        free(pg.items);
+    } else if (w->details && pg.n) {
         struct detail_job *j = calloc(1, sizeof *j);
         snprintf(j->folder, sizeof j->folder, "%s", l->path);
         j->in_trash = osd_is_trash_files_dir(l->path);
@@ -486,7 +492,7 @@ static void answer(struct listing *l, struct waiter *w)
             sl->j = j;
             sl->from = from;
             sl->to = from + per < pg.n ? from + per : pg.n;
-            osdo_defer(loop, "listing details", detail_work, detail_done, sl);
+            osd_share_defer(l->path, "listing details", detail_work, detail_done, sl);
         }
     } else {
         w->reply(w->arg, &pg);
@@ -855,7 +861,17 @@ static void start_read(struct listing *l)
         free(k);
         free(d);
     }
-    osdo_defer(loop, "read folder", read_work, free, j);
+    if (osd_share_not_answering(j->path)) {   /* (0.9: a share not answering: not looked at, told at once) */
+        struct chunk *c = calloc(1, sizeof *c);
+        c->l = l;
+        c->gen = l->gen;
+        c->err = ETIMEDOUT;
+        c->last = true;
+        free(j);
+        osdo_loop_post(loop, OSDO_Q_RESULTS, "listing", chunk_done, c);
+        return;
+    }
+    osd_share_defer(j->path, "read folder", read_work, free, j);   /* (on a share: a thread of its own) */
 }
 
 void osd_listing_request(const char *folder, size_t offset, size_t count, bool details,
@@ -879,6 +895,8 @@ void osd_listing_request_v(const char *folder, const char *filter, bool hide, si
         start_read(l);
     } else if (l->stale && offset == 0 && !l->loading) {
         start_read(l);
+    } else if (l->err == ETIMEDOUT && !l->loading && !osd_share_not_answering(l->path)) {
+        start_read(l);   /* (0.9: a share not answering then, answering now: read again) */
     }
     struct waiter *w = calloc(1, sizeof *w);
     w->offset = offset;

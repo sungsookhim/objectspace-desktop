@@ -99,7 +99,7 @@ $(TV)/test_cbor: tests/test_cbor.c service/cbor.c service/cbor.h
 	@mkdir -p $(TV)
 	$(CC) $(CFLAGS) $(SAN) -Iservice -Itests -o $@ tests/test_cbor.c service/cbor.c
 
-SERVICE := service/osdd.c service/osdd_meta.c service/osdd_events.c service/osdd_settings.c service/osdd_jobs.c service/osdd_open.c service/osdd_layout.c service/osdd_drives.c service/osdd_network.c service/osdd_undo.c service/osdd_setup.c service/osdd_ops.c service/osdd_props.c service/osdd_actions.c service/osdd_backing.c service/osdd_workarea.c service/defaults.c service/objects.c service/tracker.c service/shadows.c service/listing.c service/find.c service/findidx.c service/launch.c service/trash.c service/jobs.c service/plugins.c service/db.c service/env.c service/volumes.c service/udisks.c service/programs.c service/messages.c service/startup.c service/cbor.c
+SERVICE := service/osdd.c service/osdd_meta.c service/osdd_events.c service/osdd_settings.c service/osdd_jobs.c service/osdd_open.c service/osdd_layout.c service/osdd_drives.c service/osdd_network.c service/osdd_undo.c service/osdd_setup.c service/osdd_ops.c service/osdd_props.c service/osdd_actions.c service/osdd_backing.c service/osdd_workarea.c service/defaults.c service/objects.c service/tracker.c service/shadows.c service/listing.c service/answer.c service/find.c service/findidx.c service/launch.c service/trash.c service/jobs.c service/plugins.c service/db.c service/env.c service/volumes.c service/udisks.c service/programs.c service/messages.c service/startup.c service/cbor.c
 
 $(B)/osdd: $(SERVICE) $(RUNTIME) $(GEN)/.stamp $(wildcard service/*.h classes/*.c classes/*.h)
 	@mkdir -p $(B)
@@ -429,7 +429,7 @@ gui-test: gui
 	$(TV)/test_md5
 
 # The headless compositor tests (tests/comp), one after another.
-COMP_TESTS := background clipboard colour-palette desktop-menu details hatching icon-sizes icons launcher launcher-close menu-emphasis folder-window search-place desktop-status arrange-offer rename-ext activation notify pointer restore schemes search session sounds system-menu themes terminal terminal-programs tray work-area osd-command trays menubar columns column-details pictures suspend screens desktop-screens x11-scale screens-object libadwaita gtk3-theme cursors qt-icons undo drag-chord disk-full find-kinds terminal-settings terminal-colour-drop net-templates frame-styles dialogs look
+COMP_TESTS := background clipboard colour-palette desktop-menu details hatching icon-sizes icons launcher launcher-close menu-emphasis folder-window search-place desktop-status arrange-offer rename-ext activation notify pointer restore schemes search session sounds system-menu themes terminal terminal-programs tray work-area osd-command trays menubar columns column-details pictures suspend screens desktop-screens x11-scale screens-object libadwaita gtk3-theme cursors qt-icons undo drag-chord disk-full find-kinds terminal-settings terminal-colour-drop net-templates frame-styles dialogs look share-hang
 comp-test: session gui compositor
 	@fails=; for t in $(COMP_TESTS); do echo "== $$t"; tests/comp/$$t.sh > $(TV)/comp-$$t.log 2>&1 || fails="$$fails $$t"; \
 	  grep -E "^(ok|FAIL)" $(TV)/comp-$$t.log; done; \

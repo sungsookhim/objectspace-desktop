@@ -10,7 +10,9 @@ void list_reply(void *arg, const osd_page *pg)
 {
     struct list_req *r = arg;
     if (!r->c->dead) {
-        if (pg->err) {
+        if (pg->err == ETIMEDOUT) {   /* (0.9: on a share that is not answering) */
+            reply_error(r->c, r->id, "not answering", "Not answering");
+        } else if (pg->err) {
             reply_error(r->c, r->id, "failed", strerror(pg->err));
         } else {
             cbuf b;

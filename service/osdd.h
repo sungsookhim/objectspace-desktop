@@ -73,6 +73,7 @@
 #include "osd_state.h"
 #include "tracker.h"
 #include "volumes.h"
+#include "answer.h"
 #include "osdo.h"
 #include "osdo_loop.h"
 #include "osd_classes.h"

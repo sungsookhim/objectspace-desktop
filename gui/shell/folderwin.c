@@ -943,6 +943,27 @@ static void trash_changed(void)
     }
 }
 
+/* (0.9 step 7) A share stopped answering: its windows say so in their
+ * status lines; answering again, they are read again. */
+static void share_answering_event(const cv *ev)
+{
+    const char *mnt = cv_text(ev, "mount");
+    const cv *a = cv_get(ev, "answering");
+    if (!mnt || !a || a->k != CV_BOOL) return;
+    size_t n = strlen(mnt);
+    for (struct folder *f = folders; f; f = f->next) {
+        if (f->closing || strncmp(f->path, mnt, n) || (f->path[n] && f->path[n] != '/')) continue;
+        if (!a->b) {
+            snprintf(f->error, sizeof f->error, "Not answering");
+            damage_status(f);
+        } else if (!strcmp(f->error, "Not answering")) {
+            f->error[0] = 0;
+            damage_status(f);
+            reload(f);
+        }
+    }
+}
+
 void on_event(void *arg, const cv *ev)
 {
     (void)arg;
@@ -968,6 +989,7 @@ void on_event(void *arg, const cv *ev)
     if (!strcmp(name, "in_use")) { on_in_use_event(ev); return; }
     if (!strcmp(name, "trash_changed")) { trash_changed(); return; }
     if (!strcmp(name, "drives_changed")) { drives_changed_event(); return; }
+    if (!strcmp(name, "share_answering")) { share_answering_event(ev); return; }
     if (!strcmp(name, "defaults_changed")) {   /* all folders', all of a type's: every window reads its own again */
         const char *scope = cv_text(ev, "scope");
         if (scope && !strcmp(scope, "schemes")) { svc_setup(got_setup, NULL); return; }   /* a scheme changed */
