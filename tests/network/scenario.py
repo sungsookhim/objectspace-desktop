@@ -309,9 +309,10 @@ c.request(op="subscribe", objects=[], folders=[PUB], jobs=False)
 c.events(0.3)
 open(T + "/hang", "w").close()
 t0 = time.time()
-ev = c.events(8, until=lambda m: m.get("event") == "share_answering" and not m.get("answering"))
+# (every share hangs: the one watched told of; the others' too, on their own)
+ev = c.events(8, until=lambda m: m.get("event") == "share_answering" and m.get("mount") == PUB and not m.get("answering"))
 took = time.time() - t0
-hung = [m for m in ev if m.get("event") == "share_answering"]
+hung = [m for m in ev if m.get("event") == "share_answering" and m.get("mount") == PUB]
 check("a server that stops answering: its share not answering, past the limit (2 s)",
       hung and hung[-1].get("mount") == PUB and hung[-1].get("answering") is False and took < 6, (took, hung))
 t0 = time.time()
@@ -328,8 +329,8 @@ it = listing(c, NET)
 check("... its icon dark (not answering)", (it.get("public on filer") or {}).get("icon", "").startswith("theme:drive-net-off"),
       (it.get("public on filer") or {}).get("icon"))
 os.remove(T + "/hang")
-ev = c.events(6, until=lambda m: m.get("event") == "share_answering" and m.get("answering"))
-check("the server answering again: the share back", any(m.get("event") == "share_answering" and m.get("answering") for m in ev),
+ev = c.events(6, until=lambda m: m.get("event") == "share_answering" and m.get("mount") == PUB and m.get("answering"))
+check("the server answering again: the share back", any(m.get("event") == "share_answering" and m.get("mount") == PUB and m.get("answering") for m in ev),
       [m.get("event") for m in ev])
 r = c.request(op="list", target=PUB, offset=0, count=100)
 it = listing(c, NET)
