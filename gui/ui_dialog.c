@@ -757,6 +757,7 @@ void ui_dialog_set_kind(ui_dialog *d, int kind)
 }
 
 int ui_dialog_kind(ui_dialog *d) { return kind_of(d); }
+const char *ui_dialog_message(ui_dialog *d) { return d->message; }
 
 void ui_dialog_set_details(ui_dialog *d, const char *text)
 {

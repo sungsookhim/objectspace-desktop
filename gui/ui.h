@@ -670,6 +670,7 @@ const char *ui_dialog_field(ui_dialog *d, int i);
 bool ui_dialog_checked(ui_dialog *d, int i);
 void ui_dialog_focus_field(ui_dialog *d, int i);
 int ui_dialog_kind(ui_dialog *d);
+const char *ui_dialog_message(ui_dialog *d);
 char ui_dialog_mnemonic(ui_dialog *d, int button);   /* its letter, 0: none */
 bool ui_dialog_fits(ui_dialog *d);   /* self-tests: every text inside its place */
 

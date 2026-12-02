@@ -267,7 +267,7 @@ void win_frame(ui_surface *s, double now)
             ui_dialog_key(d, &enter);
             /* the form */
             net_keyring = true;
-            d = netconnect_form_for("smb://fileserver.invalid/projects");
+            d = netconnect_form_for("smb://fileserver.invalid/projects", NULL);
             static const char *const typed[] = { "alice", "WORKGROUP", "secret12" };
             for (int i = 0; i < 3; i++) {
                 for (const char *c = typed[i]; *c; c++) {
@@ -285,11 +285,18 @@ void win_frame(ui_surface *s, double now)
             fprintf(stderr, "selftest: dialogs: Connect sent %s\n", netconnect_sent);
             /* the Dialogs font larger: the form again, nothing cut off */
             ui_set_dialog_font("20.Sans");
-            d = netconnect_form_for("smb://fileserver.invalid/projects");
+            d = netconnect_form_for("smb://fileserver.invalid/projects", NULL);
             fprintf(stderr, "selftest: dialogs: a 20-point Dialogs font: the form fits %d\n", ui_dialog_fits(d));
             ui_key_event esc = { .sym = XKB_KEY_Escape };
             ui_dialog_key(d, &esc);
             ui_set_dialog_font(ui_scheme_now.font_dialogs);
+            /* a remembered share's form (the owner's, 0.9): its name, kind and address said; the user from it */
+            d = netconnect_form_for("smb://WORK;bob@fileserver.invalid/projects", "Projects");
+            const char *m = ui_dialog_message(d);
+            fprintf(stderr, "selftest: dialogs: reconnecting: named %d, kind and address %d (no user in it %d), user %s, domain %s\n",
+                    !strncmp(m, "Projects asks", 13), strstr(m, "Windows share (SMB): smb://fileserver.invalid/projects") != NULL,
+                    !strstr(m, "bob@"), ui_dialog_field(d, 0), ui_dialog_field(d, 1));
+            ui_dialog_key(d, &esc);
             last_dialog = was;
             step++;
             t0 = now;

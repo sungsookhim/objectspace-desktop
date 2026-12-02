@@ -19,6 +19,8 @@ struct conn {
     char target[PATH_MAX];    /* a remembered share's object ("vobj:ID"), or "" */
     char user[256];
     char keyfile[PATH_MAX];
+    char shown[PATH_MAX];     /* a remembered share's address, shown (not sent: its target is) */
+    char title[256];          /* ... and its title */
     char shadow_in[PATH_MAX]; /* a template dropped there (0.8): a shadow of the share there */
     bool remount;             /* "already connected": that connection let go first (the user's) */
     char pass[256];           /* (kept for a question's answer or a share chosen after; wiped at the end) */
@@ -47,7 +49,37 @@ static void send(struct conn *k, int answer, const char *keypass)
                    k->shadow_in[0] ? k->shadow_in : NULL, k->remount, connected, k);
 }
 
-static bool is_sftp(struct conn *k) { return !strncmp(k->address, "sftp://", 7) || !strncmp(k->address, "ssh://", 6); }
+static bool is_sftp(struct conn *k)
+{
+    const char *a = k->address[0] ? k->address : k->shown;
+    return !strncmp(a, "sftp://", 7) || !strncmp(a, "ssh://", 6);
+}
+
+/* (0.9, the owner's) What is being connected, for the form: the kind of
+ * share in words, its address without the user ("smb://server/share"),
+ * and a name for the gist (its title, else its server). */
+static void describe(struct conn *k, char *kind, size_t kn, char *addr, size_t an, char *name, size_t nn)
+{
+    const char *a = k->address[0] ? k->address : k->shown;
+    static const struct { const char *scheme, *words; } kinds[] = {
+        { "smb", "Windows share (SMB)" }, { "sftp", "SSH folder (SFTP)" }, { "ssh", "SSH folder (SFTP)" },
+        { "nfs", "NFS export" }, { "dav", "WebDAV folder" }, { "davs", "WebDAV folder (secure)" },
+        { "ftp", "FTP folder" }, { "ftps", "FTP folder (secure)" },
+    };
+    const char *sep = strstr(a, "://");
+    snprintf(kind, kn, "Network share");
+    for (size_t i = 0; sep && i < sizeof kinds / sizeof kinds[0]; i++)
+        if (strlen(kinds[i].scheme) == (size_t)(sep - a) && !strncmp(a, kinds[i].scheme, (size_t)(sep - a))) snprintf(kind, kn, "%s", kinds[i].words);
+    /* the address, its user taken out */
+    const char *host = sep ? sep + 3 : a, *at = strchr(host, '@'), *sl = strchr(host, '/');
+    if (sep && at && (!sl || at < sl)) snprintf(addr, an, "%.*s%s", (int)(host - a), a, at + 1);
+    else snprintf(addr, an, "%s", a);
+    if (k->title[0]) { snprintf(name, nn, "%s", k->title); return; }
+    const char *h = sep && at && (!sl || at < sl) ? at + 1 : host;
+    size_t hl = strcspn(h, "/:");
+    if (hl) snprintf(name, nn, "%.*s", (int)hl, h);
+    else snprintf(name, nn, "The share");
+}
 
 /* a question gio asked: its message, then its choices ("[N] label") as buttons */
 static void question_chosen(void *arg, int choice)
@@ -218,7 +250,8 @@ bool net_keyring = true;
 struct form { int user, domain, pass, remember, keyfile; };
 static struct form form_of(struct conn *k)
 {
-    bool smb = !strncmp(k->address, "smb://", 6);
+    const char *a = k->address[0] ? k->address : k->shown;
+    bool smb = !strncmp(a, "smb://", 6);
     struct form f = { 0, smb ? 1 : -1, smb ? 2 : 1, -1, is_sftp(k) ? 1 : -1 };
     if (net_keyring) f.remember = f.pass + 1;
     return f;
@@ -250,10 +283,10 @@ static void ask_user_said(struct conn *k, const char *refused)
     b[nb++] = "Connect";
     if (is_sftp(k)) b[nb++] = "Key file...";
     b[nb++] = "Cancel";
-    char m[PATH_MAX + 1200];
-    const char *where = k->address[0] ? k->address : "The share";
-    if (refused) snprintf(m, sizeof m, "%s\nTry again: %s asks for a user name and password.", refused, where);
-    else snprintf(m, sizeof m, "%s asks who you are.\nIts user name and password:", where);
+    char m[3 * PATH_MAX], kind[64], addr[PATH_MAX], name[256];
+    describe(k, kind, sizeof kind, addr, sizeof addr, name, sizeof name);
+    if (refused) snprintf(m, sizeof m, "%s\n%s: %s\nTry the user name and password again.", refused, kind, addr);
+    else snprintf(m, sizeof m, "%s asks who you are.\n%s: %s\nIts user name and password:", name, kind, addr);
     k->dlg = ui_dialog_open(app, "Connect to a share", m, b, (size_t)nb, 0, form_chosen, k);
     if (refused) ui_dialog_set_kind(k->dlg, UI_DIALOG_WARNING);
     struct form f = form_of(k);
@@ -261,6 +294,15 @@ static void ask_user_said(struct conn *k, const char *refused)
     const char *me = getenv("USER");
     char user[256], dom[128] = "";
     snprintf(user, sizeof user, "%s", k->user[0] ? k->user : me ? me : "");
+    const char *a = k->address[0] ? k->address : k->shown, *sep = strstr(a, "://");   /* (a user in the address: it) */
+    if (!k->user[0] && sep) {
+        const char *at = strchr(sep + 3, '@'), *sl = strchr(sep + 3, '/');
+        if (at && (!sl || at < sl)) {
+            snprintf(user, sizeof user, "%.*s", (int)(at - sep - 3), sep + 3);
+            char *semi = strchr(user, ';');   /* "dom;user" */
+            if (semi) *semi = '\\';
+        }
+    }
     char *bs = strchr(user, '\\');
     if (bs && f.domain >= 0) { *bs = 0; snprintf(dom, sizeof dom, "%s", user); memmove(user, bs + 1, strlen(bs + 1) + 1); }
     ui_dialog_add_field(k->dlg, "User:", user, false);
@@ -305,18 +347,39 @@ void netconnect_open_at(const char *start, const char *folder)
     events_raise("window.open", "Connect to a share", "window", (ui_rect){ 0, 0, 0, 0 });
 }
 
+/* a remembered share's address and title, read first (for the form) */
+static void share_read(void *arg, const cv *reply)
+{
+    struct conn *k = arg;
+    const cv *res = reply ? cv_get(reply, "result") : NULL;
+    for (size_t i = 0; res && res->k == CV_ARRAY && i < res->n; i++) {
+        const char *key = cv_text(&res->items[i], "name"), *v = cv_text(&res->items[i], "value");
+        if (!key || !v) continue;
+        if (!strcmp(key, "address")) snprintf(k->shown, sizeof k->shown, "%s", v);
+        else if (!strcmp(key, "title")) snprintf(k->title, sizeof k->title, "%s", v);
+    }
+    ask_user(k);
+}
+
 void netconnect_password(const char *target)
 {
     struct conn *k = calloc(1, sizeof *k);
     snprintf(k->target, sizeof k->target, "%s", target);
-    ask_user(k);
+    svc_props(target, share_read, k);
 }
 
-/* Self-tests: the form for an address, as if its server had asked. */
-ui_dialog *netconnect_form_for(const char *address)
+/* Self-tests: the form for an address, as if its server had asked (a
+ * title: a remembered share's, its address only shown). */
+ui_dialog *netconnect_form_for(const char *address, const char *title)
 {
     struct conn *k = calloc(1, sizeof *k);
-    snprintf(k->address, sizeof k->address, "%s", address);
+    if (title) {
+        snprintf(k->shown, sizeof k->shown, "%s", address);
+        snprintf(k->title, sizeof k->title, "%s", title);
+        snprintf(k->target, sizeof k->target, "vobj:selftest");
+    } else {
+        snprintf(k->address, sizeof k->address, "%s", address);
+    }
     ask_user(k);
     return k->dlg;
 }
