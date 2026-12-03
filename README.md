@@ -107,6 +107,7 @@ make visual-baseline && make visual-check   # screenshots in each scheme, compar
 | [docs/v0.7-plan.md](docs/v0.7-plan.md) | 0.7's plan, step by step |
 | [docs/v0.8-design.md](docs/v0.8-design.md), [docs/v0.8-plan.md](docs/v0.8-plan.md) | 0.8's design and plan, step by step |
 | [docs/v0.9-design.md](docs/v0.9-design.md), [docs/v0.9-plan.md](docs/v0.9-plan.md) | 0.9's design and plan, step by step |
+| [docs/v0.10-design.md](docs/v0.10-design.md), [docs/v0.10-plan.md](docs/v0.10-plan.md) | 0.10 in the works: the session shared by VNC, input sources per window, the Shredder |
 | [docs/HISTORY.md](docs/HISTORY.md) | The project's history, its old name, and the old names next to today's |
 | `docs/v0.*-design.md`, `docs/v0.*-plan.md`, `docs/release-notes-*.md` | Each version's design, plan and release notes |
 | [sdk/README.md](sdk/README.md) | Writing plug-ins |

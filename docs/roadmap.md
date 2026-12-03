@@ -59,7 +59,11 @@ Network shares as objects (the Network folder, Connect to a share by address, ne
 
 The look (six new frame styles beside Raised: Etched, Ridge, Double, Flat, Pipe and Slim pipe, the scheme's or one for all; the Modern scheme; the window's own icon on its system menu's button; dialogs in OS/2's layout with forms; notebook pages in group boxes; a progress window; the selection rectangle and TheBar redrawn), a share whose server stops answering shown as not answering (carried from 0.8), the Icon Editor and the Text Editor, and preview plug-ins (sound and video through GStreamer, in the Column and Gallery views; one chosen per type); the steps of [v0.9-plan.md](v0.9-plan.md), each checked by the owner. Tagged `v0.9.0`, the RPMs attached to its GitHub release, aarch64 experimental; what it holds is in the [release notes](release-notes-0.9.md).
 
-**Next:** see **Proposed order**. To do (the owner's): a hover box over TheBar's tray icons; title-bar button designs per scheme.
+## Version 0.10 (in progress)
+
+Started 2026-12-03 ([v0.10-design.md](v0.10-design.md), [v0.10-plan.md](v0.10-plan.md)), the owner's: the running session shared by VNC (wayvnc; in place of RDP), the box over TheBar's tray icons, input sources per window and the candidate window at the text, and OS/2's Shredder on the desktop (a reversal of 0.2's choice).
+
+**Later:** title-bar button designs per scheme (the owner's).
 
 ## Open and deferred work
 
@@ -97,7 +101,7 @@ Everything still open after 0.4, by area; the version each goes into is in **Pro
 - **D** **More than one monitor:** the desktop covers the first screen only, in both modes.
 - **GTK 4 / libadwaita programs keep their own title bars** (decided with the above: their header bars hold their buttons and menus).
 - **D** **Sharp X11 programs on scaled screens** (the compositor's own scaling of X11 windows).
-- **D** **WPS over RDP:** Mutter's RemoteDesktop and ScreenCast interfaces, or a headless compositor served by wayvnc.
+- **WPS over RDP:** replaced by VNC (the owner's, 2026-12-03): the running session shared through wayvnc in 0.10; a headless session for a login from afar still **D**.
 - **Suspend after idle** (GNOME's power settings) is not followed.
 - **Inside GNOME:** float on top and Super for the WPS menu are the WPS session's only; without the extension the desktop is an ordinary window; a second `wps-shell` does not hand over to the first; Mutter holds frame callbacks for a scroll layer that covers a surface.
 
@@ -158,7 +162,7 @@ Version 0.2 is about the desktop OS/2 users knew - the objects on it from the fi
 
 ### 1. Trash can (on the desktop by default)
 
-OS/2's Shredder is not carried over; a trash can is.
+OS/2's Shredder is not carried over; a trash can is. (Reversed by the owner on 2026-12-03: the Shredder comes in 0.10.)
 
 - **What:** a Trash Can object on the desktop. Opening it shows what is in the trash, with each item's original folder.
   - Its menu and the folder view's menu have **Empty trash**.
@@ -372,4 +376,5 @@ A to do, after 0.2 (with network file systems below).
    - Each a program object in Programs, with its file types' associations made at the first start; Command Prompt and these together as the System's own programs.
    - **Preview plug-ins** (the owner's, 2026-11-25): a kind of plug-in (the SDK's, run in the sandboxed host) that plays or shows a file in place of its picture where a file is previewed: the Column view's details and the Gallery view's big one. Sounds and videos first (play, pause, a position bar; nothing plays until asked), then others a plug-in can show (fonts, documents' pages, 3D models). One chosen per file type, as **Opens with** is; none installed: the thumbnail, as in 0.6.1. In 0.9 because it builds on the helper programs' players and on 0.6's previews, and the first preview plug-ins prove the plug-in SDK as 1.0 asks.
    - **To-do (the owner's, 2026-12-02):** TheBar's tray icons: under the pointer, a box over the icon like the one over the Desktop button and the tray's name button.
-9. **1.0 Release:** accessibility beyond focus (exposed contents, the Action interface, tried with Orca); input methods (the candidate window at the text, composing kept across focus, bidirectional text); a first-run tour; the deferred tests; COPR and publishing beyond Fedora; plug-ins proven by a third-party one.
+9. **0.10 Remote, input and the Shredder** (started 2026-12-03, [v0.10-design.md](v0.10-design.md), [v0.10-plan.md](v0.10-plan.md)): the session shared by VNC; TheBar's tray icons' box; input sources per window, the candidate window at the text; the Shredder.
+10. **1.0 Release:** accessibility beyond focus (exposed contents, the Action interface, tried with Orca); input methods (the candidate window at the text, composing kept across focus, bidirectional text); a first-run tour; the deferred tests; COPR and publishing beyond Fedora; plug-ins proven by a third-party one.
