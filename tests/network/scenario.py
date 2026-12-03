@@ -338,6 +338,21 @@ check("... read again, its icon lit", r.get("ok") and (it.get("public on filer")
       and "-off" not in it["public on filer"]["icon"], (r.get("error"), (it.get("public on filer") or {}).get("icon")))
 osdd_log = open(T + "/osdd.log").read()
 check("... both said in osdd's log", "is not answering" in osdd_log and "answers again" in osdd_log)
+# GNOME's shares (the owner's VM): the server gone, every look fails at once
+# with an input/output error (no wait): not answering too, at the next look
+with open(T + "/hang", "w") as f:
+    f.write("error\n")
+t0 = time.time()
+ev = c.events(6, until=lambda m: m.get("event") == "share_answering" and m.get("mount") == PUB and not m.get("answering"))
+took = time.time() - t0
+check("a server gone, its looks failing at once (an input/output error): not answering, at the next look",
+      any(m.get("event") == "share_answering" and m.get("mount") == PUB and m.get("answering") is False for m in ev) and took < 3, took)
+r = c.request(op="list", target=PUB, offset=0, count=100)
+check("... a look at it: \"Not answering\" (not the error's words)", r.get("error") == "not answering", r)
+check("... said in osdd's log, with the error", "is not answering: Input/output error" in open(T + "/osdd.log").read())
+os.remove(T + "/hang")
+ev = c.events(6, until=lambda m: m.get("event") == "share_answering" and m.get("mount") == PUB and m.get("answering"))
+check("... the server back: the share back", any(m.get("event") == "share_answering" and m.get("mount") == PUB and m.get("answering") for m in ev))
 stop(p)
 osdd_log = open(T + "/osdd.log").read()
 check("no sanitizer reports", "Sanitizer" not in osdd_log and "runtime error" not in osdd_log)

@@ -552,6 +552,7 @@ static void chunk_done(void *arg)   /* loop thread */
         memcpy(l->types + l->n, c->types, c->n);
     }
     l->n += c->n;
+    if (c->last && c->err && osd_share_failed(l->path, c->err)) c->err = ETIMEDOUT;   /* (0.9: the server gone: "Not answering") */
     if (c->last) { l->complete = true; l->loading = false; l->err = c->err; l->sorted = c->sorted; }
     free(c->names);
     free(c->types);
@@ -895,8 +896,8 @@ void osd_listing_request_v(const char *folder, const char *filter, bool hide, si
         start_read(l);
     } else if (l->stale && offset == 0 && !l->loading) {
         start_read(l);
-    } else if (l->err == ETIMEDOUT && !l->loading && !osd_share_not_answering(l->path)) {
-        start_read(l);   /* (0.9: a share not answering then, answering now: read again) */
+    } else if (!l->loading && (l->err == ETIMEDOUT) != osd_share_not_answering(l->path)) {
+        start_read(l);   /* (0.9: a share not answering then, answering now, or the other way: read again) */
     }
     struct waiter *w = calloc(1, sizeof *w);
     w->offset = offset;

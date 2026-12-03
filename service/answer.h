@@ -25,6 +25,10 @@ typedef void (*osd_answer_fn)(const char *mnt, bool answering);
 void osd_answer_init(osdo_loop *loop, osd_answer_fn changed);
 /* A path on a share that is not answering (any thread). */
 bool osd_share_not_answering(const char *path);
+/* A look at path failed with err (loop thread): if it says the server is
+ * not there (an input/output error, ...), its share is not answering
+ * from now (true). */
+bool osd_share_failed(const char *path, int err);
 /* work(arg) on a thread of its own if path is on a share, else on a
  * worker; then done(arg) on the loop thread, as osdo_defer. */
 void osd_share_defer(const char *path, const char *label, osdo_task_fn work, osdo_task_fn done, void *arg);

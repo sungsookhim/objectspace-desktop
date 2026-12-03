@@ -5,6 +5,7 @@
 #include "answer.h"
 
 #include <dirent.h>
+#include <errno.h>
 #include <limits.h>
 #include <poll.h>
 #include <pthread.h>
@@ -27,6 +28,7 @@ static long poll_ms = 5000, limit_ms = 10000;
  * it is past the limit (loop thread; hung mirrored under mu for others) */
 struct probe {
     char mnt[PATH_MAX];
+    char also[PATH_MAX];   /* (a folder there whose look failed: looked at too, till it answers) */
     bool busy, hung, seen;
     double since, last;   /* (ms: the look started; the last one ended) */
 };
@@ -72,12 +74,33 @@ static void mirror(void)   /* (loop thread) the probes' state for other threads 
 }
 
 /* Tests: a server that stops answering. While the file OSD_SHARE_HANG
- * names is there, every look at a share waits (as the kernel's would). */
+ * names is there, every look at a share waits (as the kernel's would);
+ * if it says "error", the looks at the share's top fail at once with an
+ * input/output error instead (as GNOME's do, the owner's VM). */
+static bool test_error(void)
+{
+    const char *h = getenv("OSD_SHARE_HANG");
+    char buf[8] = "";
+    FILE *f = h && *h ? fopen(h, "r") : NULL;
+    if (!f) return false;
+    bool e = fgets(buf, sizeof buf, f) && !strncmp(buf, "error", 5);
+    fclose(f);
+    return e;
+}
+
 static void test_hang(void)
 {
     const char *h = getenv("OSD_SHARE_HANG");
     if (!h || !*h) return;
-    while (access(h, F_OK) == 0) usleep(50000);
+    while (access(h, F_OK) == 0 && !test_error()) usleep(50000);
+}
+
+/* An error that says the server is not there (GNOME's shares say EIO at
+ * once; the kernel's NFS and SMB, the rest) */
+static bool server_gone(int err)
+{
+    return err == EIO || err == ENOTCONN || err == EHOSTDOWN || err == EHOSTUNREACH || err == ENETUNREACH ||
+           err == ETIMEDOUT || err == ECONNREFUSED || err == ECONNRESET || err == ECONNABORTED || err == ESTALE;
 }
 
 /* ---- looks on threads of their own */
@@ -114,25 +137,63 @@ void osd_share_defer(const char *path, const char *label, osdo_task_fn work, osd
 
 /* ---- the looks: the share's top folder, stat and one entry read */
 
-struct look { char mnt[PATH_MAX]; };
+struct look { char mnt[PATH_MAX], also[PATH_MAX]; int err; };
+
+static int look_at(const char *path)   /* stat'd, one entry read: 0 or the error */
+{
+    struct stat st;
+    if (stat(path, &st) != 0) return errno;
+    if (!S_ISDIR(st.st_mode)) return 0;
+    DIR *d = opendir(path);
+    if (!d) return errno;
+    errno = 0;
+    int err = !readdir(d) && errno ? errno : 0;
+    closedir(d);
+    return err;
+}
 
 static void look_work(void *arg)
 {
     struct look *l = arg;
-    struct stat st;
-    if (stat(l->mnt, &st) != 0) return;
-    DIR *d = opendir(l->mnt);
-    if (d) { (void)readdir(d); closedir(d); }
+    if (test_error()) { l->err = EIO; return; }
+    l->err = look_at(l->mnt);
+    if (!l->err && l->also[0]) {
+        int e = look_at(l->also);
+        if (e != ENOENT) l->err = e;   /* (gone since: no matter) */
+    }
 }
 
-static void look_done(void *arg)   /* (loop thread) it came back: answering */
+static void not_answering(struct probe *p, int err)   /* (loop thread) */
+{
+    if (p->hung) return;
+    p->hung = true;
+    fprintf(stderr, "osdd: network: %s is not answering%s%s\n", p->mnt, err ? ": " : "", err ? strerror(err) : "");
+    mirror();
+    if (changed_fn) changed_fn(p->mnt, false);
+}
+
+bool osd_share_failed(const char *path, int err)
+{
+    if (!path || !server_gone(err)) return false;
+    for (size_t i = 0; i < npr; i++)
+        if (under(path, pr[i].mnt)) {
+            if (strcmp(path, pr[i].mnt)) snprintf(pr[i].also, sizeof pr[i].also, "%s", path);
+            not_answering(&pr[i], err);
+            return true;
+        }
+    return false;
+}
+
+static void look_done(void *arg)   /* (loop thread) it came back: answering, unless with the server gone */
 {
     struct look *l = arg;
     for (size_t i = 0; i < npr; i++) {
         if (strcmp(pr[i].mnt, l->mnt)) continue;
         pr[i].busy = false;
         pr[i].last = now_ms();
-        if (pr[i].hung) {
+        if (server_gone(l->err)) not_answering(&pr[i], l->err);
+        else if (pr[i].hung) {
+            pr[i].also[0] = 0;
             pr[i].hung = false;
             fprintf(stderr, "osdd: network: %s answers again\n", pr[i].mnt);
             mirror();
@@ -169,16 +230,11 @@ static void on_tick(int fd, short rev, void *arg)
     for (size_t i = 0; i < npr; i++) {
         struct probe *p = &pr[i];
         if (!p->seen) { flipped |= p->hung; continue; }   /* gone (disconnected): forgotten (a look in flight finds none) */
-        if (p->busy && !p->hung && t - p->since > limit_ms) {
-            p->hung = true;
-            flipped = true;
-            fprintf(stderr, "osdd: network: %s is not answering\n", p->mnt);
-            mirror();
-            if (changed_fn) changed_fn(p->mnt, false);
-        }
+        if (p->busy && !p->hung && t - p->since > limit_ms) not_answering(p, 0);
         if (!p->busy && t - p->last >= poll_ms) {
             struct look *l = calloc(1, sizeof *l);
             snprintf(l->mnt, sizeof l->mnt, "%s", p->mnt);
+            snprintf(l->also, sizeof l->also, "%s", p->also);
             p->busy = true;
             p->since = t;
             osd_share_defer(p->mnt, "share look", look_work, look_done, l);
