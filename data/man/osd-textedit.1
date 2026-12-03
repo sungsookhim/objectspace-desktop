@@ -1,0 +1,54 @@
+.\" SPDX-License-Identifier: MIT
+.\" SPDX-FileCopyrightText: 2026 Sungsoo Khim
+.TH OSD-TEXTEDIT 1 "@DATE@" "Objectspace @VERSION@" "User Commands"
+.SH NAME
+osd-textedit \- Objectspace's Text Editor: plain text in UTF-8
+.SH SYNOPSIS
+.B osd-textedit
+.RI [ FILE ]
+.SH DESCRIPTION
+.B osd-textedit
+edits a plain text file in an Objectspace window. A
+.I FILE
+that does not exist yet is made when saved.
+.PP
+Files are read and saved in UTF-8, with the line ends they had (LF or
+CRLF) and a byte order mark if they had one. A file that is not UTF-8 is
+read as Latin-1 and is read-only:
+.B Save as...
+saves a copy in UTF-8. Saving replaces the file in one step and keeps its
+permissions; a link is followed.
+.PP
+When another program changes the file while it is open, the Text Editor
+asks whether to
+.B Reload
+it or
+.B Keep mine
+(saving then replaces the other program's).
+.PP
+Ctrl+Z undoes and Ctrl+Y redoes (typing is undone a run at a time);
+Ctrl+F opens Find and Replace (match case, whole words, backwards; it stays
+open while you work); F3 and Shift+F3 find the next and the one before;
+Ctrl+G goes to a line; Insert types over; Ctrl+Plus and Ctrl+Minus make the
+font bigger and smaller. Lines wrap at the window's edge unless
+.B View, Wrap lines
+is off. Input methods (IBus: Hangul, Anthy, ...) work as in every
+Objectspace text field.
+.PP
+The font is the System's Terminal font until another is chosen
+.RB ( "View, Font..." ,
+a Font Palette name such as 12.Monospace).
+.PP
+At its first start, if it is installed and Objectspace has no program for
+text files of its own yet, it becomes the program Objectspace opens them
+with: in
+.I $XDG_CONFIG_HOME/objectspace-mimeapps.list
+(read in Objectspace's sessions only; GNOME's choice is left as it is).
+.SH FILES
+.TP
+.I $XDG_CONFIG_HOME/objectspace/text-editor.conf
+The font and whether lines wrap.
+.SH SEE ALSO
+.BR osd (1),
+.BR osd-terminal (1),
+.BR osd-iconedit (1)

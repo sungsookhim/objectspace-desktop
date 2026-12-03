@@ -74,6 +74,7 @@ struct ui_dialog {
     ui_dialog_fn fn;
     void *ctx;
     bool done;
+    unsigned keep;            /* (0.9 step 9) buttons that leave it open: bit i, button i */
     int held;                 /* a press in this field: its drag selects (-1: none) */
     char *details;            /* behind the Details disclosure (NULL: none) */
     char **dlines;
@@ -500,6 +501,10 @@ static void destroy_later(void *arg)
 static void finish(ui_dialog *d, int choice)
 {
     if (d->done) return;
+    if (choice >= 0 && choice < 32 && (d->keep >> choice) & 1u) {   /* (Find next: told, still open) */
+        if (d->fn) d->fn(d->ctx, choice);
+        return;
+    }
     d->done = true;
     if (d->fn) d->fn(d->ctx, choice);
     ui_app_post(ui_surface_app(d->win), destroy_later, d);
@@ -737,6 +742,10 @@ void ui_dialog_set_text_end(ui_dialog *d, const char *text)
 
 ui_surface *ui_dialog_surface(ui_dialog *d) { return d->win; }
 void ui_dialog_choose(ui_dialog *d, int choice) { finish(d, choice); }
+
+void ui_dialog_keep_open(ui_dialog *d, unsigned buttons) { if (d) d->keep = buttons; }
+
+void ui_dialog_close(ui_dialog *d) { if (d) finish(d, -1); }
 
 void ui_dialog_set_message(ui_dialog *d, const char *message)
 {

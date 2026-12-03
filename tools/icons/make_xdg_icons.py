@@ -31,6 +31,7 @@ MAP = {
     },
     "apps": {   # (Objectspace's own programs)
         "io.github.sungsookhim.Objectspace.IconEditor": "icon-editor",
+        "io.github.sungsookhim.Objectspace.TextEditor": "text-editor",
     },
     "mimetypes": {
         "application-x-objectspace-icon": "file-image",

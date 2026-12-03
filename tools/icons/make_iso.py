@@ -1319,7 +1319,33 @@ def icon_editor(c):
 SET_F = [("icon-editor", "Icon Editor", icon_editor)]   # (0.9 step 8: the owner chose A of three)
 
 
-SETS = {"A": SET_A, "B": SET_B, "C": SET_C, "D": SET_D, "E": SET_E, "F": SET_F}
+# ---------------------------------------------------------- set G: the Text Editor (0.9 step 9)
+
+def caret(c, y, x, z0, z1, w):
+    """A text cursor (an I-beam) on a page."""
+    c.on_y(y, sq(x - w / 2, x + w / 2, z0, z1), BLUE, edge=False)
+    c.on_y(y, sq(x - w * 2, x + w * 2, z1 - w, z1), BLUE, edge=False)
+    c.on_y(y, sq(x - w * 2, x + w * 2, z0, z0 + w), BLUE, edge=False)
+
+
+def text_editor(c):
+    """The Text Editor: a page of text, the last line half typed, the text cursor after it."""
+    def content(c, y):
+        if c.small:
+            lines(c, y, 46, 92, 15, 7, GREYTEXT)
+            bar(c, y, PX0 + 9, PX0 + 38, 28, 7, GREYTEXT)
+            caret(c, y + 0.1, PX0 + 50, 13, 41, 6)
+        else:
+            lines(c, y, 39, 96, 9, 3.5, GREYTEXT)
+            bar(c, y, PX0 + 9, PX0 + 42, 21, 3.5, GREYTEXT)
+            caret(c, y + 0.1, PX0 + 50, 10, 32, 3.5)
+    page(c, content=content)
+
+
+SET_G = [("text-editor", "Text Editor", text_editor)]   # (0.9 step 9: the owner chose B of three)
+
+
+SETS = {"A": SET_A, "B": SET_B, "C": SET_C, "D": SET_D, "E": SET_E, "F": SET_F, "G": SET_G}
 
 
 def main():

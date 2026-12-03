@@ -333,6 +333,15 @@ $(B)/osd-iconedit: $(UIDEPS) $(ICONEDSRC) gui/iconedit/iconedit_core.h gui/termi
 $(B)/osd-iconedit-asan: $(UIDEPS) $(ICONEDSRC) gui/iconedit/iconedit_core.h
 	$(CC) $(G0FLAGS) $(SAN) $(UIFLAGS) $(ICONEDFLAGS) -o $@ $(UISRC) $(ICONEDSRC) $(UILIBS) $(ICONEDLIBS)
 
+# The Text Editor (0.9 step 9): the toolkit, the scheme and the Terminal
+# font read as Objectspace Terminal reads them.
+TEXTEDSRC := gui/textedit/osd-textedit.c gui/textedit/textedit_core.c gui/terminal/term_setup.c service/cbor.c $(G0)/xdg-shell-protocol.c $(G0)/viewporter-protocol.c $(G0)/xdg-activation-v1-protocol.c $(G0)/text-input-unstable-v3-protocol.c
+$(B)/osd-textedit: $(UIDEPS) $(TEXTEDSRC) gui/textedit/textedit_core.h gui/terminal/term_setup.h
+	$(CC) $(G0FLAGS) $(UIFLAGS) -Igui/textedit -Igui/terminal -o $@ $(UISRC) $(TEXTEDSRC) $(LDFLAGS) $(UILIBS)
+
+$(B)/osd-textedit-asan: $(UIDEPS) $(TEXTEDSRC) gui/textedit/textedit_core.h
+	$(CC) $(G0FLAGS) $(SAN) $(UIFLAGS) -Igui/textedit -Igui/terminal -o $@ $(UISRC) $(TEXTEDSRC) $(UILIBS)
+
 $(TV)/test_term: tests/test_term.c gui/terminal/term_core.c gui/terminal/term_core.h
 	@mkdir -p $(TV)
 	$(CC) $(G0FLAGS) $(SAN) $(UIFLAGS) -Igui/terminal -Itests -o $@ tests/test_term.c gui/terminal/term_core.c $(UILIBS) $(TERMLIBS)
@@ -361,7 +370,7 @@ $(G0)/xdg-output-unstable-v1-protocol.c: $(XOUTXML)
 	wayland-scanner private-code $< $@
 
 # Everything the Objectspace session runs (tools/osd-session): after a pull, make session.
-session: all $(B)/osd-shell $(B)/osd-terminal $(B)/osd-iconedit $(B)/osd-compositor icons
+session: all $(B)/osd-shell $(B)/osd-terminal $(B)/osd-iconedit $(B)/osd-textedit $(B)/osd-compositor icons
 .PHONY: session
 
 compositor: $(B)/osd-compositor $(TV)/ssd-client $(TV)/x11-client
@@ -401,6 +410,10 @@ $(TV)/test_iconedit: tests/test_iconedit.c gui/iconedit/iconedit_core.c gui/icon
 	@mkdir -p $(TV)
 	$(CC) $(G0FLAGS) $(SAN) -Igui/shell -Igui/iconedit -Itests $$(pkg-config --cflags cairo zlib librsvg-2.0) -o $@ tests/test_iconedit.c gui/iconedit/iconedit_core.c gui/shell/osdicon.c $$(pkg-config --libs cairo zlib librsvg-2.0)
 
+$(TV)/test_textedit: tests/test_textedit.c gui/textedit/textedit_core.c gui/textedit/textedit_core.h
+	@mkdir -p $(TV)
+	$(CC) $(G0FLAGS) $(SAN) -Igui/textedit -Itests -o $@ tests/test_textedit.c gui/textedit/textedit_core.c
+
 # Icon themes (roadmap 0.4): Objectspace's isometric set as packages, a theme per
 # variant (tools/icons/make_theme.py, with Pillow: objectspace-flat, the default,
 # and objectspace-outline), and 0.2's pictures as the classic theme (packed by
@@ -426,7 +439,7 @@ $(ICONTHEMES)/.stamp: tools/icons/make_iso.py tools/icons/make_theme.py $(wildca
 	@touch $@
 .PHONY: icons
 
-gui: $(B)/osd-shell $(B)/osd-shell-asan $(B)/osd-terminal $(B)/osd-terminal-asan $(B)/osd-iconedit $(B)/osd-iconedit-asan $(TV)/test_term $(TV)/test_ui_entry $(TV)/test_ui_font $(TV)/test_ui_mouse $(TV)/test_layout $(TV)/test_osdicon $(TV)/test_iconedit $(TV)/test_md5
+gui: $(B)/osd-shell $(B)/osd-shell-asan $(B)/osd-terminal $(B)/osd-terminal-asan $(B)/osd-iconedit $(B)/osd-iconedit-asan $(B)/osd-textedit $(B)/osd-textedit-asan $(TV)/test_term $(TV)/test_ui_entry $(TV)/test_ui_font $(TV)/test_ui_mouse $(TV)/test_layout $(TV)/test_osdicon $(TV)/test_iconedit $(TV)/test_textedit $(TV)/test_md5
 
 # GUI unit tests (need the GUI's -devel packages, unlike make test)
 $(TV)/test_md5: tests/test_md5.c gui/shell/md5.c gui/shell/md5.h
@@ -442,10 +455,11 @@ gui-test: gui
 	$(TV)/test_layout
 	$(TV)/test_osdicon
 	$(TV)/test_iconedit
+	$(TV)/test_textedit
 	$(TV)/test_md5
 
 # The headless compositor tests (tests/comp), one after another.
-COMP_TESTS := background clipboard colour-palette desktop-menu details hatching icon-sizes icons launcher launcher-close menu-emphasis folder-window search-place desktop-status arrange-offer rename-ext activation notify pointer restore schemes search session sounds system-menu themes terminal terminal-programs tray work-area osd-command trays menubar columns column-details pictures suspend screens desktop-screens x11-scale screens-object libadwaita gtk3-theme cursors qt-icons undo drag-chord disk-full find-kinds terminal-settings terminal-colour-drop net-templates frame-styles dialogs look share-hang iconedit
+COMP_TESTS := background clipboard colour-palette desktop-menu details hatching icon-sizes icons launcher launcher-close menu-emphasis folder-window search-place desktop-status arrange-offer rename-ext activation notify pointer restore schemes search session sounds system-menu themes terminal terminal-programs tray work-area osd-command trays menubar columns column-details pictures suspend screens desktop-screens x11-scale screens-object libadwaita gtk3-theme cursors qt-icons undo drag-chord disk-full find-kinds terminal-settings terminal-colour-drop net-templates frame-styles dialogs look share-hang iconedit textedit
 comp-test: session gui compositor
 	@fails=; for t in $(COMP_TESTS); do echo "== $$t"; tests/comp/$$t.sh > $(TV)/comp-$$t.log 2>&1 || fails="$$fails $$t"; \
 	  grep -E "^(ok|FAIL)" $(TV)/comp-$$t.log; done; \
@@ -466,15 +480,15 @@ visual-check: session gui compositor
 # GNOME Shell extension (which then starts osd-shell from the PATH).
 # The commands' long names, links to the short ones (the owner's: osd for
 # ObjectSpaceDesktop): short=long.
-LONGNAMES := osd=objectspace osdctl=objectspace-ctl osd-shell=objectspace-shell osd-terminal=objectspace-terminal osd-iconedit=objectspace-iconedit osd-session=objectspace-session
+LONGNAMES := osd=objectspace osdctl=objectspace-ctl osd-shell=objectspace-shell osd-terminal=objectspace-terminal osd-iconedit=objectspace-iconedit osd-textedit=objectspace-textedit osd-session=objectspace-session
 LONGS := $(foreach p,$(LONGNAMES),$(lastword $(subst =, ,$(p))))
-INSTALLED := $(B)/osdd $(B)/osdctl $(B)/osd $(B)/osd-watchd $(B)/osd-plughost $(B)/osd-shell $(B)/osd-terminal $(B)/osd-iconedit $(B)/osd-compositor
+INSTALLED := $(B)/osdd $(B)/osdctl $(B)/osd $(B)/osd-watchd $(B)/osd-plughost $(B)/osd-shell $(B)/osd-terminal $(B)/osd-iconedit $(B)/osd-textedit $(B)/osd-compositor
 EXT := gnome-extension/objectspace@sungsookhim.github.io
 EXTDIR = $(DATADIR)/gnome-shell/extensions/objectspace@sungsookhim.github.io
 subst = sed -e 's|@BINDIR@|$(BINDIR)|g' -e 's|@LIBEXECDIR@|$(LIBEXECDIR)|g'
 install: $(INSTALLED) icons install-sdk
 	install -d $(DESTDIR)$(BINDIR) $(DESTDIR)$(LIBEXECDIR) $(DESTDIR)$(LIBDIR)/objectspace/plugins
-	install -m 755 $(B)/osd $(B)/osdctl $(B)/osd-shell $(B)/osd-terminal $(B)/osd-iconedit $(DESTDIR)$(BINDIR)/
+	install -m 755 $(B)/osd $(B)/osdctl $(B)/osd-shell $(B)/osd-terminal $(B)/osd-iconedit $(B)/osd-textedit $(DESTDIR)$(BINDIR)/
 	install -m 755 $(B)/osdd $(B)/osd-watchd $(B)/osd-plughost $(B)/osd-compositor $(DESTDIR)$(LIBEXECDIR)/
 	$(subst) tools/osd-session > $(DESTDIR)$(BINDIR)/osd-session && chmod 755 $(DESTDIR)$(BINDIR)/osd-session
 	install -d $(DESTDIR)$(USERUNITDIR) $(DESTDIR)$(SYSTEMUNITDIR) $(DESTDIR)$(DATADIR)/wayland-sessions $(DESTDIR)$(SYSCONFDIR)/pam.d
@@ -484,6 +498,7 @@ install: $(INSTALLED) icons install-sdk
 	install -d $(DESTDIR)$(DATADIR)/applications
 	$(subst) data/io.github.sungsookhim.Objectspace.Terminal.desktop.in > $(DESTDIR)$(DATADIR)/applications/io.github.sungsookhim.Objectspace.Terminal.desktop
 	$(subst) data/io.github.sungsookhim.Objectspace.IconEditor.desktop.in > $(DESTDIR)$(DATADIR)/applications/io.github.sungsookhim.Objectspace.IconEditor.desktop
+	$(subst) data/io.github.sungsookhim.Objectspace.TextEditor.desktop.in > $(DESTDIR)$(DATADIR)/applications/io.github.sungsookhim.Objectspace.TextEditor.desktop
 	install -d $(DESTDIR)$(DATADIR)/mime/packages
 	install -m 644 data/objectspace-mime.xml $(DESTDIR)$(DATADIR)/mime/packages/objectspace.xml
 	install -m 644 data/osd-lock.pam $(DESTDIR)$(SYSCONFDIR)/pam.d/osd-lock
@@ -522,14 +537,14 @@ install-check: $(INSTALLED)
 	tests/install/check.sh
 
 uninstall:
-	rm -f $(addprefix $(DESTDIR)$(BINDIR)/,osd osdctl osd-shell osd-terminal osd-iconedit osd-session $(LONGS))
+	rm -f $(addprefix $(DESTDIR)$(BINDIR)/,osd osdctl osd-shell osd-terminal osd-iconedit osd-textedit osd-session $(LONGS))
 	rm -f $(addprefix $(DESTDIR)$(LIBEXECDIR)/,osdd osd-watchd osd-plughost osd-compositor)
 	rm -f $(DESTDIR)$(USERUNITDIR)/osdd.service $(DESTDIR)$(SYSTEMUNITDIR)/osd-watchd.service
 	rm -f $(DESTDIR)$(DATADIR)/wayland-sessions/objectspace.desktop $(DESTDIR)$(SYSCONFDIR)/pam.d/osd-lock $(DESTDIR)$(DATADIR)/applications/io.github.sungsookhim.Objectspace.Terminal.desktop
-	rm -f $(DESTDIR)$(DATADIR)/applications/io.github.sungsookhim.Objectspace.IconEditor.desktop $(DESTDIR)$(DATADIR)/mime/packages/objectspace.xml
+	rm -f $(DESTDIR)$(DATADIR)/applications/io.github.sungsookhim.Objectspace.IconEditor.desktop $(DESTDIR)$(DATADIR)/applications/io.github.sungsookhim.Objectspace.TextEditor.desktop $(DESTDIR)$(DATADIR)/mime/packages/objectspace.xml
 	rm -rf $(DESTDIR)$(EXTDIR) $(DESTDIR)$(DATADIR)/objectspace/icons $(DESTDIR)$(DATADIR)/objectspace/icon-themes
 	rm -rf $(DESTDIR)$(DATADIR)/objectspace/sdk $(DESTDIR)$(INCLUDEDIR)/objectspace
-	rm -f $(addprefix $(DESTDIR)$(MANDIR)/man1/,osd.1 osdctl.1 osd-shell.1 osd-session.1 osd-terminal.1 osd-iconedit.1 $(addsuffix .1,$(LONGS)))
+	rm -f $(addprefix $(DESTDIR)$(MANDIR)/man1/,osd.1 osdctl.1 osd-shell.1 osd-session.1 osd-terminal.1 osd-iconedit.1 osd-textedit.1 $(addsuffix .1,$(LONGS)))
 	-rmdir $(DESTDIR)$(DATADIR)/objectspace 2>/dev/null
 	-rmdir $(DESTDIR)$(LIBEXECDIR) $(DESTDIR)$(LIBDIR)/objectspace/plugins $(DESTDIR)$(LIBDIR)/objectspace 2>/dev/null
 

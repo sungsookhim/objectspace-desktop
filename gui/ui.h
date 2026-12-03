@@ -664,6 +664,11 @@ ui_surface *ui_dialog_surface(ui_dialog *d);
 /* As if the button were pressed (a time run out: the Screens object's
  * "keep this?"); the message changed (as many lines as it had, or fewer). */
 void ui_dialog_choose(ui_dialog *d, int choice);
+/* (0.9 step 9) Buttons (bit i: button i) that tell fn and leave the dialog
+ * open (Find next); closed by another button, Escape or its owner
+ * (ui_dialog_close: fn told -1). */
+void ui_dialog_keep_open(ui_dialog *d, unsigned buttons);
+void ui_dialog_close(ui_dialog *d);
 void ui_dialog_set_message(ui_dialog *d, const char *message);
 void ui_dialog_key(ui_dialog *d, const ui_key_event *e);   /* as if typed (self-tests) */
 /* (0.9 step 5) Its kind (default AUTO: a question with several buttons or
