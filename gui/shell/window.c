@@ -3,6 +3,7 @@
 /* osd-shell: A folder window: its search field, drawing, layout, pointer and keys, closing. */
 #define _GNU_SOURCE
 #include "shell.h"
+#include "preview.h"
 
 #include <ctype.h>
 
@@ -378,6 +379,7 @@ void win_pointer(ui_surface *s, const ui_pointer_event *e)
     size_t before = ui_container_selected_count(f->cont);
     ui_hit h = ui_frame_hit(s, e->x, e->y);
     if (h == UI_HIT_CLIENT && menubar_pointer(f, e)) return;   /* (its menu bar's) */
+    if ((h == UI_HIT_CLIENT || e->kind != UI_PRESS) && preview_pointer(f, e)) return;   /* (a sound's or video's player, 0.9) */
     bool used = false;
     if (e->kind != UI_PRESS || h != UI_HIT_CLIENT) used = ui_frame_pointer(s, e);
     if (!used && f->find_on && find_pointer(f, e)) return;
@@ -391,7 +393,7 @@ void win_pointer(ui_surface *s, const ui_pointer_event *e)
 void set_view(struct folder *f, ui_view v)
 {
     if (is_columns(f) && v != UI_VIEW_LIST) columns_stop(f);
-    if (f->gallery) { f->gallery = false; ui_container_changed(f->cont, 0, SIZE_MAX); }   /* (another view: not the Gallery) */
+    if (f->gallery) { f->gallery = false; preview_end(f); ui_container_changed(f->cont, 0, SIZE_MAX); }   /* (another view: not the Gallery) */
     if (v == UI_VIEW_TREE) tree_start(f);
     ui_container_set_view(f->cont, v);
     if (v == UI_VIEW_TREE) tree_rebuild(f, f->troot);
@@ -431,6 +433,7 @@ void win_key(ui_surface *s, const ui_key_event *e)
     if ((e->mods & UI_MOD_CTRL) && e->sym == XKB_KEY_3) { set_view(f, UI_VIEW_DETAILS); return; }
     if ((e->mods & UI_MOD_CTRL) && e->sym == XKB_KEY_4) { set_view(f, UI_VIEW_LIST); return; }   /* the Column view */
     if ((e->mods & UI_MOD_CTRL) && e->sym == XKB_KEY_5) { gallery_set(f, true); return; }   /* the Gallery view */
+    if (preview_key(f, e)) return;   /* Space: a sound or video played or paused (0.9) */
     if (columns_key(f, e)) return;   /* (Left, Right between columns; a pane's keys) */
     win_key_on(f, e);
     if (is_columns(f)) columns_follow(f);
@@ -462,6 +465,7 @@ void win_focus(ui_surface *s, bool on)
 
 void free_folder(struct folder *f)
 {
+    preview_end(f);
     if (is_columns(f)) columns_stop(f);   /* (its panes first: they draw in its window) */
     for (struct folder **pp = &folders; *pp; pp = &(*pp)->next)
         if (*pp == f) { *pp = f->next; break; }

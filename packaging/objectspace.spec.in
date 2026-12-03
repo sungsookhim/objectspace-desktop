@@ -48,6 +48,11 @@ BuildRequires:  pkgconfig(zlib)
 BuildRequires:  pkgconfig(librsvg-2.0)
 # Objectspace Terminal (0.4.1)
 BuildRequires:  pkgconfig(vterm)
+# the sound and video preview plug-in (0.9)
+BuildRequires:  pkgconfig(gstreamer-1.0)
+BuildRequires:  pkgconfig(gstreamer-app-1.0)
+BuildRequires:  pkgconfig(gstreamer-video-1.0)
+BuildRequires:  pkgconfig(gstreamer-pbutils-1.0)
 
 # The session: X11 programs, drives, settings shared with GNOME, icons
 # made from SVGs, file types and the icon theme; input methods when installed.
@@ -58,6 +63,9 @@ Requires:       glycin-thumbnailer
 Requires:       dbus
 Requires:       shared-mime-info
 Requires:       adwaita-icon-theme
+# sounds and videos previewed (0.9): GStreamer's playback, and its sound out (pulsesink)
+Requires:       gstreamer1-plugins-base
+Requires:       gstreamer1-plugins-good
 Recommends:     ibus
 Recommends:     %{name}-gnome-shell-extension = %{version}-%{release}
 # Qt programs in the scheme's colours (0.7: its colour schemes for qt6ct, used when installed)
@@ -162,6 +170,9 @@ echo "enable osdd.service" > %{buildroot}%{_userpresetdir}/80-objectspace.preset
 %{_libexecdir}/objectspace/osd-compositor
 %dir %{_libdir}/objectspace
 %dir %{_libdir}/objectspace/plugins
+%dir %{_libdir}/objectspace/plugins/preview
+%{_libdir}/objectspace/plugins/preview/osd-gstreamer.so
+%{_libdir}/objectspace/plugins/preview/osd-gstreamer.preview
 %{_userunitdir}/osdd.service
 %{_userpresetdir}/80-objectspace.preset
 %{_unitdir}/osd-watchd.service

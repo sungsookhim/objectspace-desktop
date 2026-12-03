@@ -7,10 +7,14 @@
  *                     default (shared with GNOME); by the program's name
  *   desktop:MimeType  the types a program's desktop entry opens (its
  *                     Association page; the user's copy of the entry)
+ *   previews          the preview plug-in a file's type is shown with
+ *                     (0.9; previews.list, classes/osd_previews.c); by its
+ *                     name; left out for a type none takes
  * NULL from a get: not kept for this object (the property is left out). */
 #define _GNU_SOURCE
 #include "osdd.h"
 #include "osd_props.h"
+#include "osd_previews.h"
 
 static const char *file_of(osdo_object *o)
 {
@@ -88,13 +92,74 @@ bool mimeapps_set(const char *mime, const char *name)
     return ok;
 }
 
+/* ---- previews: the preview plug-in for a type, by its name */
+
+/* (NULL: none takes the type) */
+static char *previews_options(const char *mime)
+{
+    osd_preview_kind k[16];
+    int n = osd_previews_list(k, 16);
+    char out[2048];
+    int len = snprintf(out, sizeof out, "%s", OSD_PREVIEW_NONE), takers = 0;
+    for (int i = 0; i < n; i++)
+        if (osd_preview_takes(&k[i], mime) && len < (int)sizeof out - 2) {
+            len += snprintf(out + len, sizeof out - (size_t)len, ",%s", k[i].name);
+            takers++;
+        }
+    return takers ? strdup(out) : NULL;
+}
+
+/* the one it is shown with: chosen, else the first that takes it */
+static char *previews_get(const char *mime)
+{
+    osd_preview_kind k;
+    if (osd_preview_for(mime, &k)) return strdup(k.name);
+    char *o = previews_options(mime);
+    if (!o) return NULL;
+    free(o);
+    return strdup(OSD_PREVIEW_NONE);
+}
+
+static bool previews_set(const char *mime, const char *name)
+{
+    if (!strcmp(name, OSD_PREVIEW_NONE)) return osd_preview_choose(mime, "none");
+    osd_preview_kind k[16];
+    int n = osd_previews_list(k, 16);
+    for (int i = 0; i < n; i++)
+        if (!strcmp(k[i].name, name) && osd_preview_takes(&k[i], mime)) return osd_preview_choose(mime, k[i].id);
+    return false;
+}
+
+bool backing_by_type(const char *backing) { return !strcmp(backing, "mimeapps") || !strcmp(backing, "previews"); }
+
+char *backing_type_get(const char *backing, const char *mime)
+{
+    if (!strcmp(backing, "mimeapps")) return mimeapps_get(mime);
+    if (!strcmp(backing, "previews")) return previews_get(mime);
+    return NULL;
+}
+
+char *backing_type_options(const char *backing, const char *mime)
+{
+    if (!strcmp(backing, "mimeapps")) return mimeapps_options(mime);
+    if (!strcmp(backing, "previews")) return previews_options(mime);
+    return NULL;
+}
+
+bool backing_type_set(const char *backing, const char *mime, const char *v)
+{
+    if (!strcmp(backing, "mimeapps")) return mimeapps_set(mime, v);
+    if (!strcmp(backing, "previews")) return previews_set(mime, v);
+    return false;
+}
+
 /* ---- the hooks (osd_props.h) */
 
 static char *backing_get(osdo_object *o, const osdo_property_def *p)
 {
-    if (!strcmp(p->backing, "mimeapps")) {
+    if (backing_by_type(p->backing)) {
         char *m = file_of(o) ? type_of(o) : NULL;
-        char *v = m ? mimeapps_get(m) : NULL;
+        char *v = m ? backing_type_get(p->backing, m) : NULL;
         free(m);
         return v;
     }
@@ -111,9 +176,9 @@ static char *backing_get(osdo_object *o, const osdo_property_def *p)
 
 static bool backing_set(osdo_object *o, const osdo_property_def *p, const char *v)
 {
-    if (!strcmp(p->backing, "mimeapps")) {
+    if (backing_by_type(p->backing)) {
         char *m = file_of(o) ? type_of(o) : NULL;
-        bool ok = m && mimeapps_set(m, v);
+        bool ok = m && backing_type_set(p->backing, m, v);
         free(m);
         return ok;
     }
@@ -126,9 +191,9 @@ static bool backing_set(osdo_object *o, const osdo_property_def *p, const char *
 
 static char *backing_options(osdo_object *o, const osdo_property_def *p)
 {
-    if (strcmp(p->backing, "mimeapps")) return NULL;
+    if (!backing_by_type(p->backing)) return NULL;
     char *m = file_of(o) ? type_of(o) : NULL;
-    char *v = m ? mimeapps_options(m) : NULL;
+    char *v = m ? backing_type_options(p->backing, m) : NULL;
     free(m);
     return v;
 }

@@ -16,6 +16,9 @@ classoverride osdclsQueryTitle
 # GNOME (object-properties-design.md 2.6); for all files of its type through
 # Class... (type:MIME).
 property open_with : choice page Association label "Opens with" backing mimeapps
+# The preview plug-in its type is shown with (0.9; sdk/osd_preview.h): one
+# of those that take it, or none (its picture); left out for a type none takes.
+property preview_with : choice page Association label "Preview with" backing previews
 # Its type (0.8; OS/2's .TYPE): shown with where it comes from; set on the
 # file (user.mime_type, which other programs read too), or taken off.
 method osdQueryTypeShown() -> string

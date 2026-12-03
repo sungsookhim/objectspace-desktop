@@ -31,6 +31,8 @@ want='./etc/pam.d/osd-lock
 ./usr/libexec/objectspace/osdd
 ./usr/libexec/objectspace/osd-plughost
 ./usr/libexec/objectspace/osd-watchd
+./usr/lib64/objectspace/plugins/preview/osd-gstreamer.preview
+./usr/lib64/objectspace/plugins/preview/osd-gstreamer.so
 ./usr/share/gnome-shell/extensions/objectspace@sungsookhim.github.io/extension.js
 ./usr/share/gnome-shell/extensions/objectspace@sungsookhim.github.io/metadata.json
 ./usr/share/gnome-shell/extensions/objectspace@sungsookhim.github.io/schemas/gschemas.compiled
@@ -67,7 +69,7 @@ C="$R/usr/share/icons/Objectspace"
 [ -f "$C/index.theme" ] && [ -f "$C/cursors/default" ] && [ -f "$C/cursors/wait" ] && [ "$(readlink "$C/cursors/left_ptr")" = default ] ||
     { echo "FAIL: the cursor theme Objectspace"; exit 1; }
 echo "ok   the cursor theme (Objectspace: its pointers, the other names linked)"
-for f in include/objectspace/osdo.h include/objectspace/osd_classes.h include/objectspace/OsdObject.h include/objectspace/OsdDataFile.h \
+for f in include/objectspace/osdo.h include/objectspace/osd_preview.h include/objectspace/osd_classes.h include/objectspace/OsdObject.h include/objectspace/OsdDataFile.h \
          share/objectspace/sdk/osdc.py share/objectspace/sdk/README.md share/objectspace/sdk/classes/OsdObject.osdi share/objectspace/sdk/sample/Makefile; do
     [ -f "$R/usr/$f" ] || { echo "FAIL: the SDK: $f"; exit 1; }
 done

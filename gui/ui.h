@@ -801,6 +801,7 @@ bool ui_container_pointer(ui_container *c, const ui_pointer_event *e);
 bool ui_container_key(ui_container *c, const ui_key_event *e);
 /* Forget what was typed (type-ahead), as a pause does. */
 void ui_container_typeahead_reset(ui_container *c);
+bool ui_container_typing(ui_container *c);   /* a name being typed (type-ahead, within its second) */
 void ui_container_set_view(ui_container *c, ui_view v);
 ui_view ui_container_view(ui_container *c);
 /* Whether it has the keyboard (its cursor is drawn); a new one has. */

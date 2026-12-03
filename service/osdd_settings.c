@@ -85,7 +85,7 @@ void field_origin(void *ctx, const char *key, bool *own, char *from, size_t fn)
     const osdo_property_def *p = o ? osdo_find_property(o->cls, key, NULL) : NULL;
     if (!p || p->get || (p->flags & OSDO_P_READONLY)) return;
     if (p->backing) {   /* kept where Linux keeps it */
-        snprintf(from, fn, "%s", !strcmp(p->backing, "mimeapps") ? "shared with GNOME" : "its desktop entry");
+        snprintf(from, fn, "%s", !strcmp(p->backing, "mimeapps") ? "shared with GNOME" : !strcmp(p->backing, "previews") ? "for its type" : "its desktop entry");
         return;
     }
     char origin[160];

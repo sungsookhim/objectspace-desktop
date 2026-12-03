@@ -260,11 +260,15 @@ static void reply_text(struct client *c, int64_t id, const char *v)
     cb_free(&b);
 }
 
-/* A backed property for a scope: mimeapps for one type (not a kind like
- * image/\*, nor a class: no one type). */
+/* A backed property for a scope: one kept per type (mimeapps, previews)
+ * for one type (not a kind like image/\*, nor a class: no one type), and
+ * for that type at all (a preview plug-in takes it). */
 static bool scope_backed(const osdo_property_def *p, const char *target)
 {
-    return p->backing && !strcmp(p->backing, "mimeapps") && !strncmp(target, "type:", 5) && !strstr(target, "/*");
+    if (!p->backing || !backing_by_type(p->backing) || strncmp(target, "type:", 5) || strstr(target, "/*")) return false;
+    char *o = backing_type_options(p->backing, target + 5);
+    free(o);
+    return o != NULL;
 }
 
 /* its value: the scope's own, else the scopes above it, else the default */
@@ -272,7 +276,8 @@ static char *scope_value(const osdo_class *cls, const char *target, const osdo_p
 {
     if (p->backing) {   /* where Linux keeps it */
         snprintf(origin, on, "backing");
-        return scope_backed(p, target) ? mimeapps_get(target + 5) : strdup("");
+        char *v = scope_backed(p, target) ? backing_type_get(p->backing, target + 5) : NULL;
+        return v ? v : strdup("");
     }
     char sc[MAX_SCOPES][160];
     const char *mime = !strncmp(target, "type:", 5) ? target + 5 : NULL;
@@ -301,7 +306,7 @@ static bool scope_has(const osdo_property_def *p, const char *target)
 /* A choice's options for a scope (a type's programs: mimeapps). Caller frees. */
 static char *scope_choices(const osdo_property_def *p, const char *target)
 {
-    if (scope_backed(p, target)) return mimeapps_options(target + 5);
+    if (scope_backed(p, target)) return backing_type_options(p->backing, target + 5);
     return p->choices ? strdup(p->choices) : NULL;
 }
 
@@ -318,7 +323,7 @@ static char *scope_canonical(const osdo_property_def *p, const char *target, con
 /* Stores (value NULL: removes) a scope's value: in Linux's place for a backed one. 0 or -1. */
 static int scope_store(const osdo_class *cls, const char *target, const osdo_property_def *p, const char *value)
 {
-    if (p->backing) return value && scope_backed(p, target) && mimeapps_set(target + 5, value) ? 0 : -1;
+    if (p->backing) return value && scope_backed(p, target) && backing_type_set(p->backing, target + 5, value) ? 0 : -1;
     return osd_defaults_set(target, osd_prop_store(cls, p->name), p->name, value);
 }
 

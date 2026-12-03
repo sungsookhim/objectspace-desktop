@@ -105,9 +105,9 @@ $(B)/osdd: $(SERVICE) $(RUNTIME) $(GEN)/.stamp $(wildcard service/*.h classes/*.
 	@mkdir -p $(B)
 	$(CC) $(CFLAGS) $(SAN) $(INC) -rdynamic -o $@ $(SERVICE) $(RUNTIME) $(CLASSES) $(LDFLAGS) -lsqlite3 -ldl -lpthread -lsystemd
 
-$(B)/osd-plughost: service/plughost.c service/cbor.c $(RUNTIME) $(GEN)/.stamp $(wildcard classes/*.c classes/*.h)
+$(B)/osd-plughost: service/plughost.c sdk/osd_preview.h service/cbor.c $(RUNTIME) $(GEN)/.stamp $(wildcard classes/*.c classes/*.h)
 	@mkdir -p $(B)
-	$(CC) $(CFLAGS) $(SAN) $(INC) -rdynamic -o $@ service/plughost.c service/cbor.c $(RUNTIME) $(CLASSES) $(LDFLAGS) -ldl -lpthread
+	$(CC) $(CFLAGS) $(SAN) $(INC) -Isdk -rdynamic -o $@ service/plughost.c service/cbor.c $(RUNTIME) $(CLASSES) $(LDFLAGS) -ldl -lpthread
 
 $(B)/osd-watchd: service/watchd.c service/cbor.c service/cbor.h
 	@mkdir -p $(B)
@@ -297,10 +297,10 @@ g0: $(G0)/folderview $(G0)/soundlat
 # The GUI: the widget set (gui/ui_*.c) and osd-shell. Optimised for timing; the
 # -asan build is for finding memory errors.
 UISRC   := gui/ui_app.c gui/ui_draw.c gui/ui_damage.c gui/ui_frame.c gui/ui_framepaint.c gui/ui_menu.c gui/ui_menupaint.c gui/ui_container.c gui/ui_layer.c gui/ui_entry.c gui/ui_mouse.c gui/ui_notebook.c gui/ui_dnd.c gui/ui_dialog.c gui/ui_textinput.c gui/ui_ibus.c gui/ui_a11y.c $(G0)/cursor-shape-v1-protocol.c $(G0)/tablet-v2-protocol.c
-SHELLSRC := gui/shell/osd-shell.c gui/shell/folderwin.c gui/shell/tree.c gui/shell/iconview.c gui/shell/properties.c gui/shell/menus.c gui/shell/dnd.c gui/shell/jobs.c gui/shell/window.c gui/shell/selftest.c gui/shell/setup.c gui/shell/desktop.c gui/shell/svc.c gui/shell/layout.c gui/shell/wallpaper.c gui/shell/events.c gui/shell/sound.c gui/shell/gnome.c gui/shell/winlist.c gui/shell/launcher.c gui/shell/session.c gui/shell/thebar.c gui/shell/trays.c gui/shell/menubar.c gui/shell/columns.c gui/shell/thumbs.c gui/shell/md5.c gui/shell/gallery.c gui/shell/notify.c gui/shell/messages.c gui/shell/tray.c gui/shell/findwin.c gui/shell/icons.c gui/shell/appicons.c gui/shell/iconpick.c gui/shell/filepick.c gui/shell/apppick.c gui/shell/fontpal.c gui/shell/colorpal.c gui/shell/screens.c gui/shell/netconnect.c gui/shell/progress.c gui/shell/undo.c gui/shell/gtktheme.c gui/shell/workarea.c gui/shell/objmenu.c gui/shell/tooltip.c gui/shell/mime.c gui/shell/osdicon.c classes/osd_magic.c classes/osd_themes.c service/cbor.c $(G0)/xdg-shell-protocol.c $(G0)/viewporter-protocol.c $(G0)/xdg-activation-v1-protocol.c $(G0)/text-input-unstable-v3-protocol.c
+SHELLSRC := gui/shell/osd-shell.c gui/shell/folderwin.c gui/shell/tree.c gui/shell/iconview.c gui/shell/properties.c gui/shell/menus.c gui/shell/dnd.c gui/shell/jobs.c gui/shell/window.c gui/shell/selftest.c gui/shell/setup.c gui/shell/desktop.c gui/shell/svc.c gui/shell/layout.c gui/shell/wallpaper.c gui/shell/events.c gui/shell/sound.c gui/shell/gnome.c gui/shell/winlist.c gui/shell/launcher.c gui/shell/session.c gui/shell/thebar.c gui/shell/trays.c gui/shell/menubar.c gui/shell/columns.c gui/shell/thumbs.c gui/shell/md5.c gui/shell/gallery.c gui/shell/notify.c gui/shell/messages.c gui/shell/tray.c gui/shell/findwin.c gui/shell/icons.c gui/shell/appicons.c gui/shell/iconpick.c gui/shell/filepick.c gui/shell/apppick.c gui/shell/fontpal.c gui/shell/colorpal.c gui/shell/screens.c gui/shell/netconnect.c gui/shell/progress.c gui/shell/undo.c gui/shell/gtktheme.c gui/shell/workarea.c gui/shell/objmenu.c gui/shell/tooltip.c gui/shell/mime.c gui/shell/osdicon.c gui/shell/preview.c gui/shell/preview_proc.c classes/osd_magic.c classes/osd_themes.c classes/osd_previews.c service/cbor.c $(G0)/xdg-shell-protocol.c $(G0)/viewporter-protocol.c $(G0)/xdg-activation-v1-protocol.c $(G0)/text-input-unstable-v3-protocol.c
 UIPKG   := cairo harfbuzz freetype2 fontconfig wayland-client wayland-cursor xkbcommon libsystemd
 UIDEPS  := $(UISRC) $(SHELLSRC) $(wildcard gui/*.h gui/shell/*.h) classes/osd_menu_ids.h $(G0)/cursor-shape-v1-client-protocol.h $(G0)/xdg-shell-client-protocol.h $(G0)/viewporter-client-protocol.h $(G0)/xdg-activation-v1-client-protocol.h $(G0)/text-input-unstable-v3-client-protocol.h
-UIFLAGS = -Igui -Igui/shell -Iservice -Iclasses -I$(G0) $(shell pkg-config --cflags $(UIPKG))
+UIFLAGS = -Igui -Igui/shell -Iservice -Iclasses -I$(G0) -DOSD_LIBEXECDIR='"$(LIBEXECDIR)"' $(shell pkg-config --cflags $(UIPKG))
 UILIBS  = $(shell pkg-config --libs $(UIPKG)) -lpthread -lm
 # Sounds: PipeWire, and libsndfile when installed (Ogg, FLAC; else WAV only).
 SNDFILE := $(shell pkg-config --exists sndfile 2>/dev/null && echo sndfile)
@@ -370,7 +370,7 @@ $(G0)/xdg-output-unstable-v1-protocol.c: $(XOUTXML)
 	wayland-scanner private-code $< $@
 
 # Everything the Objectspace session runs (tools/osd-session): after a pull, make session.
-session: all $(B)/osd-shell $(B)/osd-terminal $(B)/osd-iconedit $(B)/osd-textedit $(B)/osd-compositor icons
+session: all $(B)/osd-shell $(B)/osd-terminal $(B)/osd-iconedit $(B)/osd-textedit $(B)/osd-compositor icons previews
 .PHONY: session
 
 compositor: $(B)/osd-compositor $(TV)/ssd-client $(TV)/x11-client
@@ -439,9 +439,31 @@ $(ICONTHEMES)/.stamp: tools/icons/make_iso.py tools/icons/make_theme.py $(wildca
 	@touch $@
 .PHONY: icons
 
-gui: $(B)/osd-shell $(B)/osd-shell-asan $(B)/osd-terminal $(B)/osd-terminal-asan $(B)/osd-iconedit $(B)/osd-iconedit-asan $(B)/osd-textedit $(B)/osd-textedit-asan $(TV)/test_term $(TV)/test_ui_entry $(TV)/test_ui_font $(TV)/test_ui_mouse $(TV)/test_layout $(TV)/test_osdicon $(TV)/test_iconedit $(TV)/test_textedit $(TV)/test_md5
+gui: previews $(TV)/test_preview $(B)/osd-shell $(B)/osd-shell-asan $(B)/osd-terminal $(B)/osd-terminal-asan $(B)/osd-iconedit $(B)/osd-iconedit-asan $(B)/osd-textedit $(B)/osd-textedit-asan $(TV)/test_term $(TV)/test_ui_entry $(TV)/test_ui_font $(TV)/test_ui_mouse $(TV)/test_layout $(TV)/test_osdicon $(TV)/test_iconedit $(TV)/test_textedit $(TV)/test_md5
 
 # GUI unit tests (need the GUI's -devel packages, unlike make test)
+
+# Preview plug-ins (0.9 step 10; sdk/osd_preview.h): sound and video through
+# GStreamer, beside the programs (build/preview: a build's own, found as the
+# installed ones are), and the tests' plug-in.
+GSTPKG := gstreamer-1.0 gstreamer-app-1.0 gstreamer-video-1.0 gstreamer-pbutils-1.0
+previews: $(B)/preview/osd-gstreamer.so $(B)/preview/osd-gstreamer.preview $(TV)/preview/tpreview.so $(TV)/preview/tpreview.preview
+.PHONY: previews
+$(B)/preview/osd-gstreamer.so: plugins/preview/osd-gstreamer.c sdk/osd_preview.h
+	@mkdir -p $(B)/preview
+	$(CC) $(G0FLAGS) -fPIC -shared -Isdk $$(pkg-config --cflags $(GSTPKG)) -o $@ plugins/preview/osd-gstreamer.c $$(pkg-config --libs $(GSTPKG)) -lpthread
+$(B)/preview/osd-gstreamer.preview: plugins/preview/osd-gstreamer.preview
+	@mkdir -p $(B)/preview
+	cp $< $@
+$(TV)/preview/tpreview.so: tests/plugins/tpreview.c sdk/osd_preview.h
+	@mkdir -p $(TV)/preview
+	$(CC) $(G0FLAGS) -fPIC -shared -Isdk -o $@ tests/plugins/tpreview.c -lpthread
+$(TV)/preview/tpreview.preview: tests/plugins/tpreview.preview
+	@mkdir -p $(TV)/preview
+	cp $< $@
+$(TV)/test_preview: tests/test_preview.c gui/shell/preview_proc.c gui/shell/preview_proc.h classes/osd_previews.c classes/osd_previews.h
+	@mkdir -p $(TV)
+	$(CC) $(G0FLAGS) $(SAN) -Igui/shell -Iclasses -Itests -o $@ tests/test_preview.c gui/shell/preview_proc.c classes/osd_previews.c
 $(TV)/test_md5: tests/test_md5.c gui/shell/md5.c gui/shell/md5.h
 	@mkdir -p $(TV)
 	$(CC) $(G0FLAGS) $(SAN) -Igui/shell -Itests -o $@ tests/test_md5.c gui/shell/md5.c
@@ -456,10 +478,11 @@ gui-test: gui
 	$(TV)/test_osdicon
 	$(TV)/test_iconedit
 	$(TV)/test_textedit
+	$(TV)/test_preview $(B)/osd-plughost $(TV)/preview/tpreview.so $(B)/preview/osd-gstreamer.so
 	$(TV)/test_md5
 
 # The headless compositor tests (tests/comp), one after another.
-COMP_TESTS := background clipboard colour-palette desktop-menu details hatching icon-sizes icons launcher launcher-close menu-emphasis folder-window search-place desktop-status arrange-offer rename-ext activation notify pointer restore schemes search session sounds system-menu themes terminal terminal-programs tray work-area osd-command trays menubar columns column-details pictures suspend screens desktop-screens x11-scale screens-object libadwaita gtk3-theme cursors qt-icons undo drag-chord disk-full find-kinds terminal-settings terminal-colour-drop net-templates frame-styles dialogs look share-hang iconedit textedit
+COMP_TESTS := background clipboard colour-palette desktop-menu details hatching icon-sizes icons launcher launcher-close menu-emphasis folder-window search-place desktop-status arrange-offer rename-ext activation notify pointer restore schemes search session sounds system-menu themes terminal terminal-programs tray work-area osd-command trays menubar columns column-details pictures suspend screens desktop-screens x11-scale screens-object libadwaita gtk3-theme cursors qt-icons undo drag-chord disk-full find-kinds terminal-settings terminal-colour-drop net-templates frame-styles dialogs look share-hang iconedit textedit preview
 comp-test: session gui compositor
 	@fails=; for t in $(COMP_TESTS); do echo "== $$t"; tests/comp/$$t.sh > $(TV)/comp-$$t.log 2>&1 || fails="$$fails $$t"; \
 	  grep -E "^(ok|FAIL)" $(TV)/comp-$$t.log; done; \
@@ -482,7 +505,7 @@ visual-check: session gui compositor
 # ObjectSpaceDesktop): short=long.
 LONGNAMES := osd=objectspace osdctl=objectspace-ctl osd-shell=objectspace-shell osd-terminal=objectspace-terminal osd-iconedit=objectspace-iconedit osd-textedit=objectspace-textedit osd-session=objectspace-session
 LONGS := $(foreach p,$(LONGNAMES),$(lastword $(subst =, ,$(p))))
-INSTALLED := $(B)/osdd $(B)/osdctl $(B)/osd $(B)/osd-watchd $(B)/osd-plughost $(B)/osd-shell $(B)/osd-terminal $(B)/osd-iconedit $(B)/osd-textedit $(B)/osd-compositor
+INSTALLED := $(B)/osdd $(B)/osdctl $(B)/osd $(B)/osd-watchd $(B)/osd-plughost $(B)/osd-shell $(B)/osd-terminal $(B)/osd-iconedit $(B)/osd-textedit $(B)/osd-compositor $(B)/preview/osd-gstreamer.so $(B)/preview/osd-gstreamer.preview
 EXT := gnome-extension/objectspace@sungsookhim.github.io
 EXTDIR = $(DATADIR)/gnome-shell/extensions/objectspace@sungsookhim.github.io
 subst = sed -e 's|@BINDIR@|$(BINDIR)|g' -e 's|@LIBEXECDIR@|$(LIBEXECDIR)|g'
@@ -490,6 +513,9 @@ install: $(INSTALLED) icons install-sdk
 	install -d $(DESTDIR)$(BINDIR) $(DESTDIR)$(LIBEXECDIR) $(DESTDIR)$(LIBDIR)/objectspace/plugins
 	install -m 755 $(B)/osd $(B)/osdctl $(B)/osd-shell $(B)/osd-terminal $(B)/osd-iconedit $(B)/osd-textedit $(DESTDIR)$(BINDIR)/
 	install -m 755 $(B)/osdd $(B)/osd-watchd $(B)/osd-plughost $(B)/osd-compositor $(DESTDIR)$(LIBEXECDIR)/
+	install -d $(DESTDIR)$(LIBDIR)/objectspace/plugins/preview
+	install -m 755 $(B)/preview/osd-gstreamer.so $(DESTDIR)$(LIBDIR)/objectspace/plugins/preview/
+	install -m 644 $(B)/preview/osd-gstreamer.preview $(DESTDIR)$(LIBDIR)/objectspace/plugins/preview/
 	$(subst) tools/osd-session > $(DESTDIR)$(BINDIR)/osd-session && chmod 755 $(DESTDIR)$(BINDIR)/osd-session
 	install -d $(DESTDIR)$(USERUNITDIR) $(DESTDIR)$(SYSTEMUNITDIR) $(DESTDIR)$(DATADIR)/wayland-sessions $(DESTDIR)$(SYSCONFDIR)/pam.d
 	$(subst) data/osdd.service.in > $(DESTDIR)$(USERUNITDIR)/osdd.service
@@ -525,7 +551,7 @@ install: $(INSTALLED) icons install-sdk
 install-sdk: $(GEN)/.stamp
 	install -d $(DESTDIR)$(INCLUDEDIR)/objectspace $(DESTDIR)$(DATADIR)/objectspace/sdk/classes $(DESTDIR)$(DATADIR)/objectspace/sdk/sample
 	install -m 644 runtime/include/osdo.h classes/osd_classes.h classes/osd_state.h classes/osd_props.h \
-	    service/attrs.h $(GEN)/*.h $(DESTDIR)$(INCLUDEDIR)/objectspace/
+	    service/attrs.h sdk/osd_preview.h $(GEN)/*.h $(DESTDIR)$(INCLUDEDIR)/objectspace/
 	install -m 644 classes/*.osdi $(DESTDIR)$(DATADIR)/objectspace/sdk/classes/
 	install -m 755 tools/osdc.py $(DESTDIR)$(DATADIR)/objectspace/sdk/
 	install -m 644 sdk/README.md $(DESTDIR)$(DATADIR)/objectspace/sdk/
@@ -546,7 +572,8 @@ uninstall:
 	rm -rf $(DESTDIR)$(DATADIR)/objectspace/sdk $(DESTDIR)$(INCLUDEDIR)/objectspace
 	rm -f $(addprefix $(DESTDIR)$(MANDIR)/man1/,osd.1 osdctl.1 osd-shell.1 osd-session.1 osd-terminal.1 osd-iconedit.1 osd-textedit.1 $(addsuffix .1,$(LONGS)))
 	-rmdir $(DESTDIR)$(DATADIR)/objectspace 2>/dev/null
-	-rmdir $(DESTDIR)$(LIBEXECDIR) $(DESTDIR)$(LIBDIR)/objectspace/plugins $(DESTDIR)$(LIBDIR)/objectspace 2>/dev/null
+	rm -f $(addprefix $(DESTDIR)$(LIBDIR)/objectspace/plugins/preview/,osd-gstreamer.so osd-gstreamer.preview)
+	-rmdir $(DESTDIR)$(LIBEXECDIR) $(DESTDIR)$(LIBDIR)/objectspace/plugins/preview $(DESTDIR)$(LIBDIR)/objectspace/plugins $(DESTDIR)$(LIBDIR)/objectspace 2>/dev/null
 
 clean:
 	rm -rf $(GEN) $(B)/gen-* $(TV)

@@ -41,3 +41,40 @@ classoverride osdclsQueryTitle
   interfaces are in `classes/` here.
 
 The sample (`sample/`) is a complete plug-in: `make OSD_SDK=.. OSD_INC=...`.
+
+## Preview plug-ins (0.9)
+
+A second kind: a plug-in that plays or shows a file where Objectspace
+previews it (the Column view's details and the Gallery view's big one), in
+place of its picture. Objectspace's own plays sounds and videos through
+GStreamer (`osd-gstreamer`).
+
+It is a shared library and a description beside it, in
+`~/.config/objectspace/plugins/preview/` (or the installed folder,
+`/usr/lib64/objectspace/plugins/preview/`):
+
+```
+# MyViewer.preview
+[Preview]
+Name=My viewer
+Types=application/x-my-format;image/x-other
+```
+
+The library exports `osd_preview_v1` (`osd_preview.h`, installed with the
+headers): `open()` with the file's path and the room it has, then `play()`,
+`pause()`, `seek()` and `close()` as the user asks. It sends pictures with
+`osd_preview_frame()` (32-bit BGRx), where it is with `osd_preview_state()`,
+facts shown among the file's details with `osd_preview_info()` (`length`),
+and `osd_preview_failed()` when it cannot go on. Nothing plays until
+`play()`: `open()` shows the file's first picture.
+
+```
+cc -fPIC -shared -I/usr/include/objectspace -o MyViewer.so MyViewer.c
+```
+
+Each file shown gets a process of its own (`osd-plughost --preview`),
+sandboxed: no network; it can read the system's libraries, its own folder
+and the one file, and write only its data folder (`$OSD_PREVIEW_DATA`).
+If it crashes, the file's own picture comes back, with "Not played".
+Which one previews a type (the first installed that takes it, or none) is
+chosen on the type's **Association** page, **Preview with**.

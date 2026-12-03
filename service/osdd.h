@@ -398,6 +398,13 @@ void backing_init(void);
 char *mimeapps_options(const char *mime);
 char *mimeapps_get(const char *mime);
 bool mimeapps_set(const char *mime, const char *name);
+/* A property kept per file type (mimeapps, previews): whether the backing
+ * is one; its value, options (caller frees; NULL: none for this type) and
+ * setting, for a type. */
+bool backing_by_type(const char *backing);
+char *backing_type_get(const char *backing, const char *mime);
+char *backing_type_options(const char *backing, const char *mime);
+bool backing_type_set(const char *backing, const char *mime, const char *v);
 /* A setup string ("key=value;...") applied to o, in order; false (and why
  * in err) at the first refused. */
 bool apply_setup(osdo_object *o, const char *setup, char *err, size_t en);

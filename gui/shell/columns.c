@@ -18,6 +18,7 @@
  */
 #define _GNU_SOURCE
 #include "shell.h"
+#include "preview.h"
 
 #include <grp.h>
 #include <math.h>
@@ -150,6 +151,7 @@ void columns_start(struct folder *f)
 
 void columns_stop(struct folder *f)
 {
+    preview_end(f);
     close_after(f, 0);
     f->col_file[0] = 0;
     f->col_focus = 0;
@@ -317,8 +319,12 @@ static void draw_details(struct folder *f, cairo_t *cr, ui_rect r)
     if (!rw) return;
     const char *path = f->col_file;
     /* the lines beneath: their labels and values */
-    char size[64], date[64], type[64], vals[3 + NMORE][PATH_MAX];
-    const char *labels[3 + NMORE];
+    char size[64], date[64], type[64], vals[4 + NMORE][PATH_MAX];
+    const char *labels[4 + NMORE];
+    /* a sound or a video: its preview plug-in's (0.9), its length among the lines */
+    double sc = ui_surface_scale(f->win);
+    bool pv = rw->kind == UI_KIND_FILE && path[0] == '/' && preview_begin(f, path, rw->mtime, (int)((r.w - 24) * sc), (int)((r.w - 24) * sc));
+    const char *length = pv ? preview_length(f) : NULL;
     int nl = 0;
     if (rw->size >= 1024 * 1024) snprintf(size, sizeof size, "%.1f MB", rw->size / 1048576.0);
     else if (rw->size >= 1024) snprintf(size, sizeof size, "%.1f KB", rw->size / 1024.0);
@@ -328,6 +334,7 @@ static void draw_details(struct folder *f, cairo_t *cr, ui_rect r)
     snprintf(type, sizeof type, "%s", rw->kind == UI_KIND_PROGRAM ? "Program" : dot && dot != rw->name ? dot + 1 : "File");
     labels[nl] = "Size"; snprintf(vals[nl++], PATH_MAX, "%s", size);
     labels[nl] = "Type"; snprintf(vals[nl++], PATH_MAX, "%s", type);
+    if (length) { labels[nl] = "Length"; snprintf(vals[nl++], PATH_MAX, "%s", length); }
     labels[nl] = "Last write"; snprintf(vals[nl++], PATH_MAX, "%s", date);
     if (f->col_details) {
         struct statx sx = { 0 };
@@ -335,15 +342,18 @@ static void draw_details(struct folder *f, cairo_t *cr, ui_rect r)
         for (int j = 0; j < NMORE; j++)
             if ((f->col_details & (1u << j)) && more_value(j, path, rw, &sx, have, vals[nl], PATH_MAX)) labels[nl++] = more[j].label;
     }
-    double lh = ui_font_line_h(UI_FONT_REGULAR) + 2, text_h = lh + 6 + nl * lh + 16;
+    double lh = ui_font_line_h(UI_FONT_REGULAR) + 2, text_h = lh + 6 + nl * lh + 16 + (pv ? PREVIEW_BAR_H + 8 : 0);
     /* the picture or icon: the room above them, the column's width */
     ui_rect pic = { r.x + 12, r.y + 16, r.w - 24, r.h - 16 - 14 - text_h };
     if (pic.h > pic.w) pic.h = pic.w;   /* (a square at most: the text close beneath) */
     if (pic.h < 48) pic.h = 48;
-    double sc = ui_surface_scale(f->win), drawn = pic.h;
+    double drawn = pic.h;
     int want = (int)(fmax(pic.w, pic.h) * sc);
     cairo_surface_t *im = rw->kind == UI_KIND_FILE && path[0] == '/' ? thumbs_get(path, rw->mtime, want > 512 ? 512 : want) : NULL;
-    if (im) {   /* its picture, as large as it fits (not much larger than made) */
+    ui_rect got;
+    if (pv && preview_picture(f, cr, pic, &got)) {
+        drawn = got.h;   /* (its plug-in's picture) */
+    } else if (im) {   /* its picture, as large as it fits (not much larger than made) */
         double iw = cairo_image_surface_get_width(im), ih = cairo_image_surface_get_height(im);
         double s = fmin(pic.w / iw, pic.h / ih);
         if (s > 2.5) s = 2.5;
@@ -364,6 +374,10 @@ static void draw_details(struct folder *f, cairo_t *cr, ui_rect r)
         ui_draw_item_icon(cr, &it, pic.x + (pic.w - big) / 2, pic.y, big);
     }
     double y = pic.y + drawn + 14;
+    if (pv) {   /* the player's bar */
+        preview_bar(f, cr, (ui_rect){ pic.x, y - 6, pic.w, PREVIEW_BAR_H });
+        y += PREVIEW_BAR_H + 8;
+    }
     const char *title = rw->title && rw->title[0] ? rw->title : rw->name;
     ui_set_color(cr, k->text);
     double tw = ui_text_width(UI_FONT_BOLD, title);
@@ -419,7 +433,7 @@ void columns_draw(struct folder *f, cairo_t *cr, ui_rect clip)
     if (f->col_file[0]) {
         ui_rect r = column_rect(f, total(f) - 1);
         if (r.w > 0 && ui_rect_meets(clip, r)) draw_details(f, cr, r);
-    }
+    } else preview_end(f);   /* (no file shown: its preview ended) */
     if (sb_shown(f)) {   /* the scroll bar: which columns are in sight */
         ui_rect b = sb_rect(f), t = thumb_rect(f);
         ui_fill(cr, b, k->face);
@@ -505,7 +519,7 @@ bool columns_pointer(struct folder *f, const ui_pointer_event *e)
     if (e->kind == UI_PRESS) {
         ui_rect r0 = column_rect(f, 0);
         if (r0.w > 0 && ui_rect_has(r0, e->x, e->y) && f->col_focus != 0) set_focus(f, 0);
-        if (f->col_file[0] && ui_rect_has(column_rect(f, total(f) - 1), e->x, e->y)) return true;   /* (the details: nothing to do) */
+        if (f->col_file[0] && ui_rect_has(column_rect(f, total(f) - 1), e->x, e->y)) return true;   /* (the details: nothing to do; a preview's: the window's) */
     }
     return false;
 }

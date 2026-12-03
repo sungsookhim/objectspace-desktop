@@ -11,6 +11,7 @@
  */
 #define _GNU_SOURCE
 #include "shell.h"
+#include "preview.h"
 
 #include <math.h>
 #include <time.h>
@@ -26,6 +27,7 @@ void gallery_set(struct folder *f, bool on)
     if (on && is_columns(f)) columns_stop(f);
     if (on && ui_container_view(f->cont) != UI_VIEW_ICON) set_view(f, UI_VIEW_ICON);
     f->gallery = on;
+    if (!on) preview_end(f);
     ui_container_changed(f->cont, 0, SIZE_MAX);   /* (pictures, or icons again) */
     update_title(f);
     layout(f);
@@ -65,7 +67,7 @@ void gallery_draw(struct folder *f, cairo_t *cr, ui_rect clip)
     ui_fill(cr, (ui_rect){ a.x, a.y + a.h - 1, a.w, 1 }, k->shadow);
     size_t i = shown(f);
     struct row *rw = i != SIZE_MAX ? row_at(f, i) : NULL;
-    if (!rw) return;
+    if (!rw) { preview_end(f); return; }
     double lh = ui_font_line_h(UI_FONT_REGULAR) + 2, text_h = 2 * lh + 16;
     ui_rect pic = { a.x + 12, a.y + 12, a.w - 24, a.h - 24 - text_h };
     if (pic.w < 32 || pic.h < 32) return;
@@ -73,9 +75,18 @@ void gallery_draw(struct folder *f, cairo_t *cr, ui_rect clip)
     if ((rw->shadow || rw->link) && rw->target) snprintf(path, sizeof path, "%s", rw->target);
     else snprintf(path, sizeof path, "%s/%s", strcmp(f->path, "/") ? f->path : "", rw->name);
     double sc = ui_surface_scale(f->win);
+    /* a sound or a video: its preview plug-in's (0.9), the bar beneath */
+    bool pv = rw->kind == UI_KIND_FILE && path[0] == '/' && pic.h > PREVIEW_BAR_H + 48 &&
+              preview_begin(f, path, rw->mtime, (int)(pic.w * sc), (int)((pic.h - PREVIEW_BAR_H - 8) * sc));
+    if (pv) pic.h -= PREVIEW_BAR_H + 8;
     int want = (int)(fmax(pic.w, pic.h) * sc);
     cairo_surface_t *im = rw->kind == UI_KIND_FILE && path[0] == '/' ? thumbs_get(path, rw->mtime, want > 512 ? 512 : want) : NULL;
-    if (im) {   /* its picture, as large as it fits (not larger than made) */
+    ui_rect got;
+    if (pv && preview_picture(f, cr, pic, &got)) {   /* the bar under the picture, as wide (240 at least) */
+        double bw = fmin(pic.w, fmax(got.w, 240));
+        preview_bar(f, cr, (ui_rect){ pic.x + (pic.w - bw) / 2, got.y + got.h + 6, bw, PREVIEW_BAR_H });
+        pv = false;   /* (drawn) */
+    } else if (im) {   /* its picture, as large as it fits (not larger than made) */
         double iw = cairo_image_surface_get_width(im), ih = cairo_image_surface_get_height(im);
         double s = fmin(pic.w / iw, pic.h / ih);
         if (s > 2.5) s = 2.5;
@@ -92,6 +103,10 @@ void gallery_draw(struct folder *f, cairo_t *cr, ui_rect clip)
         double big = fmin(fmin(pic.w, pic.h), 128);
         it.image = icons_item(f->icon_theme, rw->icon, rw->kind, rw->target && rw->target[0] ? rw->target : rw->name, (int)(big * sc + 0.5));
         ui_draw_item_icon(cr, &it, pic.x + (pic.w - big) / 2, pic.y + (pic.h - big) / 2, big);
+    }
+    if (pv) {   /* (a sound, or its plug-in failed: the bar under its own picture) */
+        double bw = fmin(pic.w, 320);
+        preview_bar(f, cr, (ui_rect){ pic.x + (pic.w - bw) / 2, pic.y + pic.h + 6, bw, PREVIEW_BAR_H });
     }
     const char *title = rw->title && rw->title[0] ? rw->title : rw->name;
     double y = a.y + a.h - text_h + 6;

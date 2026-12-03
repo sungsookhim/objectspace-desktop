@@ -31,7 +31,7 @@ A property (object-properties-design.md 2.1): NAME : TYPE, then any of
     show M           a method saying whether its field is shown
     store CLASS      kept in that class's state (default: the declaring class)
     options M        a method giving a choice's options now ("a,b,c")
-    backing B        where Linux keeps it (mimeapps, desktop:KEY, gsettings:SCHEMA:KEY): the service's
+    backing B        where Linux keeps it (mimeapps, previews, desktop:KEY, gsettings:SCHEMA:KEY): the service's
     text index readonly nofield first last     flags (OSDO_P_*)
 Types: text number checkbox choice file color icon info hidden. Values with
 spaces or "#" are quoted.

@@ -1740,6 +1740,7 @@ static bool type_ahead(ui_container *c, const ui_key_event *e)
 }
 
 void ui_container_typeahead_reset(ui_container *c) { c->ta[0] = 0; }
+bool ui_container_typing(ui_container *c) { return c->ta[0] && ui_now_ms() - c->ta_ms <= 1000; }
 
 bool ui_container_key(ui_container *c, const ui_key_event *e)
 {

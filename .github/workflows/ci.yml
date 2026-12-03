@@ -31,7 +31,9 @@ jobs:
             'pkgconfig(wayland-cursor)' 'pkgconfig(wayland-server)' 'pkgconfig(wayland-protocols)' \
             'pkgconfig(wayland-scanner)' 'pkgconfig(xkbcommon)' 'pkgconfig(wlroots-0.20)' \
             'pkgconfig(pixman-1)' 'pkgconfig(libdrm)' 'pkgconfig(xcb)' 'pkgconfig(libpipewire-0.3)' \
-            'pkgconfig(sndfile)' 'pkgconfig(zlib)' 'pkgconfig(librsvg-2.0)' 'pkgconfig(vterm)'
+            'pkgconfig(sndfile)' 'pkgconfig(zlib)' 'pkgconfig(librsvg-2.0)' 'pkgconfig(vterm)' \
+            'pkgconfig(gstreamer-1.0)' 'pkgconfig(gstreamer-app-1.0)' 'pkgconfig(gstreamer-video-1.0)' 'pkgconfig(gstreamer-pbutils-1.0)' \
+            gstreamer1 gstreamer1-plugins-base gstreamer1-plugins-good
       - uses: actions/checkout@v5
       - name: Prepare
         run: |
