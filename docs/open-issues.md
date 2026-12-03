@@ -50,9 +50,15 @@ Known problems and gaps found while building and trying the GUI (G2–G5), as of
 
 ## Network (0.8)
 
-- A share whose server stops answering is not shown as unavailable; a slow server can hold one of osdd's workers until it answers.
+- Done in 0.9: a share whose server stops answering is shown as not answering (its LED dark), and requests there are refused at once instead of holding osdd's workers.
 - No network browsing (by design for 0.8): a share is reached by its address, or a server's address lists its shares.
 - Passwords are remembered only where a keyring service (GNOME Keyring or another Secret Service) runs; Objectspace installs none (the owner's: the user's choice).
+
+## Previews (0.9)
+
+- Videos are decoded in software.
+- A preview's sound needs the PulseAudio protocol (`pipewire-pulse`); PipeWire's own GStreamer sink stops after a pause in GStreamer 1.28, so it is only the second choice. Without either, previews are silent.
+- A type's **Preview with** changed while one of its files is shown applies when the file is chosen again.
 
 ## Central objects
 

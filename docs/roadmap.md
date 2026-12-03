@@ -55,9 +55,11 @@ More than one screen (the compositor; one desktop across them; the Screens objec
 
 Network shares as objects (the Network folder, Connect to a share by address, network templates, the share's state on its icon: an LED for connected, a key for a remembered password; the keyring the user's choice, the owner's), Refresh in folders, undo for jobs (a history of 20), disk full and quota handled, central objects tidied, Find by title, kind and setting with an index, file types from `user.mime_type`, and the Terminal object; the steps of [v0.8-plan.md](v0.8-plan.md), each checked by the owner. Tagged `v0.8.0`, the RPMs attached to its GitHub release, aarch64 experimental; what it holds is in the [release notes](release-notes-0.8.md).
 
-## Version 0.9 (in progress)
+## Version 0.9 (released 2026-12-03)
 
-Started 2026-11-29 ([v0.9-design.md](v0.9-design.md), [v0.9-plan.md](v0.9-plan.md)): the look (five new frame styles beside Raised, the Pipe among them; the title bar's buttons; dialogs and notebook pages tuned up; the selection rectangle and TheBar's spacing), the Icon Editor and the Text Editor, preview plug-ins, and, carried from 0.8, a share whose server stops answering shown as unavailable. All in one release (the owner's).
+The look (six new frame styles beside Raised: Etched, Ridge, Double, Flat, Pipe and Slim pipe, the scheme's or one for all; the Modern scheme; the window's own icon on its system menu's button; dialogs in OS/2's layout with forms; notebook pages in group boxes; a progress window; the selection rectangle and TheBar redrawn), a share whose server stops answering shown as not answering (carried from 0.8), the Icon Editor and the Text Editor, and preview plug-ins (sound and video through GStreamer, in the Column and Gallery views; one chosen per type); the steps of [v0.9-plan.md](v0.9-plan.md), each checked by the owner. Tagged `v0.9.0`, the RPMs attached to its GitHub release, aarch64 experimental; what it holds is in the [release notes](release-notes-0.9.md).
+
+**Next:** see **Proposed order**. To do (the owner's): a hover box over TheBar's tray icons; title-bar button designs per scheme.
 
 ## Open and deferred work
 
@@ -364,7 +366,7 @@ A to do, after 0.2 (with network file systems below).
    - **File types from `user.mime_type`** and the Type page (after 0.4, the owner's).
    - ~~**RDP**~~: deferred past 0.8 (the owner's, 2026-11-28; Mutter's RemoteDesktop/ScreenCast interfaces, which Objectspace's compositor has not, or wayvnc's VNC: a project of its own, a slot to be chosen).
    - **Objectspace Terminal's own settings** (the owner's to-do of 2026-11-27, slotted here 2026-11-28).
-8. **0.9 The look, helper programs and preview plug-ins** (started 2026-11-29, [v0.9-design.md](v0.9-design.md), [v0.9-plan.md](v0.9-plan.md); the look's updates of 2026-11-26 and 2026-11-29 first). Helper programs (the owner's, 2026-11-24): a few programs of Objectspace's own, as OS/2 came with its own (System Editor, Icon Editor), so a new system has what everyday objects need, drawn in Objectspace's frames, fonts and schemes. Objectspace Terminal (0.4.1) is the first. Next:
+8. **0.9 The look, helper programs and preview plug-ins** (released 2026-12-03; started 2026-11-29, [v0.9-design.md](v0.9-design.md), [v0.9-plan.md](v0.9-plan.md); the look's updates of 2026-11-26 and 2026-11-29 first). Helper programs (the owner's, 2026-11-24): a few programs of Objectspace's own, as OS/2 came with its own (System Editor, Icon Editor), so a new system has what everyday objects need, drawn in Objectspace's frames, fonts and schemes. Objectspace Terminal (0.4.1) is the first. Next:
    - **Icon Editor** (the easier, first): opened from an object's Icon page (**Edit...**) or on an `.osdicon` file; draws and edits each size of a package (256 to 16), imports PNG and SVG, and saves the object's own icon or a package for a theme.
    - **Text Editor** (OS/2's System Editor): plain text in UTF-8, the default program for text files (set as the type's **Opens with**), with undo, find and replace, line wrap, and the System's fonts.
    - Each a program object in Programs, with its file types' associations made at the first start; Command Prompt and these together as the System's own programs.
