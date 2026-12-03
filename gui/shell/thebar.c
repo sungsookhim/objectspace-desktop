@@ -87,7 +87,11 @@ static struct {
     int cal_month, cal_year;
     /* the trays: an object pressed, where a drop would go (-1: none) */
     ssize_t tray_obj_pressed, drop_at;
-} wc = { .pressed = P_NONE, .timer = -1, .tray_obj_pressed = -1, .drop_at = -1,
+    /* (0.10 step 2) the tray icon under the pointer: a button's box over it,
+     * as the Desktop button's (P_TRAYOBJS or P_TRAY, and which; P_NONE) */
+    int hot_part;
+    ssize_t hot_i;
+} wc = { .pressed = P_NONE, .timer = -1, .tray_obj_pressed = -1, .drop_at = -1, .hot_part = P_NONE, .hot_i = -1,
          .shown = { true, true, true, true, true, true, true, true, true, true, true, true, true } };
 
 /* ------------------------------------------------------------- layout */
@@ -299,6 +303,13 @@ static void text_well(cairo_t *cr, ui_rect r, bool down)
     else ui_bevel(cr, r, down);
 }
 
+/* A tray icon's cell under the pointer (or pressed): a button's box, as
+ * the Desktop button's, in every style (rounded in the Pipes). */
+static void hot_box(cairo_t *cr, ui_rect part, double c, size_t i, bool down)
+{
+    ui_draw_button(cr, (ui_rect){ part.x + 2 + (double)i * c, part.y + 2, c, part.h - 4 }, down, false);
+}
+
 static void wc_draw_in(ui_surface *s, cairo_t *cr, ui_rect clip)
 {
     (void)s; (void)clip;
@@ -352,6 +363,7 @@ static void wc_draw_in(ui_surface *s, cairo_t *cr, ui_rect clip)
                 ui_item it = { .loaded = true, .detailed = true, .kind = o->kind, .shadow = false, .link = false };
                 it.image = icons_item(NULL, o->icon, o->kind, o->target[0] ? o->target : o->name, px);
                 double od = wc.tray_obj_pressed == (ssize_t)i ? 1 : 0;
+                if (od || (wc.hot_part == P_TRAYOBJS && wc.hot_i == (ssize_t)i && wc.drop_at < 0)) hot_box(cr, r, c, i, od > 0);
                 ui_draw_item_icon(cr, &it, r.x + 2 + (double)i * c + (c - sz) / 2 + od, r.y + (r.h - sz) / 2 + od, sz);
             }
             if (wc.drop_at >= 0) {   /* where a drop goes: a bar between icons */
@@ -379,6 +391,7 @@ static void wc_draw_in(ui_surface *s, cairo_t *cr, ui_rect clip)
             double c = tray_cell(), sz = fmin(22, c - 4);
             for (size_t i = 0, n = tray_count(); i < n; i++) {
                 cairo_surface_t *im = tray_icon(i);
+                if (wc.hot_part == P_TRAY && wc.hot_i == (ssize_t)i) hot_box(cr, r, c, i, false);
                 double x = r.x + 2 + (double)i * c + (c - sz) / 2, y = r.y + (r.h - sz) / 2;
                 if (!im) {   /* (not read yet, or none): a dot */
                     ui_set_color(cr, k->shadow);
@@ -836,8 +849,39 @@ static void part_tip(int p, double x, char *out, size_t n)
     }
 }
 
+static void set_hot(int part, ssize_t i)
+{
+    if (part == wc.hot_part && i == wc.hot_i) return;
+    wc.hot_part = part;
+    wc.hot_i = i;
+    damage();
+}
+
+/* The tray icon at x, y: its part and index (P_NONE: none). */
+static int hot_at(double x, double y, ssize_t *i)
+{
+    int p = part_at(x, y);
+    *i = -1;
+    if (p == P_TRAYOBJS) {
+        size_t k = trayobj_at(x, false);
+        if (k < trays_n()) { *i = (ssize_t)k; return p; }
+    } else if (p == P_TRAY) {
+        ui_rect r = part_rect(P_TRAY);
+        double f = (x - r.x - 2) / tray_cell();
+        if (f >= 0 && (size_t)f < tray_count()) { *i = (ssize_t)f; return p; }
+    }
+    return P_NONE;
+}
+
 static void wc_pointer(ui_surface *s, const ui_pointer_event *e)
 {
+    if (e->kind == UI_MOTION || e->kind == UI_ENTER) {
+        ssize_t i;
+        int p = hot_at(e->x, e->y, &i);
+        set_hot(p, i);
+    } else if (e->kind == UI_LEAVE) {
+        set_hot(P_NONE, -1);
+    }
     if (e->kind == UI_MOTION || e->kind == UI_ENTER) {
         int p = part_at(e->x, e->y);
         char tip[256];
@@ -928,6 +972,7 @@ static uint32_t wc_drag_motion(ui_surface *s, double x, double y, const char *co
                                unsigned mods, const char **mime)
 {
     (void)s; (void)mods;
+    set_hot(P_NONE, -1);   /* (no box while dragging: where it drops is shown) */
     int p = part_at(x, y);
     ssize_t at = -1;
     if (p == P_TRAYOBJS || p == P_TRAYBTN) {   /* objects onto the tray: shadows of them, where dropped */
@@ -945,6 +990,7 @@ static uint32_t wc_drag_motion(ui_surface *s, double x, double y, const char *co
 
 static void wc_drag_leave(ui_surface *s)
 {
+    set_hot(P_NONE, -1);
     (void)s;
     if (wc.drop_at >= 0) { wc.drop_at = -1; damage(); }
 }

@@ -5,7 +5,8 @@
 # (My System, Programs, Command Prompt, Find); a click on an object opens
 # it; the tray button goes to the next tray (kept in TheBar's settings);
 # an object dragged onto the bar joins the tray shown (a shadow); the
-# Trays setting off: the tray's part gone from the bar.
+# Trays setting off: the tray's part gone from the bar. (0.10 step 2) The
+# object under the pointer: a button's box over its icon, the others none.
 cd "$(dirname "$0")/../.."
 REPO=$PWD
 S=$(mktemp -d "${TMPDIR:-/tmp}/osd-trays-XXXX")
@@ -18,6 +19,8 @@ check() { if eval "$2"; then echo "ok   $1"; else echo "FAIL $1"; fails=$((fails
 cat > "$S/script" <<EOS
 4 move 700 400
 4.5 shot $S/first.png
+4.6 move 354 785
+4.9 shot $S/hover.png
 5 click 354 785
 7 windows
 7.5 key alt+F4
@@ -46,6 +49,13 @@ from PIL import Image
 im = Image.open('$1').convert('RGB')
 print(len({im.getpixel((x, y)) for x in range(324, 445, 2) for y in range(772, 798, 2)}))"; }
 check "the first tray's objects drawn on the bar" "[ \$(colours '$S/first.png') -gt 12 ]"
+# pixels changed between two shots in a box
+changed() { python3 -c "
+from PIL import Image
+a = Image.open('$1').convert('RGB'); b = Image.open('$2').convert('RGB')
+print(sum(1 for x in range($3, $5) for y in range($4, $6) if a.getpixel((x, y)) != b.getpixel((x, y))))"; }
+check "the pointer on My System's icon: a box over it" "[ \$(changed '$S/first.png' '$S/hover.png' 341 772 367 798) -gt 40 ]"
+check "... the other icons without" "[ \$(changed '$S/first.png' '$S/hover.png' 370 772 445 798) -eq 0 ]"
 check "a click on My System opens it" "grep -q \"window 'My System\" '$S/out.txt'"
 check "the tray button: the next tray (Work), kept in TheBar's settings" "grep -q 'Work' '$T/current.txt'"
 check "... an empty tray: nothing drawn but its room" "[ \$(colours '$S/work.png') -lt 8 ]"
