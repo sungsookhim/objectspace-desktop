@@ -19,7 +19,10 @@ want='./etc/pam.d/osd-lock
 ./usr/bin/osd-session
 ./usr/bin/osd-shell
 ./usr/bin/osd-terminal
+./usr/bin/osd-iconedit
 ./usr/share/applications/io.github.sungsookhim.Objectspace.Terminal.desktop
+./usr/share/applications/io.github.sungsookhim.Objectspace.IconEditor.desktop
+./usr/share/mime/packages/objectspace.xml
 ./usr/lib/systemd/system/osd-watchd.service
 ./usr/lib/systemd/user/osdd.service
 ./usr/libexec/objectspace/osd-compositor
@@ -49,7 +52,7 @@ want=$(echo "$want" | LC_ALL=C sort)
 [ "$got" = "$want" ] || { echo "FAIL: installed files differ:"; diff <(echo "$want") <(echo "$got") || true; exit 1; }
 echo "ok   the installed files"
 # the commands' long names: links to the short ones
-for p in osd=objectspace osdctl=objectspace-ctl osd-shell=objectspace-shell osd-terminal=objectspace-terminal osd-session=objectspace-session; do
+for p in osd=objectspace osdctl=objectspace-ctl osd-shell=objectspace-shell osd-terminal=objectspace-terminal osd-iconedit=objectspace-iconedit osd-session=objectspace-session; do
     [ "$(readlink "$R/usr/bin/${p#*=}")" = "${p%%=*}" ] || { echo "FAIL: ${p#*=} is not a link to ${p%%=*}"; exit 1; }
 done
 echo "ok   the long names (objectspace, objectspace-ctl, ...) link to the short ones"

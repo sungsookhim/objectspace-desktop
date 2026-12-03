@@ -1,0 +1,62 @@
+.\" SPDX-License-Identifier: MIT
+.\" SPDX-FileCopyrightText: 2026 Sungsoo Khim
+.TH OSD-ICONEDIT 1 "@DATE@" "Objectspace @VERSION@" "User Commands"
+.SH NAME
+osd-iconedit \- Objectspace's Icon Editor: an icon drawn at each of its sizes
+.SH SYNOPSIS
+.B osd-iconedit
+.RI [ FILE ]
+.br
+.B osd-iconedit
+.B \-\-object
+.I TARGET
+.RB [ \-\-key
+.IR KEY ]
+.RB [ \-\-title
+.IR TITLE ]
+.RB [ \-\-import
+.IR IMAGE ]
+.RI [ FILE ]
+.SH DESCRIPTION
+.B osd-iconedit
+edits an icon package
+.RI ( .osdicon :
+a PNG for each of the sizes 256, 128, 96, 64, 48, 32, 24 and 16) or a PNG.
+One size is edited big, pixel by pixel; every size is shown at its own
+size beside it. A size can be made from another (scaled, to be touched up)
+or removed; the standard sizes missing (256, 128, 96, 64, 32) are made from
+the largest when saved. A PNG or an SVG can be imported (an SVG is drawn
+at each size).
+.PP
+The tools: P pencil, L line, R rectangle, O ellipse, F fill, K picker,
+E eraser, S select (drag the selection to move it). The left button draws
+in the left colour, the right button in the right one. Ctrl+Z undoes,
+Ctrl+Y redoes; Ctrl+wheel, + and \- zoom, 0 fits; G shows the grid; Page Up
+and Page Down choose the next size.
+.PP
+Objectspace starts it from an object's Properties (the Icon page's
+.BR Edit... ).
+.SH OPTIONS
+.TP
+.BI \-\-object " TARGET"
+Edit the icon of the object at
+.IR TARGET :
+Save writes a new package to
+.I $XDG_DATA_HOME/objectspace/icons
+and makes it the object's icon
+.RB ( "osd set" ).
+.TP
+.BI \-\-key " KEY"
+Which of the object's icons
+.RB ( icon ,
+the default, or
+.BR icon_open ).
+.TP
+.BI \-\-title " TITLE"
+The object's name, in the window's title.
+.TP
+.BI \-\-import " IMAGE"
+Start from a PNG or an SVG, made into every size.
+.SH SEE ALSO
+.BR osd (1),
+.BR osd-shell (1)

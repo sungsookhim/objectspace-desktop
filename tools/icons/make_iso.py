@@ -1252,7 +1252,74 @@ def sheets(out, imgs, sizes, ICONS, tag):
     sh.save(f"{out}/sheet-small.png")
 
 
-SETS = {"A": SET_A, "B": SET_B, "C": SET_C, "D": SET_D, "E": SET_E}
+# ------------------------------------------------------------- set F: helper programs (0.9)
+
+HEART = [".##..##.",
+         "#rr##rr#",
+         "#rrrrrr#",
+         "#rrrrrr#",
+         ".#rrrr#.",
+         "..#rr#..",
+         "...##...",
+         "........"]
+HEART_SMALL = ["##.##",
+               "#r#r#",
+               "#rrr#",
+               ".#r#.",
+               "..#.."]
+PIXCOL = {"#": (40, 40, 48), "r": RED}
+
+
+def pixel_board(c, x0=-66, x1=56, z0=0, z1=104, y=0, art=None):
+    """The Icon Editor's canvas: a board, a picture in big pixels on a grid."""
+    art = art or (HEART_SMALL if c.small else HEART)
+    c.box(x0, x1, y - 6, y, z0, z1, PLASTIC_L)
+    m = 8
+    c.on_y(y + 0.1, sq(x0 + m, x1 - m, z0 + m, z1 - m), WHITE)
+    n = len(art)
+    cell = ((x1 - x0) - 2 * m - 8) / n
+    cz = ((z1 - z0) - 2 * m - 8) / n
+    for r, line in enumerate(art):
+        for k, ch in enumerate(line):
+            if ch == ".":
+                continue
+            ux, uz = x0 + m + 4 + k * cell, z1 - m - 4 - (r + 1) * cz
+            c.on_y(y + 0.2, sq(ux, ux + cell, uz, uz + cz), PIXCOL[ch], edge=False)
+    if not c.small:   # the grid
+        for k in range(n + 1):
+            ux = x0 + m + 4 + k * cell
+            c.line([(ux, y + 0.3, z0 + m + 4), (ux, y + 0.3, z1 - m - 4)], (190, 190, 196), 0.8)
+            uz = z0 + m + 4 + k * cz
+            c.line([(x0 + m + 4, y + 0.3, uz), (x1 - m - 4, y + 0.3, uz)], (190, 190, 196), 0.8)
+
+
+def pencil(c, a, b, w):
+    """A pencil from its end a to its point b (3D), w thick."""
+    ax, ay, az = a
+    bx, by, bz = b
+    t = 0.78
+    mx, my, mz = ax + (bx - ax) * t, ay + (by - ay) * t, az + (bz - az) * t
+    gx, gy, gz = ax + (bx - ax) * 0.93, ay + (by - ay) * 0.93, az + (bz - az) * 0.93
+    c.line([a, (mx, my, mz)], shade(YELLOW, 0.6)[:3], w * 1.25)
+    c.line([a, (mx, my, mz)], YELLOW, w)
+    c.line([(ax, ay, az + w * 0.2), (mx, my, mz + w * 0.2)], shade(YELLOW, 1.0)[:3], w * 0.3)
+    c.line([(mx, my, mz), (gx, gy, gz)], WOOD, w * 0.7)
+    c.line([(gx, gy, gz), b], DARK, w * 0.35)
+    ex, ey, ez = ax + (bx - ax) * 0.08, ay + (by - ay) * 0.08, az + (bz - az) * 0.08
+    c.line([a, (ex, ey, ez)], (230, 130, 150), w * 1.1)   # the eraser
+
+
+def icon_editor(c):
+    """The Icon Editor: the canvas of big pixels, a pencil drawing on it."""
+    pixel_board(c)
+    w = 20 if c.small else 15
+    pencil(c, (84, 12, 132), (10, 6, 30), w)
+
+
+SET_F = [("icon-editor", "Icon Editor", icon_editor)]   # (0.9 step 8: the owner chose A of three)
+
+
+SETS = {"A": SET_A, "B": SET_B, "C": SET_C, "D": SET_D, "E": SET_E, "F": SET_F}
 
 
 def main():

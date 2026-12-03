@@ -4,6 +4,27 @@
 #define _GNU_SOURCE
 #include "shell.h"
 
+#include <sys/wait.h>
+
+/* (0.9 step 8) The icons a notebook shows are PNGs made of them (128 px);
+ * what each was made of (a theme's name, a package), for Edit... to open
+ * every size of the icon itself. */
+static struct { char png[PATH_MAX], icon[PATH_MAX]; } shown[16];
+static int nshown_as;
+
+static void shown_as(const char *icon, const char *png)
+{
+    int k = nshown_as++ % 16;
+    snprintf(shown[k].png, sizeof shown[k].png, "%s", png);
+    snprintf(shown[k].icon, sizeof shown[k].icon, "%s", icon);
+}
+
+static const char *icon_of_shown(const char *png)
+{
+    for (int k = 0; png && k < 16; k++) if (shown[k].png[0] && !strcmp(shown[k].png, png)) return shown[k].icon;
+    return png;
+}
+
 struct props *props_open;
 
 static long next_props_id = 1;
@@ -46,8 +67,10 @@ static ui_page_desc *pages_from(const cv *res, size_t *n)
             if (v && v->k == CV_TEXT) d->value.text = (char *)v->s;
             static char shown_png[4][PATH_MAX];   /* (an icon field shows PNGs: a package or a theme's as one) */
             static int nshown;
-            if (d->kind == UI_FIELD_ICON && d->value.text && icons_object_png(d->value.text, 128, shown_png[nshown % 4], sizeof shown_png[0]))
+            if (d->kind == UI_FIELD_ICON && d->value.text && icons_object_png(d->value.text, 128, shown_png[nshown % 4], sizeof shown_png[0])) {
+                shown_as(d->value.text, shown_png[nshown % 4]);
                 d->value.text = shown_png[nshown++ % 4];
+            }
             else if (v && v->k == CV_INT) d->value.number = v->i;
             else if (v && v->k == CV_BOOL) d->value.checked = v->b;
             if (ch && ch->k == CV_ARRAY) {
@@ -56,8 +79,10 @@ static ui_page_desc *pages_from(const cv *res, size_t *n)
                 static char themed[4][PATH_MAX];   /* (an icon shown from a theme: its PNG) */
                 static int nthemed;
                 if (d->kind == UI_FIELD_ICON && ch->n && !strncmp(c[0], "theme:", 6) &&
-                    icons_theme_png(NULL, c[0] + 6, 128, themed[nthemed % 4], sizeof themed[0]))
+                    icons_theme_png(NULL, c[0] + 6, 128, themed[nthemed % 4], sizeof themed[0])) {
+                    shown_as(c[0], themed[nthemed % 4]);
                     c[0] = themed[nthemed++ % 4];
+                }
                 d->choices = c;
                 d->nchoices = ch->n;
             }
@@ -110,6 +135,12 @@ static void props_refreshed(void *arg, const cv *reply)
 }
 
 static void props_refresh(struct props *p) { svc_settings(p->target, props_refreshed, (void *)(intptr_t)p->id); }
+
+void props_object_changed(const char *path)
+{
+    for (struct props *p = props_open; path && p; p = p->next)
+        if (p->icon_editing && p->nb && !strcmp(p->target, path)) props_refresh(p);
+}
 
 static void preview_ready(void *ctx, const char *png)
 {
@@ -201,11 +232,57 @@ static void props_file_chosen(long owner, const char *key, const char *path)
     if (p && p->nb) ui_notebook_set_value(p->nb, key, path);
 }
 
+/* (0.9 step 8) Edit...: the Icon Editor on the object's icon as it is
+ * now (its package: every size; a picture: made into each), saved back to
+ * the object (osd-iconedit --object: osd set). */
+static void icon_edit(struct props *p, const char *key, const char *now)
+{
+    char exe[PATH_MAX], prog[PATH_MAX + 16] = "osd-iconedit", file[PATH_MAX] = "";
+    ssize_t l = readlink("/proc/self/exe", exe, sizeof exe - 1);
+    if (l > 0) {   /* (beside this program: a build tree's, or the installed one) */
+        exe[l] = 0;
+        char *sl = strrchr(exe, '/');
+        if (sl) { *sl = 0; snprintf(prog, sizeof prog, "%s/osd-iconedit", exe); }
+        if (access(prog, X_OK) != 0) snprintf(prog, sizeof prog, "osd-iconedit");
+    }
+    bool have = icons_icon_file(icon_of_shown(now), file, sizeof file);
+    size_t fl = strlen(file);
+    bool package = have && fl > 8 && !strcasecmp(file + fl - 8, ".osdicon");
+    char *argv[12];
+    int n = 0;
+    argv[n++] = prog;
+    argv[n++] = (char *)"--object"; argv[n++] = p->target;
+    argv[n++] = (char *)"--key"; argv[n++] = (char *)key;
+    char title[256];
+    snprintf(title, sizeof title, "%s", p->title);
+    char *suffix = strstr(title, " - Properties");
+    if (suffix) *suffix = 0;
+    argv[n++] = (char *)"--title"; argv[n++] = title;
+    if (have && !package) argv[n++] = (char *)"--import";
+    if (have) argv[n++] = file;
+    argv[n] = NULL;
+    /* (started through a child that leaves at once: the editor is init's,
+     * nothing left for the shell to wait for) */
+    pid_t pid = fork();
+    if (pid == 0) {
+        if (fork() == 0) { setsid(); execvp(prog, argv); _exit(127); }
+        _exit(0);
+    }
+    if (pid < 0) {
+        ui_notebook_set_status(p->nb, "The Icon Editor could not be started");
+        return;
+    }
+    waitpid(pid, NULL, 0);
+    p->icon_editing = true;
+    ui_notebook_set_status(p->nb, "Editing in the Icon Editor: its Save makes it the icon");
+}
+
 void props_set(void *ctx, const char *key, ui_field_kind kind, const ui_value *v)
 {
     struct props *p = ctx;
     void *arg = (void *)(intptr_t)p->id;
     if (kind == UI_FIELD_ICON) {
+        if (v->number == 2) { icon_edit(p, key, v->text); return; }   /* Edit... */
         if (!v->text) { iconpick_open(p->title, props_icon_from, p->id, key); return; }   /* Choose... */
         if (*v->text) { props_icon_from(p->id, key, v->text); return; }                     /* an image dropped */
         /* Default: "" below */

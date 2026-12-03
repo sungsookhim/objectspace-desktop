@@ -1,0 +1,14 @@
+# SPDX-License-Identifier: MIT
+# SPDX-FileCopyrightText: 2026 Sungsoo Khim
+[Desktop Entry]
+Type=Application
+Name=Icon Editor
+Comment=Draw an icon at each of its sizes (Objectspace's Icon Editor)
+Exec=@BINDIR@/osd-iconedit %f
+TryExec=@BINDIR@/osd-iconedit
+Icon=io.github.sungsookhim.Objectspace.IconEditor
+Terminal=false
+Categories=Graphics;2DGraphics;RasterGraphics;
+Keywords=icon;pixel;draw;osdicon;
+MimeType=application/x-objectspace-icon;
+StartupWMClass=io.github.sungsookhim.Objectspace.IconEditor

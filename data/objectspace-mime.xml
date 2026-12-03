@@ -1,0 +1,12 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!-- SPDX-License-Identifier: MIT -->
+<!-- SPDX-FileCopyrightText: 2026 Sungsoo Khim -->
+<!-- Objectspace's icon packages (gui/shell/osdicon.h): a zip of PNGs, one per size, and maybe an SVG. -->
+<mime-info xmlns="http://www.freedesktop.org/standards/shared-mime-info">
+  <mime-type type="application/x-objectspace-icon">
+    <comment>Objectspace icon</comment>
+    <sub-class-of type="application/zip"/>
+    <generic-icon name="image-x-generic"/>
+    <glob pattern="*.osdicon" weight="60"/>
+  </mime-type>
+</mime-info>

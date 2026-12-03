@@ -254,7 +254,7 @@ static ui_rect page_rect(ui_notebook *nb)
 #define ICON_ROW (ICON_BOX + 12)
 #define ICON_HINT "or drop an image on the picture"
 /* an icon field's width: the picture, its buttons and the hint under them */
-static double icon_field_w(void) { return ICON_BOX + 14 + fmax(110 * ui_dialog_wider(), ui_text_width(UI_FONT_DIALOG, ICON_HINT) + 4); }
+static double icon_field_w(void) { return ICON_BOX + 14 + fmax(2 * 110 * ui_dialog_wider() + 8, ui_text_width(UI_FONT_DIALOG, ICON_HINT) + 4); }
 
 /* Text in lines at most max_w wide, broken at spaces (a word wider than
  * that: where it must, as a path); drawn from (x, baseline) when cr is
@@ -410,7 +410,12 @@ static ui_rect control_rect(ui_notebook *nb, size_t k)
 
 /* An icon field: the picture, and its two buttons (0 Choose..., 1 Default). */
 static ui_rect icon_box(ui_rect r) { return (ui_rect){ r.x, r.y, ICON_BOX, ICON_BOX }; }
-static ui_rect icon_button(ui_rect r, int i) { return (ui_rect){ r.x + ICON_BOX + 14, r.y + i * (30 + GROW), 110 * ui_dialog_wider(), 24 + GROW }; }
+/* an icon field's buttons: Choose... and (0.9) Edit... beside it, Default under it */
+static ui_rect icon_button(ui_rect r, int i)
+{
+    double w = 110 * ui_dialog_wider();
+    return (ui_rect){ r.x + ICON_BOX + 14 + (i == 2 ? w + 8 : 0), r.y + (i == 1) * (30 + GROW), w, 24 + GROW };
+}
 
 static ui_rect spin_rect(ui_rect r, bool up)
 {
@@ -578,8 +583,8 @@ static void draw_icon_field(ui_notebook *nb, struct field *f, cairo_t *cr, ui_re
         double tw = ui_text_width(UI_FONT_DIALOG, t);
         ui_text_draw(cr, UI_FONT_DIALOG, b.x + (ICON_BOX - tw) / 2, b.y + ICON_BOX / 2 + 4, t, ICON_BOX - 4);
     }
-    static const char *const labels[2] = { "Choose...", "Default" };
-    for (int i = 0; i < 2; i++) {
+    static const char *const labels[3] = { "Choose...", "Default", "Edit..." };
+    for (int i = 0; i < 3; i++) {
         ui_rect bt = icon_button(r, i);
         bool down = nb->icon_pressed == i && nb->icon_field == f;
         ui_fill(cr, bt, k->face);
@@ -1089,6 +1094,12 @@ static void icon_action(ui_notebook *nb, struct field *f, int which)
         nb->set(nb->ctx, f->key, UI_FIELD_FILE, &v);
         return;
     }
+    if (which == 2) {   /* (0.9) Edit...: in the Icon Editor, from what it is now */
+        const char *now = f->v.text && *f->v.text ? f->v.text : f->nchoices ? f->choices[0] : "";   /* (none: its kind's) */
+        ui_value v = { .text = (char *)now, .number = 2 };
+        nb->set(nb->ctx, f->key, UI_FIELD_ICON, &v);
+        return;
+    }
     if (which == 1 && !(f->v.text && *f->v.text)) return;   /* already the kind's */
     ui_value v = { .text = which == 1 ? "" : NULL };
     nb->set(nb->ctx, f->key, UI_FIELD_ICON, &v);
@@ -1349,7 +1360,7 @@ static void nb_pointer(ui_surface *s, const ui_pointer_event *e)
     for (size_t k = 0; pg && k < pg->n; k++) {
         ui_rect r = control_rect(nb, k);
         if (pg->f[k].kind == UI_FIELD_ICON) {
-            for (int i = 0; i < 2; i++)
+            for (int i = 0; i < 3; i++)
                 if (ui_rect_has(icon_button(r, i), e->x, e->y)) {
                     set_focus(nb, (int)k);
                     nb->icon_field = &pg->f[k];

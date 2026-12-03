@@ -346,6 +346,15 @@ static bool classic_png(const char *name, char *out, size_t n)
     return access(out, R_OK) == 0;
 }
 
+bool icons_icon_file(const char *icon, char *out, size_t n)
+{
+    if (!icon || !*icon) return false;
+    if (!strncmp(icon, "theme:", 6))
+        return package_in(default_theme, icon + 6, out, n) || package_in("objectspace-flat", icon + 6, out, n) || classic_png(icon + 6, out, n);
+    snprintf(out, n, "%s", icon);
+    return access(out, R_OK) == 0;
+}
+
 cairo_surface_t *icons_theme(const char *theme, const char *name, int px)
 {
     char p[PATH_MAX + 64];

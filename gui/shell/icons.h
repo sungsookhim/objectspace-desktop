@@ -54,6 +54,11 @@ bool icons_theme_png(const char *theme, const char *name, int px, char *out, siz
  * false for anything else (a PNG is one already). */
 bool icons_object_png(const char *icon, int px, char *out, size_t n);
 
+/* (0.9) An object's icon as a file the Icon Editor opens: a theme's name
+ * (theme:NAME) its package in the theme in use (else Objectspace's own),
+ * a package or a picture itself; false: none (the kind's own drawing). */
+bool icons_icon_file(const char *icon, char *out, size_t n);
+
 /* Make an icon from the image at `src`; done(ctx, path of the PNG) on the
  * UI thread, or done(ctx, NULL) when it cannot be read. */
 void icons_import(const char *src, void (*done)(void *ctx, const char *png), void *ctx);

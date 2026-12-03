@@ -29,7 +29,11 @@ MAP = {
         "drive-removable-media-usb": "drive-usb", "media-removable": "drive-usb", "media-flash": "drive-sd",
         "media-flash-sd-mmc": "drive-sd",
     },
+    "apps": {   # (Objectspace's own programs)
+        "io.github.sungsookhim.Objectspace.IconEditor": "icon-editor",
+    },
     "mimetypes": {
+        "application-x-objectspace-icon": "file-image",
         "inode-directory": "folder", "text-x-generic": "file-text", "text-plain": "file-text",
         "text-x-script": "file-script", "application-x-shellscript": "file-script",
         "text-x-csrc": "file-code", "text-x-chdr": "file-code", "text-x-python": "file-code", "text-html": "file-code",
@@ -68,7 +72,7 @@ def main():
                 " and pointers\nInherits=Adwaita,hicolor\nExample=folder\n")
         f.write("Directories=" + ",".join(f"{s}x{s}/{c}" for s, c in order) + "\n")
         for s, c in order:
-            ctxname = {"places": "Places", "devices": "Devices", "mimetypes": "MimeTypes"}[c]
+            ctxname = {"places": "Places", "devices": "Devices", "apps": "Applications", "mimetypes": "MimeTypes"}[c]
             f.write(f"\n[{s}x{s}/{c}]\nSize={s}\nContext={ctxname}\nType=Fixed\n")
 
 

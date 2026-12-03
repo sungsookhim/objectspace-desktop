@@ -999,6 +999,10 @@ void on_event(void *arg, const cv *ev)
     /* (after the events sent once per client, on whichever subscription:
      * in_use, trash_changed, ... came on the Launcher's or the trays'
      * subscription too, and were taken for their folders' changes) */
+    if (!strcmp(name, "object_changed")) {   /* (an open Properties window's icon, edited) */
+        const cv *o = cv_get(ev, "object");
+        props_object_changed(o ? cv_text(o, "path") : NULL);
+    }
     if (launcher_event(name, sub)) return;
     if (trays_event(name, sub)) return;
     for (struct folder *f = folders; f; f = f->next) {

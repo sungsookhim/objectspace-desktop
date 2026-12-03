@@ -124,6 +124,7 @@ const char *osd_icon_name_for_type(const char *m)
         { "application/x-raw-disk-image", "file-disc-image" },
         { "application/x-rpm", "file-package" }, { "application/vnd.debian.binary-package", "file-package" },
         { "application/vnd.flatpak", "file-package" }, { "application/vnd.appimage", "file-package" },
+        { "application/x-objectspace-icon", "file-image" },   /* (an icon package: a picture, not an archive) */
         { "application/zip", "file-archive" }, { "application/x-tar", "file-archive" }, { "application/gzip", "file-archive" },
         { "application/x-compressed-tar", "file-archive" }, { "application/x-7z", "file-archive" },
         { "application/vnd.rar", "file-archive" }, { "application/x-rar", "file-archive" }, { "application/x-xz", "file-archive" },

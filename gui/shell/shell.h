@@ -237,6 +237,7 @@ struct props {
     size_t want_page;        /* reopened at login: the page it showed */
     char cls[64], cls_title[64];   /* its class (Class... opens all of them) */
     bool makes;                    /* a template making that class (no type menu) */
+    bool icon_editing;             /* (0.9) its icon in the Icon Editor: read again when the object changes */
 };
 
 /* An icon made from an image (dropped, or chosen in the picker): the
@@ -363,6 +364,9 @@ extern bool net_keyring;   /* (netconnect.c: the System's "Remember passwords in
 extern bool hatch_open_all;   /* the System's: every open icon hatched behind too */
 /* Whether target's Properties notebook is open (its icon hatched). */
 bool props_is_open(const char *target);
+/* (0.9) An object changed (its icon saved by the Icon Editor): its
+ * Properties window, if it started the editor, reads its values again. */
+void props_object_changed(const char *path);
 extern const ui_container_src folder_src;
 extern const ui_surface_ops win_ops;
 extern double next_w, next_h;

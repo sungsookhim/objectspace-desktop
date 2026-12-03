@@ -147,9 +147,11 @@ echo "enable osdd.service" > %{buildroot}%{_userpresetdir}/80-objectspace.preset
 %{_bindir}/objectspace-ctl
 %{_bindir}/objectspace-shell
 %{_bindir}/objectspace-terminal
+%{_bindir}/objectspace-iconedit
 %{_bindir}/objectspace-session
 %{_bindir}/osd-shell
 %{_bindir}/osd-terminal
+%{_bindir}/osd-iconedit
 %{_bindir}/osd-session
 %dir %{_libexecdir}/objectspace
 %{_libexecdir}/objectspace/osdd
@@ -163,6 +165,8 @@ echo "enable osdd.service" > %{buildroot}%{_userpresetdir}/80-objectspace.preset
 %{_unitdir}/osd-watchd.service
 %{_datadir}/wayland-sessions/objectspace.desktop
 %{_datadir}/applications/io.github.sungsookhim.Objectspace.Terminal.desktop
+%{_datadir}/applications/io.github.sungsookhim.Objectspace.IconEditor.desktop
+%{_datadir}/mime/packages/objectspace.xml
 %{_datadir}/objectspace
 %exclude %{_datadir}/objectspace/sdk
 %{_datadir}/icons/Objectspace
@@ -173,6 +177,7 @@ echo "enable osdd.service" > %{buildroot}%{_userpresetdir}/80-objectspace.preset
 %{_mandir}/man1/osd.1*
 %{_mandir}/man1/objectspace*.1*
 %{_mandir}/man1/osd-terminal.1*
+%{_mandir}/man1/osd-iconedit.1*
 
 %files devel
 %license LICENSE
