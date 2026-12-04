@@ -60,6 +60,12 @@ Known problems and gaps found while building and trying the GUI (G2–G5), as of
 - A preview's sound needs the PulseAudio protocol (`pipewire-pulse`); PipeWire's own GStreamer sink stops after a pause in GStreamer 1.28, so it is only the second choice. Without either, previews are silent.
 - A type's **Preview with** changed while one of its files is shown applies when the file is chosen again.
 
+## Remote Desktop (0.10)
+
+- One screen shared at a time (wayvnc serves one output); no sound; no headless session for a login from afar.
+- The firewall is not opened for "the network"; the page shows the command.
+- A viewer's keys go through wayvnc's keymap, not the session's input sources.
+
 ## Central objects
 
 - Done in 0.8: `.osdobj` files win over central objects with the same identity; central objects whose folder was deleted outside Objectspace are cleaned up in the catch-up scan; a central object moved into a folder that keeps objects as files becomes an `.osdobj` file, and back.
@@ -111,7 +117,8 @@ G2's planned items are all built. What remains are the issues above.
 
 ## Input methods and text (G4)
 
-- Not tried with a real CJK input engine: the headless tests run GNOME's IBus with its plain engine (keys pass through text-input as typed), and inject composed and committed text into the toolkit's handler (`ui_text_input_inject`). Worth a check in a real session with e.g. ibus-anthy or ibus-hangul.
+- Tried with ibus-hangul in a real session (0.10, the owner's, Hanja included); the headless tests use a fake engine of their own (`tests/ibus/fake-engine.py`). Not yet tried with ibus-anthy or other engines.
+- Candidate lists need IBus's panel (`ibus-panel`), which the RPM does not pull in (the owner's: the user's choice); without it they are not shown.
 - Text is laid out left to right: right-to-left scripts are shaped within a run, but there is no bidirectional reordering of mixed text, and the caret moves by bytes in visual order.
 - The input method's text being composed is dropped (not committed) when focus moves to another field.
 

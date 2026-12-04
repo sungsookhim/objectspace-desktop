@@ -59,11 +59,11 @@ Network shares as objects (the Network folder, Connect to a share by address, ne
 
 The look (six new frame styles beside Raised: Etched, Ridge, Double, Flat, Pipe and Slim pipe, the scheme's or one for all; the Modern scheme; the window's own icon on its system menu's button; dialogs in OS/2's layout with forms; notebook pages in group boxes; a progress window; the selection rectangle and TheBar redrawn), a share whose server stops answering shown as not answering (carried from 0.8), the Icon Editor and the Text Editor, and preview plug-ins (sound and video through GStreamer, in the Column and Gallery views; one chosen per type); the steps of [v0.9-plan.md](v0.9-plan.md), each checked by the owner. Tagged `v0.9.0`, the RPMs attached to its GitHub release, aarch64 experimental; what it holds is in the [release notes](release-notes-0.9.md).
 
-## Version 0.10 (in progress)
+## Version 0.10 (released 2026-12-04)
 
-Started 2026-12-03 ([v0.10-design.md](v0.10-design.md), [v0.10-plan.md](v0.10-plan.md)), the owner's: the running session shared by VNC (wayvnc; in place of RDP), the box over TheBar's tray icons, input sources per window and the candidate window at the text, and OS/2's Shredder on the desktop (a reversal of 0.2's choice).
+The running session shared by VNC (wayvnc, started by the compositor and offered its protocols alone; the Remote Desktop object in System Setup: password in the keyring or a private file, TLS, view only, port, listen on, screen; TheBar's icon and Messages while someone is connected), input sources per window (the System's Keyboard page and GNOME's `per-window` key), IBus's candidate window placed at the text (`ibus-panel` the user's choice), OS/2's Shredder on the desktop (asking once; Before shredding), and a button's box over TheBar's tray icons; the steps of [v0.10-plan.md](v0.10-plan.md), each checked by the owner. Tagged `v0.10.0`, the RPMs attached to its GitHub release, aarch64 experimental; what it holds is in the [release notes](release-notes-0.10.md).
 
-**Later:** title-bar button designs per scheme (the owner's).
+**Next:** see **Proposed order**. To do (the owner's): title-bar button designs per scheme.
 
 ## Open and deferred work
 
@@ -376,5 +376,5 @@ A to do, after 0.2 (with network file systems below).
    - Each a program object in Programs, with its file types' associations made at the first start; Command Prompt and these together as the System's own programs.
    - **Preview plug-ins** (the owner's, 2026-11-25): a kind of plug-in (the SDK's, run in the sandboxed host) that plays or shows a file in place of its picture where a file is previewed: the Column view's details and the Gallery view's big one. Sounds and videos first (play, pause, a position bar; nothing plays until asked), then others a plug-in can show (fonts, documents' pages, 3D models). One chosen per file type, as **Opens with** is; none installed: the thumbnail, as in 0.6.1. In 0.9 because it builds on the helper programs' players and on 0.6's previews, and the first preview plug-ins prove the plug-in SDK as 1.0 asks.
    - **To-do (the owner's, 2026-12-02):** TheBar's tray icons: under the pointer, a box over the icon like the one over the Desktop button and the tray's name button.
-9. **0.10 Remote, input and the Shredder** (started 2026-12-03, [v0.10-design.md](v0.10-design.md), [v0.10-plan.md](v0.10-plan.md)): the session shared by VNC; TheBar's tray icons' box; input sources per window, the candidate window at the text; the Shredder.
+9. **0.10 Remote, input and the Shredder** (released 2026-12-04; started 2026-12-03, [v0.10-design.md](v0.10-design.md), [v0.10-plan.md](v0.10-plan.md)): the session shared by VNC; TheBar's tray icons' box; input sources per window, the candidate window at the text; the Shredder.
 10. **1.0 Release:** accessibility beyond focus (exposed contents, the Action interface, tried with Orca); input methods (the candidate window at the text, composing kept across focus, bidirectional text); a first-run tour; the deferred tests; COPR and publishing beyond Fedora; plug-ins proven by a third-party one.
