@@ -37,6 +37,7 @@ static struct {
     bool from_gnome;            /* else XKB_DEFAULT_* (or the compiled-in default) */
     int ngroups;
     struct { bool ibus; char name[64]; int group; } srcs[16];   /* every input source, in GNOME's order */
+    bool sync_list;   /* IBus's list of engines to be set again (0.10) */
     int nsrc, cur;
     bool per_window;            /* (0.10) each window its own source */
     int desk_src;               /* ... the desktop's (and TheBar's ...) + 1; 0: none yet */
@@ -161,20 +162,41 @@ static void set_group(xkb_layout_index_t g)
     }
 }
 
-/* IBus's engine: an input method, or for a layout the engine that types
- * it as is (xkb:LAYOUT:VARIANT:LANG, as IBus lists it). */
+/* The shell words for source i's IBus engine: an input method's name, or
+ * for a layout the engine that types it as is (xkb:LAYOUT:VARIANT:LANG,
+ * as IBus lists it, from $l: `ibus list-engine`). */
+static void engine_words(int i, char *out, size_t n)
+{
+    if (km.srcs[i].ibus) { snprintf(out, n, "'%s'", km.srcs[i].name); return; }
+    char lay[64], *var;
+    snprintf(lay, sizeof lay, "%s", km.srcs[i].name);
+    var = strchr(lay, '+');
+    if (var) *var++ = 0;
+    snprintf(out, n, "$(printf '%%s\\n' \"$l\" | grep -o 'xkb:%s:%s:[a-zA-Z_]*' | head -1)", lay, var ? var : "");
+}
+
+/* IBus's engine for source i. First, after the sources changed (and as the
+ * session starts), IBus's own list of engines (preload-engines) set to
+ * them all, layouts too, as GNOME's Shell keeps it for its panel: IBus's
+ * panel (ibus-ui-gtk3: the candidate lists, 0.10) stops when IBus's engine
+ * is one not in that list, and GNOME's settings leave it empty. */
 static void ibus_engine(int i)
 {
-    char cmd[512];
-    if (km.srcs[i].ibus) snprintf(cmd, sizeof cmd, "ibus engine '%s'", km.srcs[i].name);
-    else {
-        char lay[64], *var;
-        snprintf(lay, sizeof lay, "%s", km.srcs[i].name);
-        var = strchr(lay, '+');
-        if (var) *var++ = 0;
-        snprintf(cmd, sizeof cmd, "e=$(ibus list-engine | grep -o 'xkb:%s:%s:[a-zA-Z_]*' | head -1); [ -n \"$e\" ] && ibus engine \"$e\"",
-                 lay, var ? var : "");
+    char cmd[4096], w[256];
+    size_t at = (size_t)snprintf(cmd, sizeof cmd, "l=$(ibus list-engine 2>/dev/null); ");
+    if (km.sync_list) {
+        at += (size_t)snprintf(cmd + at, sizeof cmd - at, "w='['; s=''; ");
+        for (int j = 0; j < km.nsrc && at < sizeof cmd - 400; j++) {
+            engine_words(j, w, sizeof w);
+            at += (size_t)snprintf(cmd + at, sizeof cmd - at, "e=%s; [ -n \"$e\" ] && w=\"$w$s'$e'\" && s=', '; ", w);
+        }
+        at += (size_t)snprintf(cmd + at, sizeof cmd - at,
+                               "w=\"$w]\"; [ \"$w\" = '[]' ] || [ \"$(gsettings get org.freedesktop.ibus.general preload-engines)\" = \"$w\" ] || "
+                               "gsettings set org.freedesktop.ibus.general preload-engines \"$w\"; ");
+        km.sync_list = false;
     }
+    engine_words(i, w, sizeof w);
+    snprintf(cmd + at, sizeof cmd - at, "e=%s; [ -n \"$e\" ] && ibus engine \"$e\"", w);
     char *argv[] = { "/bin/sh", "-c", cmd, NULL };
     comp_spawn(argv, NULL, NULL);
 }
@@ -311,7 +333,7 @@ static int on_monitor(int fd, uint32_t mask, void *data)
         if (!strncmp(km.line, "sources:", 8) || !strncmp(km.line, "xkb-options:", 12)) changed = true;
         if (!strncmp(km.line, "per-window:", 11)) keymap_per_window(strstr(km.line, "true") != NULL);
     }
-    if (changed) { read_gnome(); apply_all(); }
+    if (changed) { read_gnome(); km.sync_list = true; apply_all(); }
     return 0;
 }
 
@@ -329,6 +351,7 @@ static int first_engine(void *data)
 void keymap_init(void)
 {
     read_gnome();
+    km.sync_list = true;
     static struct wl_event_source *t;
     if (getenv("OSD_SESSION") && !getenv("OSD_NO_GSETTINGS")) {
         t = wl_event_loop_add_timer(server.loop, first_engine, &t);
