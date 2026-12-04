@@ -25,6 +25,7 @@
 #include <systemd/sd-bus.h>
 #include <xkbcommon/xkbcommon.h>
 
+#include "ibus_address.h"
 #include "ui_internal.h"
 
 #define CAP_PREEDIT 1u
@@ -57,43 +58,6 @@ static void disconnect(void)
     ib.ctx[0] = 0;
     ib.focused = false;
     ib.sent_ok = false;
-}
-
-/* IBus's address: IBUS_ADDRESS, else the file the daemon wrote for this
- * display (~/.config/ibus/bus/MACHINE-unix-DISPLAY). */
-static bool address(char *out, size_t n)
-{
-    const char *env = getenv("IBUS_ADDRESS");
-    if (env && *env) { snprintf(out, n, "%s", env); return true; }
-    char mid[64] = "";
-    FILE *f = fopen("/etc/machine-id", "r");
-    if (!f) f = fopen("/var/lib/dbus/machine-id", "r");
-    if (f) { if (!fgets(mid, sizeof mid, f)) mid[0] = 0; fclose(f); }
-    mid[strcspn(mid, "\n")] = 0;
-    if (!mid[0]) return false;
-    const char *wd = getenv("WAYLAND_DISPLAY"), *xd = getenv("DISPLAY");
-    char disp[128];
-    if (wd && *wd) snprintf(disp, sizeof disp, "%s", wd);
-    else if (xd && *xd) {   /* ":0.0" -> "0" (IBus's own naming: host-display) */
-        const char *c = strchr(xd, ':');
-        snprintf(disp, sizeof disp, "%.*s", c ? (int)strcspn(c + 1, ".") : 0, c ? c + 1 : "");
-    } else return false;
-    const char *cfg = getenv("XDG_CONFIG_HOME"), *home = getenv("HOME");
-    char path[4096];
-    if (cfg && *cfg) snprintf(path, sizeof path, "%s/ibus/bus/%s-unix-%s", cfg, mid, disp);
-    else snprintf(path, sizeof path, "%s/.config/ibus/bus/%s-unix-%s", home ? home : "", mid, disp);
-    f = fopen(path, "r");
-    if (!f) return false;
-    char line[1024];
-    bool ok = false;
-    while (!ok && fgets(line, sizeof line, f))
-        if (!strncmp(line, "IBUS_ADDRESS=", 13)) {
-            line[strcspn(line, "\n")] = 0;
-            snprintf(out, n, "%s", line + 13);
-            ok = true;
-        }
-    fclose(f);
-    return ok;
 }
 
 /* The text in an IBusText variant: (sa{sv}sv) - name, attachments, text, attributes. */
@@ -177,7 +141,7 @@ static bool connect_ibus(ui_app *a)
 {
     if (ib.bus) return true;
     char addr[1024];
-    if (!address(addr, sizeof addr)) return false;
+    if (!ibus_address(addr, sizeof addr)) return false;
     if (sd_bus_new(&ib.bus) < 0) return false;
     sd_bus_set_address(ib.bus, addr);
     sd_bus_set_bus_client(ib.bus, true);

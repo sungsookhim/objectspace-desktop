@@ -22,6 +22,7 @@
 #include <string.h>
 #include <systemd/sd-bus.h>
 
+#include "../gui/ibus_address.h"
 #include "comp.h"
 
 static struct {
@@ -32,38 +33,6 @@ static struct {
     bool debug;
     int last_err;           /* (logged once) */
 } iw;
-
-/* IBus's address: IBUS_ADDRESS, else the file the daemon wrote for this
- * display (~/.config/ibus/bus/MACHINE-unix-WAYLAND_DISPLAY), as in the
- * toolkit (gui/ui_ibus.c). */
-static bool address(char *out, size_t n)
-{
-    const char *env = getenv("IBUS_ADDRESS");
-    if (env && *env) { snprintf(out, n, "%s", env); return true; }
-    char mid[64] = "";
-    FILE *f = fopen("/etc/machine-id", "r");
-    if (!f) f = fopen("/var/lib/dbus/machine-id", "r");
-    if (f) { if (!fgets(mid, sizeof mid, f)) mid[0] = 0; fclose(f); }
-    mid[strcspn(mid, "\n")] = 0;
-    const char *wd = getenv("WAYLAND_DISPLAY");
-    if (!mid[0] || !wd || !*wd) return false;
-    const char *cfg = getenv("XDG_CONFIG_HOME"), *home = getenv("HOME");
-    char path[4096];
-    if (cfg && *cfg) snprintf(path, sizeof path, "%s/ibus/bus/%s-unix-%s", cfg, mid, wd);
-    else snprintf(path, sizeof path, "%s/.config/ibus/bus/%s-unix-%s", home ? home : "", mid, wd);
-    f = fopen(path, "r");
-    if (!f) return false;
-    char line[1024];
-    bool ok = false;
-    while (!ok && fgets(line, sizeof line, f))
-        if (!strncmp(line, "IBUS_ADDRESS=", 13)) {
-            line[strcspn(line, "\n")] = 0;
-            snprintf(out, n, "%s", line + 13);
-            ok = out[0] != 0;
-        }
-    fclose(f);
-    return ok;
-}
 
 static void disconnect(void)
 {
@@ -117,7 +86,7 @@ static int on_bus(int fd, uint32_t mask, void *data)
 static bool try_connect(void)
 {
     char addr[1024];
-    if (!address(addr, sizeof addr)) return false;
+    if (!ibus_address(addr, sizeof addr)) return false;
     if (sd_bus_new(&iw.bus) < 0) return false;
     sd_bus_set_address(iw.bus, addr);
     sd_bus_set_bus_client(iw.bus, true);
