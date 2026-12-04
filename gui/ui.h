@@ -602,6 +602,8 @@ typedef void (*ui_notebook_close_fn)(void *ctx);
 ui_notebook *ui_notebook_open(ui_app *a, const char *title, const ui_page_desc *pages, size_t n,
                               ui_notebook_set_fn set, ui_notebook_close_fn closed, void *ctx);
 void ui_notebook_update(ui_notebook *nb, const ui_page_desc *pages, size_t n);
+/* ... its information lines only (UI_FIELD_INFO): what is typed in the others kept. */
+void ui_notebook_update_info(ui_notebook *nb, const ui_page_desc *pages, size_t n);
 void ui_notebook_set_status(ui_notebook *nb, const char *msg);
 void ui_notebook_redraw(ui_notebook *nb);   /* (a canvas changed by its owner) */
 void ui_notebook_close(ui_notebook *nb);
@@ -614,6 +616,7 @@ size_t ui_notebook_page_count(ui_notebook *nb);
 bool ui_notebook_page_fits(ui_notebook *nb, char *why, size_t n);
 /* A text, file or colour field's new value, applied (Browse...'s choice). */
 bool ui_notebook_set_value(ui_notebook *nb, const char *key, const char *text);
+const char *ui_notebook_field_text(ui_notebook *nb, const char *key);   /* the value shown (text, information) */
 const char *ui_notebook_field_hint(ui_notebook *nb, const char *key);   /* a file field's choices[0], or "" */
 /* Self-tests: the field's page shown, and its middle (a drop's place). */
 bool ui_notebook_field_spot(ui_notebook *nb, const char *key, double *x, double *y);

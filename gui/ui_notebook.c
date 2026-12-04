@@ -1596,7 +1596,7 @@ ui_notebook *ui_notebook_open(ui_app *a, const char *title, const ui_page_desc *
 
 /* New values from the service (after a change elsewhere, or a refused
  * one): fields keep their place and focus. */
-void ui_notebook_update(ui_notebook *nb, const ui_page_desc *pages, size_t n)
+static void update(ui_notebook *nb, const ui_page_desc *pages, size_t n, bool info_only)
 {
     for (size_t p = 0; p < n && p < nb->npages; p++)
         for (size_t k = 0; k < pages[p].nfields; k++) {
@@ -1604,6 +1604,7 @@ void ui_notebook_update(ui_notebook *nb, const ui_page_desc *pages, size_t n)
             for (size_t j = 0; j < nb->pages[p].n; j++) {
                 struct field *f = &nb->pages[p].f[j];
                 if (strcmp(f->key, d->key)) continue;
+                if (info_only && f->kind != UI_FIELD_INFO) continue;
                 value_free(&f->v);
                 value_copy(&f->v, &d->value);
                 /* a choice's options may have changed too (a type's programs) */
@@ -1624,6 +1625,11 @@ void ui_notebook_update(ui_notebook *nb, const ui_page_desc *pages, size_t n)
         }
     damage(nb);
 }
+
+void ui_notebook_update(ui_notebook *nb, const ui_page_desc *pages, size_t n) { update(nb, pages, n, false); }
+
+/* Only its information lines (a field being typed in kept as it is). */
+void ui_notebook_update_info(ui_notebook *nb, const ui_page_desc *pages, size_t n) { update(nb, pages, n, true); }
 
 void ui_notebook_redraw(ui_notebook *nb) { if (nb) damage(nb); }
 
@@ -1695,6 +1701,12 @@ bool ui_notebook_field_spot(ui_notebook *nb, const char *key, double *x, double 
             return true;
         }
     return false;
+}
+
+const char *ui_notebook_field_text(ui_notebook *nb, const char *key)
+{
+    struct field *f = nb ? field_by_key(nb, key) : NULL;
+    return f && f->v.text ? f->v.text : "";
 }
 
 const char *ui_notebook_field_hint(ui_notebook *nb, const char *key)

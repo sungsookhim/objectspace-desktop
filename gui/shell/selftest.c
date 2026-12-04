@@ -649,6 +649,39 @@ void win_frame(ui_surface *s, double now)
         }
         return;
     }
+    if (st && !strcmp(st, "remotepage")) {
+        /* The Remote Desktop's page (0.10 step 7): open while sharing is
+         * turned on and off, its Now line follows (not only when opened again). */
+        static double t0;
+        static int step;
+        const char *a = setup_addr("OsdRemoteDesktop");
+        if (!t0) { if (!f->m.complete || !a[0]) return; t0 = now; }
+        double t = now - t0;
+        struct props *p = NULL;
+        for (struct props *x = props_open; x; x = x->next) if (!strcmp(x->target, a)) p = x;
+        cv on = { .k = CV_TEXT, .s = "1", .len = 1 }, off = { .k = CV_TEXT, .s = "0", .len = 1 };
+        if (step == 0) {
+            open_properties(a);
+            step++;
+            t0 = now;
+        } else if (step == 1 && t > 1500) {
+            fprintf(stderr, "selftest: remotepage: opened: Now '%s'\n", p && p->nb ? ui_notebook_field_text(p->nb, "state") : "?");
+            svc_settings_set(a, "share", &on, -1, ignore_reply, NULL);
+            step++;
+            t0 = now;
+        } else if (step == 2 && t > 4000) {
+            fprintf(stderr, "selftest: remotepage: turned on: Now '%s', Connect to '%s'\n", p && p->nb ? ui_notebook_field_text(p->nb, "state") : "?",
+                    p && p->nb ? ui_notebook_field_text(p->nb, "address") : "?");
+            svc_settings_set(a, "share", &off, -1, ignore_reply, NULL);
+            step++;
+            t0 = now;
+        } else if (step == 3 && t > 2500) {
+            fprintf(stderr, "selftest: remotepage: turned off: Now '%s'\n", p && p->nb ? ui_notebook_field_text(p->nb, "state") : "?");
+            ui_app_quit(app);
+            step++;
+        }
+        return;
+    }
     if (st && !strcmp(st, "soundpage")) {
         /* The Sound object's page (0.3 step 9): each event a sound field
          * (Browse..., None, Play); Play plays it; a file set is used. */

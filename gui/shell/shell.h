@@ -370,7 +370,8 @@ void remote_setup_end(void);
 void remote_vnc_line(char **f, int k);
 void remote_set_password(void);
 void remote_quit(void);
-void setup_write(const char *cls, const char *key, const char *val);   /* a settings object's value (setup.c) */
+void setup_write(const char *cls, const char *key, const char *val);
+void props_info_changed(const char *cls);   /* (properties.c) */   /* a settings object's value (setup.c) */
 extern bool net_keyring;   /* (netconnect.c: the System's "Remember passwords in the keyring") */
 extern bool hatch_open_all;   /* the System's: every open icon hatched behind too */
 /* Whether target's Properties notebook is open (its icon hatched). */

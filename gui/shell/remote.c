@@ -86,12 +86,21 @@ static const char *user_name(void)
     return u && *u ? u : "user";
 }
 
+static void written(void *arg, const cv *reply)
+{
+    (void)arg; (void)reply;
+    props_info_changed("OsdRemoteDesktop");   /* (its page open: shown now) */
+}
+
 /* The object's information lines, written when they change. */
 static void show(const char *key, char *was, size_t n, const char *text)
 {
     if (!strcmp(was, text)) return;
     snprintf(was, n, "%s", text);
-    setup_write("OsdRemoteDesktop", key, text);
+    const char *a = setup_addr("OsdRemoteDesktop");
+    if (!*a) return;
+    cv v = { .k = CV_TEXT, .s = (char *)text, .len = strlen(text) };
+    svc_settings_set(a, key, &v, -1, written, NULL);
 }
 
 static void show_state(const char *text) { show("state", rd.shown_state, sizeof rd.shown_state, text); }

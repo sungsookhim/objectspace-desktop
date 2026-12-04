@@ -136,6 +136,25 @@ static void props_refreshed(void *arg, const cv *reply)
 
 static void props_refresh(struct props *p) { svc_settings(p->target, props_refreshed, (void *)(intptr_t)p->id); }
 
+static void props_info_refreshed(void *arg, const cv *reply)
+{
+    struct props *p = props_by_id((long)(intptr_t)arg);
+    const cv *res = reply ? cv_get(reply, "result") : NULL;
+    if (!p || !res || !p->nb) return;
+    size_t n;
+    ui_page_desc *pages = pages_from(res, &n);
+    ui_notebook_update_info(p->nb, pages, n);
+    pages_free(pages, n);
+}
+
+/* A settings object's information lines changed (the Remote Desktop's
+ * Now, 0.10): its open notebooks show them (by its class: one of each). */
+void props_info_changed(const char *cls)
+{
+    for (struct props *p = props_open; cls && *cls && p; p = p->next)
+        if (p->nb && !strcmp(p->cls, cls)) svc_settings(p->target, props_info_refreshed, (void *)(intptr_t)p->id);
+}
+
 void props_object_changed(const char *path)
 {
     for (struct props *p = props_open; path && p; p = p->next)

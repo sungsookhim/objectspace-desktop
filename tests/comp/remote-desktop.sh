@@ -86,5 +86,21 @@ check "turned off: the port closed" "grep -q '^off: exit 3' '$L'"
 check "turned off: the object says so" "tail -1 '$L' | grep -q 'not shared'"
 check "turned off: its configuration (the password) gone" "[ -n '$conf' ] && [ ! -e '$conf' ]"
 check "no sanitizer errors" "! grep -qE 'ERROR: AddressSanitizer|runtime error' '$T/shell.log' '$T/comp.log'"
+# Its page open while sharing is turned on and off: the Now line follows
+# (the self-test "remotepage" in gui/shell/selftest.c)
+cat > "$S/pre.sh" << EOF
+mkdir -p "\$T/config/vnc"; printf 'pass word' > "\$T/config/vnc/password"; chmod 600 "\$T/config/vnc/password"
+objs=\$($W setup)
+sys=\$(echo "\$objs" | python3 -c "import json,sys; print(json.load(sys.stdin)['result']['objects']['OsdSystem']['address'])")
+rdo=\$(echo "\$objs" | python3 -c "import json,sys; print(json.load(sys.stdin)['result']['objects']['OsdRemoteDesktop']['address'])")
+$W set "\$sys" keyring=0 > /dev/null; $W set "\$rdo" port=5979 > /dev/null
+EOF
+echo "20 quit" > "$S/script2"
+PRE="sh '$S/pre.sh'" DESKENV="OSD_NO_LAUNCHER=1 OSD_NO_GSETTINGS=1 OSD_WALLPAPER= OSD_SHELL_SELFTEST=remotepage" SECS=24 \
+    tests/comp/run.sh "$S/script2" "sleep 19" > "$S/out2.txt" 2>&1
+T2=$(sed -n 's/^T=//p' "$S/out2.txt")
+grep "selftest: remotepage" "$T2/shell.log"
+check "its page open: Now follows sharing turned on" "grep -q \"remotepage: turned on: Now 'shared, no one connected', Connect to 'localhost:5979\" '$T2/shell.log'"
+check "... and turned off" "grep -q \"remotepage: turned off: Now 'not shared'\" '$T2/shell.log'"
 echo "$fails failed ($S, logs: $T)"
 [ $fails = 0 ]
