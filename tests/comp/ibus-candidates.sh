@@ -15,7 +15,7 @@ for need in ibus-daemon ibus gsettings dbus-run-session; do
     command -v $need > /dev/null || { echo "skipped: no $need"; exit 0; }
 done
 [ -x /usr/libexec/ibus-ui-gtk3 ] || { echo "skipped: no IBus panel (ibus-panel)"; exit 0; }
-python3 -c "import gi; gi.require_version('IBus', '1.0'); gi.require_version('Gtk', '3.0')" 2> /dev/null || { echo "skipped: no IBus or GTK 3 for Python"; exit 0; }
+python3 -c "import gi; gi.require_version('IBus', '1.0'); gi.require_version('Gtk', '3.0'); from gi.repository import IBus, Gtk" 2> /dev/null || { echo "skipped: no IBus or GTK 3 for Python"; exit 0; }
 S=$(mktemp -d "${TMPDIR:-/tmp}/osd-cand-XXXX")
 seq 1 40 | sed 's/^/line /' > "$S/a.txt"
 # The Text Editor once IBus is up (by 3 s; on the first line: below),
