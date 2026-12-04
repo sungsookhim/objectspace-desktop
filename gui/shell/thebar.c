@@ -88,7 +88,9 @@ static struct {
     /* the trays: an object pressed, where a drop would go (-1: none) */
     ssize_t tray_obj_pressed, drop_at;
     /* (0.10 step 2) the tray icon under the pointer: a button's box over it,
-     * as the Desktop button's (P_TRAYOBJS or P_TRAY, and which; P_NONE) */
+     * as the Desktop button's (P_TRAYOBJS or P_TRAY, and which; P_NONE);
+     * in the Pipes the window list and system buttons too (P_WINDOWS,
+     * P_LOCK..P_SHUTDOWN, i 0), drawn flat until then */
     int hot_part;
     ssize_t hot_i;
 } wc = { .pressed = P_NONE, .timer = -1, .tray_obj_pressed = -1, .drop_at = -1, .hot_part = P_NONE, .hot_i = -1,
@@ -326,6 +328,7 @@ static void wc_draw_in(ui_surface *s, cairo_t *cr, ui_rect clip)
         double d = down ? 1 : 0;
         if (p == P_DESKTOP || p == P_WINDOWS) {
             if (p == P_DESKTOP) ui_draw_button(cr, r, down, false);   /* (text: a button in every style) */
+            else if (flat_icons() && wc.hot_part == p) ui_draw_button(cr, r, down, false);   /* (under the pointer: its box) */
             else icon_back(cr, r, down, false);
             cairo_save(cr);
             cairo_translate(cr, d, d);
@@ -336,7 +339,8 @@ static void wc_draw_in(ui_surface *s, cairo_t *cr, ui_rect clip)
             } else glyph_windows(cr, r);
             cairo_restore(cr);
         } else if (p >= P_LOCK && p <= P_SHUTDOWN) {
-            icon_back(cr, r, down, false);
+            if (flat_icons() && wc.hot_part == p) ui_draw_button(cr, r, down, false);
+            else icon_back(cr, r, down, false);
             cairo_save(cr);
             cairo_translate(cr, r.x + r.w / 2 + d, r.y + r.h / 2 + d);
             double sc = fmin(r.w, r.h) / 30;
@@ -862,6 +866,10 @@ static int hot_at(double x, double y, ssize_t *i)
 {
     int p = part_at(x, y);
     *i = -1;
+    if (p == P_WINDOWS || (p >= P_LOCK && p <= P_SHUTDOWN)) {   /* (the icons flat on the bar in the Pipes) */
+        *i = 0;
+        return p;
+    }
     if (p == P_TRAYOBJS) {
         size_t k = trayobj_at(x, false);
         if (k < trays_n()) { *i = (ssize_t)k; return p; }

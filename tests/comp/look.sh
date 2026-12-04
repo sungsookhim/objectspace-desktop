@@ -5,7 +5,9 @@
 # the grid (32 high); the rubber band on the desktop (the selection
 # colour, translucent, a solid edge); a menu's source (Projects, its menu
 # open) outlined the same way; the jobs' progress window (the desktop's
-# self-test "progress": a job 2 s old gets one). The shots are kept with
+# self-test "progress": a job 2 s old gets one); (0.10 step 2) in Modern,
+# Find's icon (flat on the bar) under the pointer: a button's box, the
+# window list's icon none. The shots are kept with
 # KEEP_SHOTS=DIR.
 cd "$(dirname "$0")/../.."
 S=$(mktemp -d "${TMPDIR:-/tmp}/osd-look-XXXX")
@@ -14,6 +16,8 @@ fails=0
 check() { if eval "$2"; then echo "ok   $1"; else echo "FAIL $1"; fails=$((fails + 1)); fi; }
 for scheme in classic modern; do
     cat > "$S/script" <<EOS
+3.1 move 178 785
+3.4 shot $S/$scheme-hover.png
 3.5 move 700 600
 4 shot $S/$scheme-bar.png
 4.2 down 300 480
@@ -58,6 +62,12 @@ pr = Image.open('$S/$1-progress.png').convert('RGB'); bar = Image.open('$S/$1-ba
 bc = sel if '$1' == 'classic' else (0x3d, 0x5a, 0x80)
 npr = sum(1 for p in pr.crop((420, 270, 860, 305)).get_flattened_data() if near(p, bc))   # (the window's bar, centred)
 print(799 - y, nb, nm, npr)"; }
+changed() { python3 -c "
+from PIL import Image
+a = Image.open('$1').convert('RGB'); b = Image.open('$2').convert('RGB')
+print(sum(1 for x in range($3, $4) for y in range(770, 800) if a.getpixel((x, y)) != b.getpixel((x, y))))"; }
+check "modern: Find's icon under the pointer: a box round it" "[ \$(changed '$S/modern-bar.png' '$S/modern-hover.png' 162 194) -gt 40 ]"
+check "... the window list's without" "[ \$(changed '$S/modern-bar.png' '$S/modern-hover.png' 100 128) -eq 0 ]"
 for scheme in classic modern; do
     set -- $(measure $scheme)
     echo "  $scheme: TheBar $1 high; band $2 pixels; menu source $3; the progress window's bar $4"
