@@ -52,6 +52,7 @@ void gnome_osd_read(void);
  * if there is none. The one reader of GNOME's settings in osd-shell (the
  * wallpaper's, the sound theme's, these). */
 bool gnome_get(const char *schema, const char *key, char *out, size_t n);
+void gnome_set_bool(const char *schema, const char *key, bool on);   /* (0.10) */
 
 /* For tests: GNOME's value for a key we follow ("color-scheme", ...). */
 const char *gnome_value(const char *key);

@@ -11,6 +11,11 @@
  * a layout sets IBus's engine for that layout, so keys pass as typed. The
  * Objectspace session starts IBus (tools/osd-session).
  * Without gsettings (headless tests, OSD_NO_GSETTINGS) XKB_DEFAULT_* or US.
+ *
+ * Each window its own (0.10, GNOME's per-window key, set from the System's
+ * Keyboard page): a window losing the keyboard keeps the source it had, and
+ * gets it back when it takes the keyboard again; a new window starts on the
+ * first source. The desktop, TheBar and the Launcher count as one window.
  */
 #define _GNU_SOURCE
 #include <fcntl.h>
@@ -33,6 +38,9 @@ static struct {
     int ngroups;
     struct { bool ibus; char name[64]; int group; } srcs[16];   /* every input source, in GNOME's order */
     int nsrc, cur;
+    bool per_window;            /* (0.10) each window its own source */
+    int desk_src;               /* ... the desktop's (and TheBar's ...) + 1; 0: none yet */
+    struct toplevel *owner;     /* ... the window that has the keyboard */
     pid_t mon;
     int mon_fd;
     struct wl_event_source *src;
@@ -103,6 +111,8 @@ static void read_gnome(void)
         km.options[k] = 0;
     }
     km.from_gnome = km.ngroups > 0;
+    char pw[32];
+    if (gsettings_get("org.gnome.desktop.input-sources", "per-window", pw, sizeof pw)) km.per_window = !strcmp(pw, "true");
 }
 
 struct xkb_keymap *keymap_new(void)
@@ -226,7 +236,11 @@ void keymap_cycle(int dir)
         wl_list_for_each(k, &server.keyboards, link) {
             struct wlr_keyboard *wk = k->wlr_keyboard;
             xkb_layout_index_t n = wk->keymap ? xkb_keymap_num_layouts(wk->keymap) : 0;
-            if (n >= 2) set_group((wk->modifiers.group + (dir < 0 ? n - 1 : 1)) % n);
+            if (n >= 2) {
+                xkb_layout_index_t g = (wk->modifiers.group + (dir < 0 ? n - 1 : 1)) % n;
+                set_group(g);
+                fprintf(stderr, "osd-compositor: %.1f input source %u of %u (layout)\n", comp_uptime(), g + 1, n);
+            }
             break;
         }
         keymap_report();
@@ -234,6 +248,47 @@ void keymap_cycle(int dir)
     }
     km.cur = (km.cur + km.nsrc + (dir < 0 ? -1 : 1)) % km.nsrc;
     use_source(km.cur);
+}
+
+/* ---- each window its own input source (0.10) */
+
+void keymap_per_window(bool on)
+{
+    if (km.per_window != on) fprintf(stderr, "osd-compositor: %.1f input source: %s\n", comp_uptime(), on ? "each window its own" : "the same for all windows");
+    km.per_window = on;
+}
+
+/* The source now (GNOME's index; without GNOME's sources, the xkb group), and how many. */
+static int source_now(int *count)
+{
+    if (km.nsrc >= 2) { *count = km.nsrc; return km.cur; }
+    struct keyboard *k;
+    wl_list_for_each(k, &server.keyboards, link) {
+        struct wlr_keyboard *wk = k->wlr_keyboard;
+        if (!wk->keymap) continue;
+        *count = (int)xkb_keymap_num_layouts(wk->keymap);
+        return (int)wk->modifiers.group;
+    }
+    *count = 1;
+    return 0;
+}
+
+void keymap_forget(struct toplevel *t) { if (km.owner == t) km.owner = NULL; }
+
+void keymap_focus(struct toplevel *to)
+{
+    struct toplevel *from = km.owner;
+    km.owner = to;
+    if (!km.per_window || !to || from == to) return;
+    int n, now = source_now(&n);
+    if (n < 2) return;
+    if (from) *(from->kind == KIND_NORMAL ? &from->input_src : &km.desk_src) = now + 1;
+    int *slot = to->kind == KIND_NORMAL ? &to->input_src : &km.desk_src;
+    int want = *slot > 0 && *slot <= n ? *slot - 1 : 0;   /* (a new window: the first) */
+    *slot = want + 1;
+    if (want == now) return;
+    fprintf(stderr, "osd-compositor: %.1f input source %d back with '%s'\n", comp_uptime(), want + 1, view_title(to) ? view_title(to) : "");
+    keymap_select(want);
 }
 
 static int on_monitor(int fd, uint32_t mask, void *data)
@@ -254,6 +309,7 @@ static int on_monitor(int fd, uint32_t mask, void *data)
         km.ll = 0;
         /* "sources: [...]", "xkb-options: [...]" (current, mru-sources: GNOME's own switching) */
         if (!strncmp(km.line, "sources:", 8) || !strncmp(km.line, "xkb-options:", 12)) changed = true;
+        if (!strncmp(km.line, "per-window:", 11)) keymap_per_window(strstr(km.line, "true") != NULL);
     }
     if (changed) { read_gnome(); apply_all(); }
     return 0;

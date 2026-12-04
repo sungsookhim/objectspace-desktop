@@ -357,6 +357,7 @@ static void focus(struct toplevel *t)
     }
     struct toplevel *prev = wl_list_empty(&s->toplevels) ? NULL : wl_container_of(s->toplevels.next, prev, link);
     if (prev && prev != t) set_activated(prev, false);
+    keymap_focus(t);   /* (0.10: each window its own input source) */
     wl_list_remove(&t->link);
     wl_list_insert(&s->toplevels, &t->link);
     set_activated(t, true);
@@ -2213,6 +2214,7 @@ static void on_destroy(struct wl_listener *l, void *data)
     if (hovered == t) hovered = NULL;
     if (server.grabbed == t) { server.grabbed = NULL; server.mode = MODE_PASS; }
     if (server.last_click_on == t) server.last_click_on = NULL;
+    keymap_forget(t);
     free(t->sent);
     free(t->icon_png);
     if (t->icon) cairo_surface_destroy(t->icon);

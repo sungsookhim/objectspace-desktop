@@ -122,6 +122,7 @@ struct toplevel {
         request_minimize, request_fullscreen, set_title, set_app_id;
     struct wl_listener deco_request_mode, deco_destroy;
     struct wl_listener associate, dissociate, request_configure, request_activate, set_decorations;   /* X11 */
+    int input_src;                    /* (0.10) its input source + 1, kept while it lost the focus (0: none yet: the first) */
 };
 
 struct keyboard {
@@ -185,6 +186,9 @@ struct xkb_keymap *keymap_new(void);
 void keymap_cycle(int dir);      /* Super+Space: the next layout (-1: the previous) */
 void keymap_select(int i);       /* the desktop's keyboard part: input source i */
 void keymap_report(void);        /* the current source to the desktop (I line) */
+void keymap_per_window(bool on); /* (0.10) each window its own input source (GNOME's per-window) */
+void keymap_focus(struct toplevel *to);   /* the keyboard moves to it: the last one's source kept, its own back */
+void keymap_forget(struct toplevel *t);  /* (it is gone) */
 
 /* idle.c: screens off and the lock after idle time, idle inhibitors, logind */
 void idle_init(void);

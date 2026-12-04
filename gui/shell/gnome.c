@@ -86,6 +86,17 @@ static void gset(size_t i, const char *value)
     if (posix_spawnp(&pid, argv[0], NULL, NULL, argv, environ) == 0) waitpid(pid, NULL, 0);
 }
 
+/* (0.10) A boolean of GNOME's of the System's own (per-window input
+ * sources): written when it differs (nothing without gsettings). */
+void gnome_set_bool(const char *schema, const char *key, bool on)
+{
+    char cur[32];
+    if (off() || (gnome_get(schema, key, cur, sizeof cur) && !strcmp(cur, on ? "true" : "false"))) return;
+    char *argv[] = { "gsettings", "set", (char *)schema, (char *)key, on ? "true" : "false", NULL };
+    pid_t pid;
+    if (posix_spawnp(&pid, argv[0], NULL, NULL, argv, environ) == 0) waitpid(pid, NULL, 0);
+}
+
 /* GNOME's font: "Family Name 11" in points; Objectspace draws in pixels (96 dpi). */
 static void apply_font(void)
 {

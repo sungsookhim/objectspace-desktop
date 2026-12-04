@@ -86,7 +86,7 @@ int main(int argc, char **argv)
             if (m) { xcb_unmap_window(c, m); xcb_flush(c); fprintf(stderr, "x11-client: menu closed\n"); }
         } else if (type == XCB_KEY_PRESS) {
             xcb_key_press_event_t *ke = (xcb_key_press_event_t *)e;
-            fprintf(stderr, "x11-client: key %u\n", ke->detail);
+            fprintf(stderr, "x11-client: key %u, layout %u\n", ke->detail, ((ke->state >> 13) & 3) + 1);   /* (XKB's group in the state: 0.10) */
         } else if (type == XCB_CLIENT_MESSAGE) {
             xcb_client_message_event_t *cm = (xcb_client_message_event_t *)e;
             if (cm->type == protocols && cm->data.data32[0] == del) {

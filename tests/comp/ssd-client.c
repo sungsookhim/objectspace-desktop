@@ -9,6 +9,8 @@
  * usage: ssd-client TITLE [RRGGBB] [csd|max]   (csd: no decoration asked for;
  *        max: asks to be maximized before it first shows, as LibreOffice does)
  * SSD_APP_ID: its app ID instead of Objectspace's test one (an app with an icon).
+ * Keys it gets are logged ("key TITLE: SYM, layout N"; 0.10: each window's
+ * input source).
  */
 #define _GNU_SOURCE
 #include <stdbool.h>
@@ -19,6 +21,7 @@
 #include <sys/mman.h>
 #include <unistd.h>
 #include <wayland-client.h>
+#include <xkbcommon/xkbcommon.h>
 
 #include "xdg-shell-client-protocol.h"
 #include "xdg-decoration-unstable-v1-client-protocol.h"
@@ -33,6 +36,58 @@ static struct xdg_toplevel *top;
 static int w = 400, h = 300, pend_w, pend_h;
 static uint32_t color = 0xff3060a0;
 static bool running = true, maximized;
+static const char *title_now = "";
+
+/* ---- the keyboard: what each key types, by the layout the compositor says */
+static struct xkb_context *xctx;
+static struct xkb_keymap *xmap;
+static struct xkb_state *xst;
+
+static void kb_keymap(void *d, struct wl_keyboard *k, uint32_t fmt, int32_t fd, uint32_t size)
+{
+    (void)d; (void)k;
+    char *m = fmt == WL_KEYBOARD_KEYMAP_FORMAT_XKB_V1 ? mmap(NULL, size, PROT_READ, MAP_PRIVATE, fd, 0) : MAP_FAILED;
+    close(fd);
+    if (m == MAP_FAILED) return;
+    if (!xctx) xctx = xkb_context_new(XKB_CONTEXT_NO_FLAGS);
+    if (xst) xkb_state_unref(xst);
+    if (xmap) xkb_keymap_unref(xmap);
+    xmap = xkb_keymap_new_from_string(xctx, m, XKB_KEYMAP_FORMAT_TEXT_V1, XKB_KEYMAP_COMPILE_NO_FLAGS);
+    munmap(m, size);
+    xst = xmap ? xkb_state_new(xmap) : NULL;
+}
+static void kb_enter(void *d, struct wl_keyboard *k, uint32_t s, struct wl_surface *sf, struct wl_array *keys) { (void)d; (void)k; (void)s; (void)sf; (void)keys; }
+static void kb_leave(void *d, struct wl_keyboard *k, uint32_t s, struct wl_surface *sf) { (void)d; (void)k; (void)s; (void)sf; }
+static void kb_key(void *d, struct wl_keyboard *k, uint32_t serial, uint32_t time, uint32_t key, uint32_t state)
+{
+    (void)d; (void)k; (void)serial; (void)time;
+    if (!xst || state != WL_KEYBOARD_KEY_STATE_PRESSED) return;
+    char name[64];
+    xkb_keysym_get_name(xkb_state_key_get_one_sym(xst, key + 8), name, sizeof name);
+    xkb_layout_index_t g = 0;
+    for (xkb_layout_index_t i = 0; i < xkb_keymap_num_layouts(xmap); i++)
+        if (xkb_state_layout_index_is_active(xst, i, XKB_STATE_LAYOUT_EFFECTIVE)) g = i;
+    fprintf(stderr, "key %s: %s, layout %u\n", title_now, name, g + 1);
+}
+static void kb_mods(void *d, struct wl_keyboard *k, uint32_t s, uint32_t dep, uint32_t lat, uint32_t lock, uint32_t group)
+{
+    (void)d; (void)k; (void)s;
+    if (xst) xkb_state_update_mask(xst, dep, lat, lock, 0, 0, group);
+}
+static void kb_repeat(void *d, struct wl_keyboard *k, int32_t r, int32_t dl) { (void)d; (void)k; (void)r; (void)dl; }
+static const struct wl_keyboard_listener kb_l = { kb_keymap, kb_enter, kb_leave, kb_key, kb_mods, kb_repeat };
+
+static void seat_caps(void *d, struct wl_seat *seat, uint32_t caps)
+{
+    (void)d;
+    static struct wl_keyboard *kb;
+    if ((caps & WL_SEAT_CAPABILITY_KEYBOARD) && !kb) {
+        kb = wl_seat_get_keyboard(seat);
+        wl_keyboard_add_listener(kb, &kb_l, NULL);
+    }
+}
+static void seat_name(void *d, struct wl_seat *s, const char *n) { (void)d; (void)s; (void)n; }
+static const struct wl_seat_listener seat_l = { seat_caps, seat_name };
 
 static void reg_global(void *d, struct wl_registry *r, uint32_t name, const char *iface, uint32_t ver)
 {
@@ -40,6 +95,7 @@ static void reg_global(void *d, struct wl_registry *r, uint32_t name, const char
     if (!strcmp(iface, wl_compositor_interface.name)) comp = wl_registry_bind(r, name, &wl_compositor_interface, 4);
     else if (!strcmp(iface, wl_shm_interface.name)) shm = wl_registry_bind(r, name, &wl_shm_interface, 1);
     else if (!strcmp(iface, xdg_wm_base_interface.name)) wm = wl_registry_bind(r, name, &xdg_wm_base_interface, 1);
+    else if (!strcmp(iface, wl_seat_interface.name)) wl_seat_add_listener(wl_registry_bind(r, name, &wl_seat_interface, 5), &seat_l, NULL);
     else if (!strcmp(iface, zxdg_decoration_manager_v1_interface.name))
         deco_mgr = wl_registry_bind(r, name, &zxdg_decoration_manager_v1_interface, 1);
 }
@@ -102,6 +158,7 @@ static const struct zxdg_toplevel_decoration_v1_listener deco_l = { deco_mode };
 int main(int argc, char **argv)
 {
     const char *title = argc > 1 ? argv[1] : "Test";
+    title_now = title;
     if (argc > 2) color = 0xff000000 | (uint32_t)strtoul(argv[2], NULL, 16);
     bool csd = argc > 3 && !strcmp(argv[3], "csd"), max = argc > 3 && !strcmp(argv[3], "max");
     struct wl_display *dpy = wl_display_connect(NULL);

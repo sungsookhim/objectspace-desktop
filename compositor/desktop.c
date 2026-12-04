@@ -20,6 +20,7 @@
  *     lock   find   shutdown TAB poweroff|reboot|logout
  *     keyboard TAB next|prev|<index>   panel TAB top|bottom (TheBar's edge)
  *     x11-scale TAB on|off   X11 programs drawn at the screens' scale (sharp)
+ *     input-per-window TAB on|off   each window its own input source (0.10)
  * If it ends, it is started again after a delay that grows while it
  * keeps failing (from a second up to half a minute).
  *
@@ -460,6 +461,7 @@ static void command(char *line)
         return;
     }
     if (!strcmp(line, "panel")) { comp_panel_edge(!strcmp(arg, "top")); return; }
+    if (!strcmp(line, "input-per-window")) { keymap_per_window(strcmp(arg, "off") != 0); return; }   /* the System's Keyboard page (0.10) */
     if (!strcmp(line, "x11-scale")) { xscale_set_enabled(strcmp(arg, "off") != 0); return; }   /* the System's "Scale X11 programs themselves" */
     if (!strcmp(line, "cursor-theme")) { comp_cursor_theme(arg); return; }   /* the System's pointers: "Objectspace", "" the system's */
     if (!strcmp(line, "place")) {   /* "place APP TITLE X Y": the desktop's next such window goes there */
