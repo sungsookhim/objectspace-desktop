@@ -179,7 +179,11 @@ static void ti_done(void *d, struct zwp_text_input_v3 *t, uint32_t serial)
         }
         if (a->ti_commit && a->ti_entry == e) ui_textinput_key(a, s, a->ti_commit);
         if (a->ti_preedit && *a->ti_preedit && a->ti_entry == e) ui_entry_set_preedit(e, a->ti_preedit, a->ti_pre_cursor);
-        if (a->ti_entry == e) ui_surface_damage(s, a->ti_rect);
+        /* the whole window drawn again, not only the text's rectangle: a
+         * window may give its cursor's cell only (the Terminal's), and a
+         * Hangul syllable being composed is two cells wide - its right half
+         * was left undrawn, a jamo looking blank */
+        if (a->ti_entry == e) ui_surface_damage_all(s);
     }
     /* The text changed: tell the input method (it answers a commit with
      * another done, so only then, or the two would go back and forth). */
