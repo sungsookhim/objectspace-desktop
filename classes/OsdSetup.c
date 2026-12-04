@@ -13,6 +13,7 @@
 #include "OsdColorPalette.h"
 #include "OsdScreens.h"
 #include "OsdTerminal.h"
+#include "OsdRemoteDesktop.h"
 #include "OsdSound.h"
 #include "OsdSystem.h"
 #include "OsdLauncher.h"
@@ -115,6 +116,7 @@ char *OsdSetup__osdModifyPopupMenu(osdo_object *self, const char *menu)
      * the bar, the list); the others are only their settings */
     bool opens = osdo_is_a(self, OsdLauncherClass) || osdo_is_a(self, OsdTheBarClass) || osdo_is_a(self, OsdMessagesClass) ||
                  osdo_is_a(self, OsdFontPaletteClass) || osdo_is_a(self, OsdColorPaletteClass) || osdo_is_a(self, OsdScreensClass);
+    if (osdo_is_a(self, OsdRemoteDesktopClass)) return osd_concat(menu, "2\tProperties\n79\tSet password...\n");
     return osd_concat(menu, opens ? "1\tOpen\n2\tProperties\n" : "2\tProperties\n");
 }
 
@@ -126,6 +128,22 @@ char *OsdFontPalette__osdclsQueryTitle(osdo_object *self) { (void)self; return o
 char *OsdColorPalette__osdclsQueryTitle(osdo_object *self) { (void)self; return osd_strdup("Colour Palette"); }
 char *OsdScreens__osdclsQueryTitle(osdo_object *self) { (void)self; return osd_strdup("Screens"); }
 char *OsdTerminal__osdclsQueryTitle(osdo_object *self) { (void)self; return osd_strdup("Terminal"); }
+char *OsdRemoteDesktop__osdclsQueryTitle(osdo_object *self) { (void)self; return osd_strdup("Remote Desktop"); }
+
+/* Its information lines (0.10): what is shared now, the address, where
+ * the password is - written by the desktop, shown on its page (not
+ * settings: the page cannot change them). */
+bool OsdRemoteDesktop__osdSetProperty(osdo_object *self, const char *name, const char *value)
+{
+    if (!strcmp(name, "state") || !strcmp(name, "address") || !strcmp(name, "password")) {
+        if (!value || strchr(value, '\n') || strchr(value, '\t') || strlen(value) > 400) return false;
+        osd_state_put_str(self, "OsdSetup", name, value);
+        OsdObject_osdSaveDeferred(self);
+        OsdObject_osdObjectChanged(self);
+        return true;
+    }
+    return osd_prop_set(self, name, value);
+}
 char *OsdLauncher__osdclsQueryTitle(osdo_object *self) { (void)self; return osd_strdup("Launcher"); }
 char *OsdTheBar__osdclsQueryTitle(osdo_object *self) { (void)self; return osd_strdup("TheBar"); }
 char *OsdMessages__osdclsQueryTitle(osdo_object *self) { (void)self; return osd_strdup("Messages"); }

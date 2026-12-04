@@ -26,6 +26,7 @@ jobs:
             glib2 pam-devel shared-mime-info xdg-user-dirs dbus-daemon dbus-tools \
             xorg-x11-server-Xwayland google-noto-sans-vf-fonts google-noto-sans-mono-vf-fonts google-noto-sans-cjk-vf-fonts vim-enhanced htop glycin-thumbnailer gtk3 \
             ibus ibus-panel ibus-gtk3 dconf gobject-introspection \
+            wayvnc openssl iproute \
             libasan libubsan libtsan \
             'pkgconfig(sqlite3)' 'pkgconfig(libsystemd)' 'pkgconfig(cairo)' 'pkgconfig(harfbuzz)' \
             'pkgconfig(freetype2)' 'pkgconfig(fontconfig)' 'pkgconfig(wayland-client)' \

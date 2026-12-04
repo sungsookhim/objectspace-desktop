@@ -1,0 +1,21 @@
+# SPDX-License-Identifier: MIT
+# SPDX-FileCopyrightText: 2026 Sungsoo Khim
+# The Remote Desktop object (0.10 step 7): this session shared with
+# another computer by VNC (wayvnc, started by the compositor), with a
+# password (kept in the keyring where the System's Network page has it,
+# else in a file only the user can read); view only, the port, listening
+# on this computer only (for an SSH tunnel) or the network, the screen
+# shown. Its state and the address to connect to are shown on its page,
+# written by the desktop (info). Set password... in its menu.
+class OsdRemoteDesktop : OsdSetup
+version 1.0
+classoverride osdclsQueryTitle
+override osdSetProperty
+property share : checkbox = "0" page "Sharing" label "Share this session" store OsdSetup text
+property view_only : checkbox = "0" page "Sharing" label "View only (no keyboard or mouse from the other computer)" store OsdSetup text
+property listen : choice "this computer only (for an SSH tunnel),the network" = "this computer only (for an SSH tunnel)" page "Sharing" label "Listen on" store OsdSetup text
+property port : number = "5900" page "Sharing" label "Port" store OsdSetup text
+property screen : text = "" page "Sharing" label "Screen shown (its name, e.g. HDMI-A-1; empty: the first)" store OsdSetup text
+property state : info = "not shared" page "Sharing" label "Now" store OsdSetup text
+property address : info = "" page "Sharing" label "Connect to" store OsdSetup text
+property password : info = "not set (Set password... in this object's menu)" page "Sharing" label "Password" store OsdSetup text

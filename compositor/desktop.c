@@ -461,6 +461,15 @@ static void command(char *line)
         return;
     }
     if (!strcmp(line, "panel")) { comp_panel_edge(!strcmp(arg, "top")); return; }
+    if (!strcmp(line, "vnc")) {   /* (0.10) "vnc on CONF VIEWONLY OUTPUT" (tabs), "vnc off": the Remote Desktop object */
+        char a[1024];
+        snprintf(a, sizeof a, "%s", arg);
+        char *f[4] = { 0 }, *p = a;
+        for (int i = 0; i < 4 && p; i++) f[i] = strsep(&p, "\t");
+        if (f[0] && !strcmp(f[0], "on") && f[1] && *f[1]) share_start(f[1], f[2] && !strcmp(f[2], "1"), f[3] ? f[3] : "");
+        else share_stop();
+        return;
+    }
     if (!strcmp(line, "input-per-window")) { keymap_per_window(strcmp(arg, "off") != 0); return; }   /* the System's Keyboard page (0.10) */
     if (!strcmp(line, "x11-scale")) { xscale_set_enabled(strcmp(arg, "off") != 0); return; }   /* the System's "Scale X11 programs themselves" */
     if (!strcmp(line, "cursor-theme")) { comp_cursor_theme(arg); return; }   /* the System's pointers: "Objectspace", "" the system's */

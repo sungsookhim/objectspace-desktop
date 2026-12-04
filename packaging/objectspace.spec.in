@@ -76,6 +76,9 @@ Suggests:       xrdb
 Recommends:     gvfs-fuse
 Recommends:     gvfs-smb
 Recommends:     libsecret
+# the Remote Desktop object: sharing the session by VNC (0.10); openssl makes its keys
+Recommends:     wayvnc
+Recommends:     openssl
 # (the keyring itself not asked for: the user's choice which, the owner's;
 # Connect and remember says so when there is none)
 Suggests:       gvfs-nfs

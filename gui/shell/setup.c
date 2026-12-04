@@ -90,7 +90,7 @@ const char *setup_addr(const char *cls)
     return "";
 }
 
-static void setup_set(const char *cls, const char *key, const char *val)
+void setup_write(const char *cls, const char *key, const char *val)
 {
     const char *a = setup_addr(cls);
     if (!*a) return;
@@ -101,11 +101,11 @@ static void setup_set(const char *cls, const char *key, const char *val)
 /* The Font Palette's choices (fontpal.h), kept in the settings objects. */
 void font_apply(const char *what, const char *spec)
 {
-    if (!strcmp(what, "samples")) setup_set("OsdFontPalette", "fonts", spec);
-    else if (!strcmp(what, "thebar")) setup_set("OsdTheBar", "font", spec);
-    else if (!strcmp(what, "menus")) setup_set("OsdSystem", "font_menus", spec);
-    else if (!strcmp(what, "titles")) setup_set("OsdSystem", "font_titles", spec);
-    else if (!strcmp(what, "folders")) setup_set("OsdSystem", "font_folders", spec);
+    if (!strcmp(what, "samples")) setup_write("OsdFontPalette", "fonts", spec);
+    else if (!strcmp(what, "thebar")) setup_write("OsdTheBar", "font", spec);
+    else if (!strcmp(what, "menus")) setup_write("OsdSystem", "font_menus", spec);
+    else if (!strcmp(what, "titles")) setup_write("OsdSystem", "font_titles", spec);
+    else if (!strcmp(what, "folders")) setup_write("OsdSystem", "font_folders", spec);
     else if (!strcmp(what, "dialogs")) color_apply("font_dialogs", spec);   /* the scheme's (each scheme its fonts) */
 }
 
@@ -121,7 +121,7 @@ static size_t nschemes;
 
 void color_apply(const char *what, const char *hex)
 {
-    if (!strcmp(what, "samples")) { setup_set("OsdColorPalette", "colors", hex); return; }
+    if (!strcmp(what, "samples")) { setup_write("OsdColorPalette", "colors", hex); return; }
     for (size_t i = 0; i < nschemes; i++)
         if (!strcasecmp(scheme_titles[i], ui_scheme_now.name)) {
             cv v = { .k = CV_TEXT, .s = (char *)hex, .len = strlen(hex) };
@@ -144,12 +144,14 @@ static void apply_setup_object(const char *cls, const cv *settings)
 {
     if (!settings || settings->k != CV_MAP) return;
     if (!strcmp(cls, "OsdSound")) events_setup_begin();
+    if (!strcmp(cls, "OsdRemoteDesktop")) remote_setup_begin();
     for (size_t i = 0; i < settings->n; i++) {
         const cv *k = &settings->items[2 * i], *v = &settings->items[2 * i + 1];
         if (k->k != CV_TEXT || v->k != CV_TEXT) continue;
         const char *key = k->s, *val = v->s;
         gnome_osd_value(cls, key, val);
         if (!strcmp(cls, "OsdSound")) events_setup_set(key, val);
+        else if (!strcmp(cls, "OsdRemoteDesktop")) remote_setting(key, val);
         else if (!strcmp(cls, "OsdMouse")) {
             ui_mouse_set(key, val);
             char kv[160];   /* the compositor's too (Objectspace session): its drag pointer follows them */
@@ -210,6 +212,7 @@ static void apply_setup_object(const char *cls, const cv *settings)
             }
         }
     }
+    if (!strcmp(cls, "OsdRemoteDesktop")) remote_setup_end();
 }
 
 static void show_thebar(void)

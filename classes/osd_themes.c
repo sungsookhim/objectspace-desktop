@@ -139,7 +139,7 @@ const char *osd_icon_name_for_class(const char *cls)
 {
     static const char *const map[][2] = {
         { "OsdSystem", "system" }, { "OsdSound", "sound" }, { "OsdMouse", "mouse" },
-        { "OsdSchemePalette", "scheme-palette" }, { "OsdScheme", "scheme-palette" }, { "OsdFontPalette", "file-font" }, { "OsdColorPalette", "scheme-palette" }, { "OsdScreens", "screens" }, { "OsdTerminal", "terminal" },
+        { "OsdSchemePalette", "scheme-palette" }, { "OsdScheme", "scheme-palette" }, { "OsdFontPalette", "file-font" }, { "OsdColorPalette", "scheme-palette" }, { "OsdScreens", "screens" }, { "OsdTerminal", "terminal" }, { "OsdRemoteDesktop", "remote-desktop" },
         { "OsdLauncher", "launcher" }, { "OsdTheBar", "thebar" }, { "OsdMessages", "messages" },
         { "OsdMinWinViewer", "minwin-viewer" }, { "OsdRestoreDesktop", "restore-desktop" },
         { "OsdCommandPrompt", "program-text" }, { "OsdFind", "sys-find" }, { "OsdShredder", "shredder" }, { "OsdNetwork", "network" }, { "OsdNetConnect", "net-connect" }, { "OsdShare", "drive-net" },

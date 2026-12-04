@@ -184,7 +184,7 @@ struct bg_load { long folder; char path[PATH_MAX]; };
 
 /* Which model and generation a reply belongs to. */
 struct pctx { long id; unsigned gen; bool shadow; };
-#define NSETUP 12
+#define NSETUP 13
 #define TIMING(f, fmt, ...) do { if ((f)->desktop && getenv("OSD_DEBUG_TIMING")) \
     fprintf(stderr, "timing: %7.0f ms: " fmt "\n", since_start(), ##__VA_ARGS__); } while (0)
 
@@ -363,6 +363,14 @@ extern struct jobtrack *jobs;
 extern ui_dialog *last_dialog;
 extern struct another *another_now;
 extern bool confirm_delete, confirm_folder_delete, confirm_shred;
+/* remote.c (0.10): the Remote Desktop object, sharing the session by VNC */
+void remote_setup_begin(void);
+void remote_setting(const char *key, const char *val);
+void remote_setup_end(void);
+void remote_vnc_line(char **f, int k);
+void remote_set_password(void);
+void remote_quit(void);
+void setup_write(const char *cls, const char *key, const char *val);   /* a settings object's value (setup.c) */
 extern bool net_keyring;   /* (netconnect.c: the System's "Remember passwords in the keyring") */
 extern bool hatch_open_all;   /* the System's: every open icon hatched behind too */
 /* Whether target's Properties notebook is open (its icon hatched). */

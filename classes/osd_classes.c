@@ -22,6 +22,7 @@
 #include "OsdColorPalette.h"
 #include "OsdScreens.h"
 #include "OsdTerminal.h"
+#include "OsdRemoteDesktop.h"
 #include "OsdLauncher.h"
 #include "OsdTheBar.h"
 #include "OsdMessages.h"
@@ -60,7 +61,7 @@ osdo_status osd_classes_register(void)
     osdo_status (*const regs[])(void) = {
         OsdObject_register, OsdFileSystem_register, OsdDataFile_register, OsdFolder_register,
         OsdAbstract_register, OsdProgram_register, OsdShadow_register,
-        OsdSetup_register, OsdSystem_register, OsdSound_register, OsdMouse_register, OsdSchemePalette_register, OsdFontPalette_register, OsdColorPalette_register, OsdScreens_register, OsdTerminal_register,
+        OsdSetup_register, OsdSystem_register, OsdSound_register, OsdMouse_register, OsdSchemePalette_register, OsdFontPalette_register, OsdColorPalette_register, OsdScreens_register, OsdTerminal_register, OsdRemoteDesktop_register,
         OsdLauncher_register, OsdTheBar_register, OsdMessages_register,
         OsdScheme_register,
         OsdMinWinViewer_register, OsdRestoreDesktop_register, OsdCommandPrompt_register, OsdFind_register, OsdShredder_register, OsdTrashCan_register, OsdComputer_register, OsdDrives_register, OsdDrive_register, OsdNetwork_register, OsdShare_register, OsdNetConnect_register, OsdProgramsFolder_register,

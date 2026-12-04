@@ -95,11 +95,11 @@ static void bind_mgr(struct wl_client *c, void *data, uint32_t version, uint32_t
     wl_resource_set_implementation(res, &mgr_impl, NULL, NULL);
 }
 
-/* Our xdg-output for XWayland alone (other programs have none, as before). */
-static bool filter(const struct wl_client *client, const struct wl_global *g, void *data)
+/* Our xdg-output for XWayland alone (other programs have none, as before):
+ * asked by the display's global filter (share.c's). */
+bool xscale_global_visible(const struct wl_client *client, const struct wl_global *g)
 {
-    (void)data;
-    if (g != global) return true;
+    if (!global || g != global) return true;
     return server.xwayland && server.xwayland->server && client == server.xwayland->server->client;
 }
 
@@ -107,7 +107,6 @@ void xscale_init(void)
 {
     wl_list_init(&xouts);
     global = wl_global_create(server.display, &zxdg_output_manager_v1_interface, 3, NULL, bind_mgr);
-    wl_display_set_global_filter(server.display, filter, NULL);
 }
 
 /* ---- the scale */

@@ -364,9 +364,42 @@ static struct item *shown_at(size_t i)
     return NULL;
 }
 
+/* ---- Objectspace's own items (0.10: the Remote Desktop's while a viewer
+ * is connected), before the programs' */
+
+#define MAX_OWN 4
+static struct own { char id[32], title[256]; cairo_surface_t *icon; tray_own_fn fn; } own[MAX_OWN];
+static size_t nown;
+
+void tray_own_set(const char *id, const char *title, cairo_surface_t *icon, tray_own_fn fn)
+{
+    size_t k = 0;
+    while (k < nown && strcmp(own[k].id, id)) k++;
+    if (k == nown) {
+        if (nown == MAX_OWN) return;
+        nown++;
+    }
+    snprintf(own[k].id, sizeof own[k].id, "%s", id);
+    snprintf(own[k].title, sizeof own[k].title, "%s", title ? title : "");
+    own[k].icon = icon;
+    own[k].fn = fn;
+    changed();
+}
+
+void tray_own_remove(const char *id)
+{
+    for (size_t k = 0; k < nown; k++)
+        if (!strcmp(own[k].id, id)) {
+            memmove(&own[k], &own[k + 1], (nown - k - 1) * sizeof *own);
+            nown--;
+            changed();
+            return;
+        }
+}
+
 size_t tray_count(void)
 {
-    size_t n = 0;
+    size_t n = nown;
     for (size_t k = 0; k < nitems; k++) n += shown(items[k]);
     return n;
 }
@@ -397,7 +430,8 @@ static cairo_surface_t *named(const struct item *it, const char *name)
 
 cairo_surface_t *tray_icon(size_t i)
 {
-    struct item *it = shown_at(i);
+    if (i < nown) return own[i].icon;
+    struct item *it = shown_at(i - nown);
     if (!it) return NULL;
     cairo_surface_t *s = NULL;
     if (!strcmp(it->status, "NeedsAttention")) {
@@ -410,7 +444,8 @@ cairo_surface_t *tray_icon(size_t i)
 
 const char *tray_title(size_t i)
 {
-    struct item *it = shown_at(i);
+    if (i < nown) return own[i].title;
+    struct item *it = shown_at(i - nown);
     return !it ? NULL : it->tip[0] ? it->tip : it->title[0] ? it->title : it->id;
 }
 
@@ -570,7 +605,8 @@ static int activated(sd_bus_message *m, void *ud, sd_bus_error *err)
 
 void tray_press(size_t i, int button, ui_surface *on, ui_rect at, uint32_t serial)
 {
-    struct item *it = shown_at(i);
+    if (i < nown) { if (own[i].fn) own[i].fn(button, on, at, serial); return; }
+    struct item *it = shown_at(i - nown);
     if (!it || !bus) return;
     if (button == UI_BTN2 || (button == UI_BTN1 && it->item_is_menu)) { show_menu(it, on, at, serial); return; }
     if (button == UI_BTN3) {

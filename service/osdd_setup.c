@@ -402,6 +402,7 @@ static const char *const setup_classes[][2] = {
     { "OsdColorPalette", "Colour Palette" },   /* (0.4) */
     { "OsdScreens", "Screens" },   /* (0.7) */
     { "OsdTerminal", "Terminal" },   /* (0.8: Objectspace Terminal's own settings) */
+    { "OsdRemoteDesktop", "Remote Desktop" },   /* (0.10: sharing the session by VNC) */
     /* (0.2: in the System folder itself, v0.2-design 9 and 10) */
     { "OsdLauncher", "Launcher" }, { "OsdTheBar", "TheBar" }, { "OsdMessages", "Messages" },
 };

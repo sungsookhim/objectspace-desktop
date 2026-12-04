@@ -1175,24 +1175,28 @@ static void on_keyboard_destroy(struct wl_listener *l, void *data)
     free(k);
 }
 
-static void new_keyboard(struct wlr_input_device *dev)
+static void new_keyboard(struct wlr_input_device *dev, bool remote)
 {
     struct wlr_keyboard *wk = wlr_keyboard_from_input_device(dev);
     struct keyboard *k = calloc(1, sizeof *k);
     k->server = &server;
     k->wlr_keyboard = wk;
-    struct xkb_keymap *km = keymap_new();   /* GNOME's layouts (keymap.c) */
-    wlr_keyboard_set_keymap(wk, km);
-    xkb_keymap_unref(km);
-    wlr_keyboard_set_repeat_info(wk, 25, 400);
+    k->remote = remote;
+    if (!remote) {   /* (a VNC viewer's keyboard has wayvnc's keymap: its keys are its) */
+        struct xkb_keymap *km = keymap_new();   /* GNOME's layouts (keymap.c) */
+        wlr_keyboard_set_keymap(wk, km);
+        xkb_keymap_unref(km);
+        wlr_keyboard_set_repeat_info(wk, 25, 400);
+    }
     k->modifiers.notify = on_modifiers;
     wl_signal_add(&wk->events.modifiers, &k->modifiers);
     k->key.notify = on_key;
     wl_signal_add(&wk->events.key, &k->key);
     k->destroy.notify = on_keyboard_destroy;
     wl_signal_add(&dev->events.destroy, &k->destroy);
-    wlr_seat_set_keyboard(server.seat, wk);
-    wl_list_insert(&server.keyboards, &k->link);
+    if (!remote) wlr_seat_set_keyboard(server.seat, wk);
+    if (remote) wl_list_insert(server.keyboards.prev, &k->link);   /* (the real ones first: their layouts are the session's) */
+    else wl_list_insert(&server.keyboards, &k->link);
 }
 
 static void on_new_input(struct wl_listener *l, void *data)
@@ -1202,7 +1206,19 @@ static void on_new_input(struct wl_listener *l, void *data)
     static const char *const types[] = { "keyboard", "pointer", "touch", "tablet", "tablet pad", "switch" };
     fprintf(stderr, "osd-compositor: %.3f input: %s (%s)\n", (now_ms() - start_ms) / 1000, dev->name ? dev->name : "?",
             dev->type < sizeof types / sizeof *types ? types[dev->type] : "other");
-    if (dev->type == WLR_INPUT_DEVICE_KEYBOARD) new_keyboard(dev);
+    if (dev->type == WLR_INPUT_DEVICE_KEYBOARD) new_keyboard(dev, false);
+    else if (dev->type == WLR_INPUT_DEVICE_POINTER) wlr_cursor_attach_input_device(server.cursor, dev);
+    uint32_t caps = WL_SEAT_CAPABILITY_POINTER;
+    if (!wl_list_empty(&server.keyboards)) caps |= WL_SEAT_CAPABILITY_KEYBOARD;
+    wlr_seat_set_capabilities(server.seat, caps);
+}
+
+/* A VNC viewer's keyboard or pointer (wayvnc's, share.c). */
+void comp_add_remote_input(struct wlr_input_device *dev)
+{
+    fprintf(stderr, "osd-compositor: %.3f input: %s (a VNC viewer's)\n", (now_ms() - start_ms) / 1000,
+            dev->type == WLR_INPUT_DEVICE_KEYBOARD ? "keyboard" : "pointer");
+    if (dev->type == WLR_INPUT_DEVICE_KEYBOARD) new_keyboard(dev, true);
     else if (dev->type == WLR_INPUT_DEVICE_POINTER) wlr_cursor_attach_input_device(server.cursor, dev);
     uint32_t caps = WL_SEAT_CAPABILITY_POINTER;
     if (!wl_list_empty(&server.keyboards)) caps |= WL_SEAT_CAPABILITY_KEYBOARD;
@@ -3015,6 +3031,11 @@ static void script_step(const char *line)
             fprintf(stderr, "  screen %s %s %dx%d@%d scale %g at %d,%d%s\n", wo->name, on ? "on" : "off", wo->width, wo->height, wo->refresh,
                     wo->scale, b.x, b.y, wo == p ? " primary" : "");
         }
+    } else if (!strcmp(cmd, "vnc")) {   /* "vnc CONF [view-only]", "vnc off": wayvnc started, stopped (share.c) */
+        char conf[512] = "", how[32] = "";
+        sscanf(arg, "%511s %31s", conf, how);
+        if (!strcmp(conf, "off")) share_stop();
+        else share_start(conf, !strcmp(how, "view-only"), "");
     } else if (!strcmp(cmd, "hang")) {   /* the loop stuck on purpose (tests the watchdog) */
         sleep((unsigned)atoi(arg));
     } else if (!strcmp(cmd, "quit")) {
@@ -3233,6 +3254,7 @@ int main(int argc, char **argv)
     s->seat = wlr_seat_create(s->display, "seat0");
     ON(s->seat->events.request_set_cursor, request_cursor, on_request_cursor);
     s->shape_mgr = wlr_cursor_shape_manager_v1_create(s->display, 1);   /* programs ask for a pointer by name: ours drawn */
+    share_init();   /* (0.10: wayvnc's globals, for it alone; the display's global filter) */
     ON(s->shape_mgr->events.request_set_shape, request_shape, on_request_shape);
     ON(s->seat->events.request_set_selection, request_set_selection, on_request_set_selection);
     ON(s->seat->events.request_set_primary_selection, request_set_primary, on_request_set_primary);
@@ -3314,6 +3336,7 @@ int main(int argc, char **argv)
     const char *script = getenv("OSD_COMP_SCRIPT");
     if (script) load_script(script);
     wl_display_run(s->display);
+    share_stop();
     desktop_stop();
     if (s->session) wl_list_remove(&session_active.link);
     if (s->xwayland) {

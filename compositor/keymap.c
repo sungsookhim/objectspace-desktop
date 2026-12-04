@@ -144,7 +144,7 @@ static void apply_all(void)
     struct xkb_keymap *m = keymap_new();
     if (!m) return;
     struct keyboard *k;
-    wl_list_for_each(k, &server.keyboards, link) wlr_keyboard_set_keymap(k->wlr_keyboard, m);
+    wl_list_for_each(k, &server.keyboards, link) if (!k->remote) wlr_keyboard_set_keymap(k->wlr_keyboard, m);
     xkb_keymap_unref(m);
     fprintf(stderr, "osd-compositor: %.1f keyboard: %s%s%s%s%s\n", comp_uptime(), km.from_gnome ? km.layout : "(XKB_DEFAULT_*)",
             km.variant[0] && strspn(km.variant, ",") != strlen(km.variant) ? " variants " : "",
@@ -156,6 +156,7 @@ static void set_group(xkb_layout_index_t g)
 {
     struct keyboard *k;
     wl_list_for_each(k, &server.keyboards, link) {
+        if (k->remote) continue;   /* (a VNC viewer's: wayvnc's keymap) */
         struct wlr_keyboard *wk = k->wlr_keyboard;
         if (wk->keymap && g < xkb_keymap_num_layouts(wk->keymap))
             wlr_keyboard_notify_modifiers(wk, wk->modifiers.depressed, wk->modifiers.latched, wk->modifiers.locked, g);
@@ -211,6 +212,7 @@ void keymap_report(void)
     }
     struct keyboard *k;
     wl_list_for_each(k, &server.keyboards, link) {
+        if (k->remote) continue;   /* (a VNC viewer's: wayvnc's keymap) */
         struct wlr_keyboard *wk = k->wlr_keyboard;
         if (!wk->keymap) continue;
         xkb_layout_index_t n = xkb_keymap_num_layouts(wk->keymap), g = wk->modifiers.group;
@@ -238,6 +240,7 @@ void keymap_select(int i)
     if (km.nsrc < 2) {   /* (XKB_DEFAULT_* groups) */
         struct keyboard *k;
         wl_list_for_each(k, &server.keyboards, link) {
+        if (k->remote) continue;   /* (a VNC viewer's: wayvnc's keymap) */
             struct wlr_keyboard *wk = k->wlr_keyboard;
             if (wk->keymap && i >= 0 && (xkb_layout_index_t)i < xkb_keymap_num_layouts(wk->keymap)) set_group((xkb_layout_index_t)i);
             break;
@@ -256,6 +259,7 @@ void keymap_cycle(int dir)
     if (km.nsrc < 2) {   /* (layouts from XKB_DEFAULT_*: their groups) */
         struct keyboard *k;
         wl_list_for_each(k, &server.keyboards, link) {
+        if (k->remote) continue;   /* (a VNC viewer's: wayvnc's keymap) */
             struct wlr_keyboard *wk = k->wlr_keyboard;
             xkb_layout_index_t n = wk->keymap ? xkb_keymap_num_layouts(wk->keymap) : 0;
             if (n >= 2) {
@@ -286,6 +290,7 @@ static int source_now(int *count)
     if (km.nsrc >= 2) { *count = km.nsrc; return km.cur; }
     struct keyboard *k;
     wl_list_for_each(k, &server.keyboards, link) {
+        if (k->remote) continue;   /* (a VNC viewer's: wayvnc's keymap) */
         struct wlr_keyboard *wk = k->wlr_keyboard;
         if (!wk->keymap) continue;
         *count = (int)xkb_keymap_num_layouts(wk->keymap);

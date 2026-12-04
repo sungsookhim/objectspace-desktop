@@ -138,6 +138,7 @@ void menu_chosen(void *arg, int64_t id)
         case OSD_MI_SYSTEM_SETUP: if (setup_folder[0]) open_folder(setup_folder, VIEW_LAST); break;
         case OSD_MI_SHUTDOWN: session_ask_end(app, "desktop"); break;
         case OSD_MI_MINIMIZED: winlist_open(true); break;
+        case OSD_MI_SET_PASSWORD: remote_set_password(); break;   /* (the Remote Desktop's) */
         default:
             if (id >= OSD_MI_OPEN_APP && id < OSD_MI_OPEN_APP + OSD_MI_OPEN_APPS) {   /* Open > one of its type's programs */
                 svc_open_with(t, NULL, (int)(id - OSD_MI_OPEN_APP), false, opened, as_arg(f));

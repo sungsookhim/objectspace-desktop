@@ -1376,7 +1376,32 @@ def shredder(c):
 SET_H = [("shredder", "Shredder", shredder)]   # (0.10 step 3: the owner chose C of three)
 
 
-SETS = {"A": SET_A, "B": SET_B, "C": SET_C, "D": SET_D, "E": SET_E, "F": SET_F, "G": SET_G, "H": SET_H}
+# ------------------------------------------------ set I: the Remote Desktop object (0.10 step 7)
+
+def desk_picture(c, x0, x1, z0, z1, y=-3.7):
+    """The desktop on a screen: two icons at its upper left (as screens' own)."""
+    h = z1 - z0
+    for k in (0.78, 0.55):
+        z = z0 + h * k
+        c.on_y(y, sq(x0 + 8, x0 + 8 + h * 0.13, z, z + h * 0.11), YELLOW, edge=False)
+
+
+def remote_b(c):
+    """The Remote Desktop object: the same screen somewhere else: a monitor, and a smaller one in
+    front showing the same desktop."""
+    monitor(c, -90, 14, 34, 110, TEAL)
+    desk_picture(c, -84, 8, 40, 104)
+    x0, x1 = (34, 92) if c.small else (40, 92)               # the other: to its right, nearer
+    c.box(x0 - 4, x1 + 4, 8, 22, 0, 4, PLASTIC_D)
+    c.box(x0, x1, 10, 20, 4, 48, PLASTIC)
+    c.on_y(20.1, sq(x0 + 4, x1 - 4, 8, 44), TEAL)
+    desk_picture(c, x0 + 4, x1 - 4, 8, 44, y=20.2)
+
+
+SET_I = [("remote-desktop", "Remote Desktop", remote_b)]   # (0.10 step 7: the owner chose B of three)
+
+
+SETS = {"A": SET_A, "B": SET_B, "C": SET_C, "D": SET_D, "E": SET_E, "F": SET_F, "G": SET_G, "H": SET_H, "I": SET_I}
 
 
 def main():

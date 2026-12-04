@@ -130,6 +130,7 @@ struct keyboard {
     struct server *server;
     struct wlr_keyboard *wlr_keyboard;
     struct wl_listener modifiers, key, destroy;
+    bool remote;   /* (0.10) a VNC viewer's (wayvnc's): its own keymap, kept */
 };
 
 /* What a scene node belongs to (node->data). */
@@ -186,6 +187,13 @@ struct xkb_keymap *keymap_new(void);
 void keymap_cycle(int dir);      /* Super+Space: the next layout (-1: the previous) */
 void keymap_select(int i);       /* the desktop's keyboard part: input source i */
 void keymap_report(void);        /* the current source to the desktop (I line) */
+void share_init(void);   /* (0.10) sharing the session by VNC: wayvnc (share.c) */
+void share_start(const char *conf, bool view_only, const char *output);
+void share_stop(void);
+bool share_running(void);
+bool share_global_visible(const struct wl_client *client, const struct wl_global *g);
+bool xscale_global_visible(const struct wl_client *client, const struct wl_global *g);
+void comp_add_remote_input(struct wlr_input_device *dev);   /* wayvnc's keyboard or pointer */
 void imwatch_start(void);                 /* (0.10) where the text is, for IBus's candidate window */
 bool imwatch_text(struct wlr_box *out);   /* the text's rectangle on the screen; false: none known */
 bool imwatch_logging(void);               /* (OSD_DEBUG_IM, and the tests) */

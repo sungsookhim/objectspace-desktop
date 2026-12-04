@@ -91,6 +91,7 @@ static const struct wl_seat_listener seat_l = { seat_caps, seat_name };
 
 static void reg_global(void *d, struct wl_registry *r, uint32_t name, const char *iface, uint32_t ver)
 {
+    if (getenv("SSD_LIST_GLOBALS")) fprintf(stderr, "global %s\n", iface);   /* (0.10: what this program is offered) */
     (void)d; (void)ver;
     if (!strcmp(iface, wl_compositor_interface.name)) comp = wl_registry_bind(r, name, &wl_compositor_interface, 4);
     else if (!strcmp(iface, wl_shm_interface.name)) shm = wl_registry_bind(r, name, &wl_shm_interface, 1);

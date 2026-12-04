@@ -37,6 +37,12 @@ size_t tray_count(void);
 cairo_surface_t *tray_icon(size_t i);   /* NULL: none (yet) */
 const char *tray_title(size_t i);       /* its tooltip's title, else Title, else Id */
 
+/* Objectspace's own items, before the programs' (0.10): set (added, or
+ * changed: by id) and removed; a press calls fn. The icon stays its owner's. */
+typedef void (*tray_own_fn)(int button, ui_surface *on, ui_rect at, uint32_t serial);
+void tray_own_set(const char *id, const char *title, cairo_surface_t *icon, tray_own_fn fn);
+void tray_own_remove(const char *id);
+
 /* A press on item i (button UI_BTN1..3); a menu pops up from `on` at `at`. */
 void tray_press(size_t i, int button, ui_surface *on, ui_rect at, uint32_t serial);
 
