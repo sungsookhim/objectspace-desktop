@@ -20,7 +20,8 @@ S=$(mktemp -d "${TMPDIR:-/tmp}/osd-cand-XXXX")
 seq 1 40 | sed 's/^/line /' > "$S/a.txt"
 # The Text Editor once IBus is up (by 3 s; on the first line: below),
 # Ctrl+End (the last line, near the bottom: above), the GTK program 9
-# seconds after it (it takes the keyboard as it comes).
+# seconds after it (it takes the keyboard as it comes; typed into at 20 s:
+# slow to start in CI).
 cat > "$S/script" <<EOS
 6 click 640 300
 6.3 key ctrl+Home
@@ -33,14 +34,14 @@ cat > "$S/script" <<EOS
 9.1 windows
 9.2 shot $S/bottom.png
 9.4 key 2
-14 key h
-14.6 windows
-14.7 shot $S/gtk.png
-14.9 key 1
-16 quit
+20 key h
+20.6 windows
+20.7 shot $S/gtk.png
+20.9 key 1
+22 quit
 EOS
-SIZE=1280x720 DESKENV="OSD_NO_LAUNCHER=1 OSD_NO_GSETTINGS=1 OSD_WALLPAPER=" SECS=24 tests/comp/run.sh "$S/script" \
-    "GTK_IM_MODULE=ibus dbus-run-session -- '$REPO/tests/ibus/start.sh' sh -c 'OSD_DEBUG_IM=1 \"$REPO/build/osd-textedit\" \"$S/a.txt\" 2> \"\$T/te.log\" & sleep 9; python3 \"$REPO/tests/ibus/gtk-entry.py\" 2> \"\$T/gtk.log\" & sleep 8; ibus exit'" > "$S/out.txt" 2>&1
+SIZE=1280x720 DESKENV="OSD_NO_LAUNCHER=1 OSD_NO_GSETTINGS=1 OSD_WALLPAPER=" SECS=30 tests/comp/run.sh "$S/script" \
+    "GTK_IM_MODULE=ibus dbus-run-session -- '$REPO/tests/ibus/start.sh' sh -c 'OSD_DEBUG_IM=1 \"$REPO/build/osd-textedit\" \"$S/a.txt\" 2> \"\$T/te.log\" & sleep 9; python3 \"$REPO/tests/ibus/gtk-entry.py\" 2> \"\$T/gtk.log\" & sleep 14; ibus exit'" > "$S/out.txt" 2>&1
 T=$(sed -n 's/^T=//p' "$S/out.txt")
 grep "IBus\|ibus" "$S/out.txt" | grep -v "^dbus-daemon"
 tail -1 "$T/ibus.log"
@@ -65,6 +66,7 @@ if [ $fails != 0 ]; then   # (for CI, where the logs are not kept)
     echo "--- IBus:"; grep -v '^$' "$T/ibus.log" 2>/dev/null | tail -20
     echo "--- its address files:"; find "$T" -path '*ibus/bus*' 2>/dev/null; ls -l /etc/machine-id /var/lib/dbus/machine-id 2>&1
     echo "--- the Text Editor:"; tail -8 "$T/te.log" 2>/dev/null
+    echo "--- the GTK program:"; grep -v '^$' "$T/gtk.log" 2>/dev/null | tail -8
     echo "--- the session:"; grep -v "xkbcomp\|^> \|Warning\|Errors from\|MESA\|glamor\|cursor shape" "$S/out.txt" | grep -i "ibus\|dbus\|gsettings\|dconf\|error\|not found" | head -20
 fi
 echo "$fails failed ($S, logs: $T)"
