@@ -86,7 +86,13 @@ static int on_bus(int fd, uint32_t mask, void *data)
 static bool try_connect(void)
 {
     char addr[1024];
-    if (!ibus_address(addr, sizeof addr)) return false;
+    if (!ibus_address(addr, sizeof addr)) {
+        if (iw.debug && iw.last_err != 1) fprintf(stderr, "osd-compositor: %.1f IBus: no address (for %s, in %s)\n", comp_uptime(),
+                                                  getenv("WAYLAND_DISPLAY") ? getenv("WAYLAND_DISPLAY") : "no display",
+                                                  getenv("XDG_CONFIG_HOME") ? getenv("XDG_CONFIG_HOME") : "~/.config");
+        iw.last_err = 1;
+        return false;
+    }
     if (sd_bus_new(&iw.bus) < 0) return false;
     sd_bus_set_address(iw.bus, addr);
     sd_bus_set_bus_client(iw.bus, true);
