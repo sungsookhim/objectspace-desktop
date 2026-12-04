@@ -61,5 +61,10 @@ check "the last line, near the screen's bottom: the list above the text" "above 
 check "... and 2 typed its candidate (韓)" "grep -q \"IBus commits '韓'\" '$T/te.log'"
 check "a GTK 3 program: the list below its entry" "below 3 && listed 3 | grep -q ' candidates\$'"
 check "... and 1 typed its candidate (漢)" "grep -q \"gtk-entry: text '漢'\" '$T/gtk.log'"
+if [ $fails != 0 ]; then   # (for CI, where the logs are not kept)
+    echo "--- IBus:"; grep -v '^$' "$T/ibus.log" 2>/dev/null | tail -20
+    echo "--- the Text Editor:"; tail -8 "$T/te.log" 2>/dev/null
+    echo "--- the session:"; grep -v "xkbcomp\|^> \|Warning\|Errors from\|MESA\|glamor\|cursor shape" "$S/out.txt" | grep -i "ibus\|dbus\|gsettings\|dconf\|error\|not found" | head -20
+fi
 echo "$fails failed ($S, logs: $T)"
 [ $fails = 0 ]
