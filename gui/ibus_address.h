@@ -50,7 +50,7 @@ static inline bool ibus_address(char *out, size_t n)
         struct dirent *e;
         while (d && !f && (e = readdir(d))) {
             size_t l = strlen(e->d_name);
-            if (l > tl && !strcmp(e->d_name + l - tl, tail)) {
+            if (l >= tl && !strcmp(e->d_name + l - tl, tail)) {   /* (an empty machine id: "-unix-...") */
                 snprintf(path, sizeof path, "%s/%s", dir, e->d_name);
                 f = fopen(path, "r");
             }
