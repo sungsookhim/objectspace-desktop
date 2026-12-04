@@ -26,7 +26,7 @@
 enum mode { MODE_PASS, MODE_MOVE, MODE_RESIZE, MODE_BUTTON };
 /* palette: the Launcher, above; panel: TheBar, along an edge,
  * taken from the usable screen area (v0.2-design 8) */
-enum kind { KIND_NORMAL, KIND_DESKTOP, KIND_PALETTE, KIND_PANEL, KIND_NOTICE };
+enum kind { KIND_NORMAL, KIND_DESKTOP, KIND_PALETTE, KIND_PANEL, KIND_NOTICE, KIND_IM };   /* KIND_IM: IBus's candidate window (0.10) */
 
 struct server {
     struct wl_display *display;
@@ -186,6 +186,11 @@ struct xkb_keymap *keymap_new(void);
 void keymap_cycle(int dir);      /* Super+Space: the next layout (-1: the previous) */
 void keymap_select(int i);       /* the desktop's keyboard part: input source i */
 void keymap_report(void);        /* the current source to the desktop (I line) */
+void imwatch_start(void);                 /* (0.10) where the text is, for IBus's candidate window */
+bool imwatch_text(struct wlr_box *out);   /* the text's rectangle on the screen; false: none known */
+bool imwatch_logging(void);               /* (OSD_DEBUG_IM, and the tests) */
+void comp_im_text_moved(void);            /* the text moved: IBus's candidate window follows */
+struct toplevel *comp_keyboard_window(void);   /* the window that has the keyboard, or NULL */
 void keymap_per_window(bool on); /* (0.10) each window its own input source (GNOME's per-window) */
 void keymap_focus(struct toplevel *to);   /* the keyboard moves to it: the last one's source kept, its own back */
 void keymap_forget(struct toplevel *t);  /* (it is gone) */

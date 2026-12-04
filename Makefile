@@ -351,7 +351,7 @@ $(TV)/test_term: tests/test_term.c gui/terminal/term_core.c gui/terminal/term_co
 COMPPKG := wlroots-0.20 wayland-server xkbcommon pixman-1 libdrm cairo harfbuzz freetype2 fontconfig xcb libsystemd
 # The lock screen checks passwords with PAM (pam-devel); without it, no locking.
 COMPPAM := $(shell test -f /usr/include/security/pam_appl.h && echo -DHAVE_PAM)
-COMPSRC := compositor/osd-compositor.c compositor/desktop.c compositor/lock.c compositor/xscale.c $(G0)/xdg-output-unstable-v1-protocol.c gui/ui_draw.c gui/ui_framepaint.c gui/ui_menupaint.c gui/ui_mouse.c compositor/idle.c compositor/keymap.c
+COMPSRC := compositor/osd-compositor.c compositor/desktop.c compositor/lock.c compositor/xscale.c $(G0)/xdg-output-unstable-v1-protocol.c gui/ui_draw.c gui/ui_framepaint.c gui/ui_menupaint.c gui/ui_mouse.c compositor/idle.c compositor/keymap.c compositor/imwatch.c
 DECOXML := $(shell pkg-config --variable=pkgdatadir wayland-protocols 2>/dev/null)/unstable/xdg-decoration/xdg-decoration-unstable-v1.xml
 $(G0)/xdg-decoration-unstable-v1-client-protocol.h: $(DECOXML)
 	@mkdir -p $(G0)
@@ -482,7 +482,7 @@ gui-test: gui
 	$(TV)/test_md5
 
 # The headless compositor tests (tests/comp), one after another.
-COMP_TESTS := background clipboard colour-palette desktop-menu details hatching icon-sizes icons launcher launcher-close menu-emphasis folder-window search-place desktop-status arrange-offer rename-ext activation notify pointer restore schemes search session sounds system-menu themes terminal terminal-programs tray work-area osd-command trays menubar columns column-details pictures suspend screens desktop-screens x11-scale screens-object libadwaita gtk3-theme cursors qt-icons undo drag-chord disk-full find-kinds terminal-settings terminal-colour-drop net-templates frame-styles dialogs look share-hang iconedit textedit preview shredder input-per-window
+COMP_TESTS := background clipboard colour-palette desktop-menu details hatching icon-sizes icons launcher launcher-close menu-emphasis folder-window search-place desktop-status arrange-offer rename-ext activation notify pointer restore schemes search session sounds system-menu themes terminal terminal-programs tray work-area osd-command trays menubar columns column-details pictures suspend screens desktop-screens x11-scale screens-object libadwaita gtk3-theme cursors qt-icons undo drag-chord disk-full find-kinds terminal-settings terminal-colour-drop net-templates frame-styles dialogs look share-hang iconedit textedit preview shredder input-per-window ibus-candidates
 comp-test: session gui compositor
 	@fails=; for t in $(COMP_TESTS); do echo "== $$t"; tests/comp/$$t.sh > $(TV)/comp-$$t.log 2>&1 || fails="$$fails $$t"; \
 	  grep -E "^(ok|FAIL)" $(TV)/comp-$$t.log; done; \

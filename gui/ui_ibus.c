@@ -10,6 +10,12 @@
  * Anthy, ...), reach the entry as text-input-v3's would
  * (ui_text_input_inject). IBus's engine is the global one, which the
  * compositor's Super+Space sets.
+ *
+ * Where the text is (0.10): the rectangle of the text being typed (the
+ * entry, or the Text Editor's and the Terminal's cursor line), in the
+ * window's own coordinates (SetCursorLocationRelative, as GTK does on
+ * Wayland): Objectspace's compositor adds where the window is and places
+ * IBus's candidate window there.
  */
 #define _GNU_SOURCE
 #include <stdio.h>
@@ -36,6 +42,8 @@ static struct {
     char ctx[256];          /* the input context's object path */
     ui_app *app;
     bool focused;
+    ui_rect sent;           /* the text's rectangle IBus was last told */
+    bool sent_ok;
     int fd;
     bool debug;
 } ib = { .fd = -1 };
@@ -48,6 +56,7 @@ static void disconnect(void)
     ib.bus = NULL;
     ib.ctx[0] = 0;
     ib.focused = false;
+    ib.sent_ok = false;
 }
 
 /* IBus's address: IBUS_ADDRESS, else the file the daemon wrote for this
@@ -209,6 +218,20 @@ static bool wanted(void)
     return ib.wanted;
 }
 
+/* IBus told where the text is, when it is another place. */
+void ui_ibus_cursor(ui_app *a)
+{
+    if (!ib.bus || !ib.focused || !a->ti_entry || !a->ti_surface) return;
+    ui_rect r = a->ti_rect;
+    if (ib.sent_ok && ib.sent.x == r.x && ib.sent.y == r.y && ib.sent.w == r.w && ib.sent.h == r.h) return;
+    ib.sent = r;
+    ib.sent_ok = true;
+    if (sd_bus_call_method(ib.bus, "org.freedesktop.IBus", ib.ctx, "org.freedesktop.IBus.InputContext", "SetCursorLocationRelative",
+                           NULL, NULL, "iiii", (int32_t)r.x, (int32_t)r.y, (int32_t)r.w, (int32_t)r.h) < 0)
+        disconnect();
+    else if (ib.debug) fprintf(stderr, "osd-ui: IBus: the text at %d,%d %dx%d\n", (int)r.x, (int)r.y, (int)r.w, (int)r.h);
+}
+
 void ui_ibus_focus(ui_app *a, bool in)
 {
     if (!wanted() || in == ib.focused) return;
@@ -217,8 +240,12 @@ void ui_ibus_focus(ui_app *a, bool in)
     ib.focused = in;
     if (!in) sd_bus_call_method(ib.bus, "org.freedesktop.IBus", ib.ctx, "org.freedesktop.IBus.InputContext", "Reset", NULL, NULL, "");
     if (sd_bus_call_method(ib.bus, "org.freedesktop.IBus", ib.ctx, "org.freedesktop.IBus.InputContext", in ? "FocusIn" : "FocusOut",
-                           NULL, NULL, "") < 0)
+                           NULL, NULL, "") < 0) {
         disconnect();
+        return;
+    }
+    ib.sent_ok = false;   /* (IBus forgets it with the focus) */
+    if (in) ui_ibus_cursor(a);
 }
 
 /* A key typed in an entry: IBus first. True when IBus took it. */

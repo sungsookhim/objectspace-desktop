@@ -949,7 +949,7 @@ static void process_button(uint32_t time, uint32_t button, bool pressed)
     struct toplevel *t = window_at(s->cursor->x, s->cursor->y, &surface, &sx, &sy, &part);
     DBG("button %#x at %.0f,%.0f on %s%s%s\n", button, s->cursor->x, s->cursor->y, t ? "'" : "nothing",
         t ? (view_title(t) ? view_title(t) : "") : "", t ? (surface ? "' (its surface)" : "' (Objectspace's frame)") : "");
-    if (t && !t->activated && t->kind != KIND_NOTICE) focus(t);   /* (a notification does not take the keyboard) */
+    if (t && !t->activated && t->kind != KIND_NOTICE && t->kind != KIND_IM) focus(t);   /* (a notification, IBus's candidates, do not take the keyboard) */
     else if (t && t->kind == KIND_NORMAL) wlr_scene_node_raise_to_top(&t->tree->node);
     if (t && !surface && button == 0x110 /* BTN_LEFT */) {
         double now = now_ms();
@@ -1458,6 +1458,7 @@ static void place_desktop(struct toplevel *t);
 static struct wlr_box first_output_box(void);
 static void place_panel(struct toplevel *t);
 static void place_notice(struct toplevel *t);
+static void place_im(struct toplevel *t);
 static void refit_maximized(void);
 
 /* A screen as GNOME's Settings, Displays (or the Screens object) set it
@@ -1798,6 +1799,7 @@ void comp_screens_changed(void)
     }
     wl_list_for_each(t, &server.toplevels, link)
         if (t->kind == KIND_NOTICE && t->mapped) place_notice(t);   /* (after the bar: by its edge) */
+        if (t->kind == KIND_IM && t->mapped) place_im(t);
     refit_maximized();
     struct wlr_box all;
     wlr_output_layout_get_box(server.output_layout, NULL, &all);
@@ -1831,6 +1833,49 @@ static void place_panel(struct toplevel *t)
 
 /* Notification pop-ups (io.github.sungsookhim.Objectspace.Notice): the usable area's corner by the
  * TheBar (bottom right, or top right with the bar on top). */
+/* IBus's candidate window: below the text IBus was last told of, at its
+ * left (above it where there is no room below), kept on that screen; where
+ * IBus was told nothing, by the window that has the keyboard (its bottom
+ * left), not over the middle of the screen. */
+static void place_im(struct toplevel *t)
+{
+    struct wlr_box geo = view_geo(t), at;
+    if (!imwatch_text(&at)) {
+        struct toplevel *k = comp_keyboard_window();
+        if (!k) return;
+        struct wlr_box kb = window_box(k);
+        at = (struct wlr_box){ kb.x + 16, kb.y + kb.height - geo.height - 24, 1, 1 };
+    }
+    struct wlr_output *o = wlr_output_layout_output_at(server.output_layout, at.x, at.y + at.height / 2);
+    if (!o) o = comp_primary();
+    struct wlr_box ob = first_output_box();
+    if (o) wlr_output_layout_get_box(server.output_layout, o, &ob);
+    int x = at.x, y = at.y + at.height + 2;
+    if (y + geo.height > ob.y + ob.height) y = at.y - geo.height - 2;   /* near the bottom: above */
+    if (x + geo.width > ob.x + ob.width) x = ob.x + ob.width - geo.width;
+    if (x < ob.x) x = ob.x;
+    if (y < ob.y) y = ob.y;
+    view_move(t, x, y);
+    if (imwatch_logging()) fprintf(stderr, "osd-compositor: %.1f IBus's candidates at %d,%d %dx%d (the text at %d,%d %dx%d)\n",
+                                   comp_uptime(), x, y, geo.width, geo.height, at.x, at.y, at.width, at.height);
+}
+
+void comp_im_text_moved(void)
+{
+    struct toplevel *t;
+    wl_list_for_each(t, &server.toplevels, link)
+        if (t->kind == KIND_IM && t->mapped) place_im(t);
+}
+
+struct toplevel *comp_keyboard_window(void)
+{
+    struct wlr_surface *f = server.seat->keyboard_state.focused_surface;
+    struct toplevel *t;
+    if (f) wl_list_for_each(t, &server.toplevels, link)
+        if (t->mapped && view_surface(t) == f) return t;
+    return NULL;
+}
+
 static void place_notice(struct toplevel *t)
 {
     struct wlr_box ub = first_output_box();
@@ -2050,9 +2095,28 @@ static struct tag *tag_new(int type, struct toplevel *t)
  * compositor started (another program naming itself so is a window). */
 static bool from_desktop(struct toplevel *t) { return desktop_is(view_client(t)); }
 
+/* IBus's candidate window (0.10): the panel's (ibus-ui-gtk3, a Wayland
+ * window of its own: the list of Hanja, kanji, ...), from that program
+ * only (its process's name), and untitled (GTK's: the program's name); its
+ * other windows (About) are windows. */
+static bool is_ibus_candidates(struct toplevel *t)
+{
+    const char *app = view_app(t), *title = view_title(t);
+    if (!t->xdg || !app || strcmp(app, "ibus-ui-gtk3") || (title && *title && strcmp(title, "ibus-ui-gtk3"))) return false;
+    pid_t pid = 0;
+    wl_client_get_credentials(view_client(t), &pid, NULL, NULL);
+    char path[64], comm[64] = "";
+    snprintf(path, sizeof path, "/proc/%d/comm", (int)pid);
+    FILE *f = pid > 0 ? fopen(path, "r") : NULL;
+    if (f) { if (!fgets(comm, sizeof comm, f)) comm[0] = 0; fclose(f); }
+    comm[strcspn(comm, "\n")] = 0;
+    return !strcmp(comm, "ibus-ui-gtk3");
+}
+
 static enum kind kind_of(struct toplevel *t)
 {
     const char *app = view_app(t) ? view_app(t) : "";
+    if (is_ibus_candidates(t)) return KIND_IM;
     if (!from_desktop(t) && !getenv("OSD_COMP_TRUST_APP_IDS")) return KIND_NORMAL;
     return !strcmp(app, "io.github.sungsookhim.Objectspace.Desktop") ? KIND_DESKTOP : !strcmp(app, "io.github.sungsookhim.Objectspace.Launcher") ? KIND_PALETTE
            : !strcmp(app, "io.github.sungsookhim.Objectspace.TheBar") ? KIND_PANEL : !strcmp(app, "io.github.sungsookhim.Objectspace.Notice") ? KIND_NOTICE : KIND_NORMAL;
@@ -2067,6 +2131,7 @@ static void on_map(struct wl_listener *l, void *data)
     t->kind = kind_of(t);
     if (t->kind != KIND_NORMAL) t->ssd = false;
     wlr_scene_node_reparent(&t->tree->node, t->kind == KIND_DESKTOP ? server.layer_desktop
+                                           : t->kind == KIND_IM ? server.layer_popup
                                            : t->kind == KIND_PALETTE || t->kind == KIND_PANEL || t->kind == KIND_NOTICE ? server.layer_palette
                                            : server.layer_normal);
     draw_frame(t);
@@ -2088,6 +2153,11 @@ static void on_map(struct wl_listener *l, void *data)
         return;   /* (it does not take the keyboard) */
     } else if (t->kind == KIND_NOTICE) {   /* a notification: by the bar, not focused */
         place_notice(t);
+        wlr_scene_node_raise_to_top(&t->tree->node);
+        return;
+    } else if (t->kind == KIND_IM) {   /* IBus's candidates: at the text, over everything, not focused */
+        wlr_xdg_toplevel_set_activated(t->xdg, true);   /* (drawn as active, not greyed, without the keyboard) */
+        place_im(t);
         wlr_scene_node_raise_to_top(&t->tree->node);
         return;
     } else {
@@ -2174,6 +2244,7 @@ static void on_commit(struct wl_listener *l, void *data)
         wl_list_for_each(n, &server.toplevels, link) if (n->kind == KIND_NOTICE && n->mapped) place_notice(n);
     }
     if (t->kind == KIND_NOTICE && t->mapped) place_notice(t);   /* (its size follows what it shows) */
+    if (t->kind == KIND_IM && t->mapped) place_im(t);
     if (t->kind == KIND_PALETTE && t->mapped && geo.width > 0 && (geo.width != t->pal_w || geo.height != t->pal_h)) {
         /* the Launcher's size changed (vertical, small icons): still on
          * the screen, clear of TheBar */
@@ -2835,7 +2906,7 @@ static void log_windows(void)
         fprintf(stderr, "osd-compositor: window '%s' app %s %dx%d+%d+%d%s%s%s%s%s\n", view_title(t) ? view_title(t) : "",
                 view_app(t) ? view_app(t) : "", b.width, b.height, b.x, b.y, t->ssd ? " framed" : "",
                 t->activated ? " active" : "", t->minimized ? " minimized" : "", t->maximized ? " maximized" : "",
-                t->kind == KIND_DESKTOP ? " desktop" : t->kind == KIND_PALETTE ? " palette" : "");
+                t->kind == KIND_DESKTOP ? " desktop" : t->kind == KIND_PALETTE ? " palette" : t->kind == KIND_IM ? " candidates" : "");
     }
 }
 
@@ -3173,6 +3244,7 @@ int main(int argc, char **argv)
     const char *socket = wl_display_add_socket_auto(s->display);
     if (!socket) { fprintf(stderr, "osd-compositor: no socket\n"); return 1; }
     keymap_init();   /* before the keyboards come (as the backend starts) */
+    imwatch_start();
     watch_monitors_xml();
     if (!wlr_backend_start(s->backend)) { fprintf(stderr, "osd-compositor: the backend did not start\n"); return 1; }
     if (hw > 0) {

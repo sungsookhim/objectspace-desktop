@@ -170,6 +170,7 @@ void ui_textinput_surface_gone(ui_surface *s);
 void ui_textinput_key(ui_app *a, ui_surface *s, const char *utf8);   /* deliver text as keys */
 /* ui_ibus.c: IBus directly, where the session asks for it (GTK_IM_MODULE=ibus) */
 void ui_ibus_focus(ui_app *a, bool in);
+void ui_ibus_cursor(ui_app *a);   /* (0.10) IBus told where the text is */
 bool ui_ibus_key(ui_app *a, uint32_t key, uint32_t sym, bool pressed);   /* true: IBus took it */
 
 /* ui_a11y.c */
