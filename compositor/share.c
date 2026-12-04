@@ -35,7 +35,7 @@
 
 static struct {
     struct wl_global *copy, *vkbd, *vptr;
-    struct wl_listener new_kbd, new_ptr, client_gone;
+    struct wl_listener new_kbd, new_ptr, client_gone, kbd_gone, ptr_gone;
     struct wl_client *client;      /* wayvnc's connection */
     pid_t pid;
     struct wl_event_source *reap;  /* waiting for wayvnc to end */
@@ -64,6 +64,21 @@ static void on_new_ptr(struct wl_listener *l, void *data)
     comp_add_remote_input(&e->new_pointer->pointer.base);
 }
 
+/* The managers go with the display: our listeners off them first (wlroots asserts it). */
+static void on_kbd_manager_gone(struct wl_listener *l, void *data)
+{
+    (void)l; (void)data;
+    wl_list_remove(&vs.new_kbd.link);
+    wl_list_remove(&vs.kbd_gone.link);
+}
+
+static void on_ptr_manager_gone(struct wl_listener *l, void *data)
+{
+    (void)l; (void)data;
+    wl_list_remove(&vs.new_ptr.link);
+    wl_list_remove(&vs.ptr_gone.link);
+}
+
 /* The display's global filter: wayvnc's globals for wayvnc alone, and
  * XWayland's xdg-output for XWayland alone (xscale.c). */
 static bool filter(const struct wl_client *client, const struct wl_global *g, void *data)
@@ -81,8 +96,18 @@ void share_init(void)
     vs.copy = sc ? sc->global : NULL;
     vs.vkbd = vk ? vk->global : NULL;
     vs.vptr = vp ? vp->global : NULL;
-    if (vk) { vs.new_kbd.notify = on_new_kbd; wl_signal_add(&vk->events.new_virtual_keyboard, &vs.new_kbd); }
-    if (vp) { vs.new_ptr.notify = on_new_ptr; wl_signal_add(&vp->events.new_virtual_pointer, &vs.new_ptr); }
+    if (vk) {
+        vs.new_kbd.notify = on_new_kbd;
+        wl_signal_add(&vk->events.new_virtual_keyboard, &vs.new_kbd);
+        vs.kbd_gone.notify = on_kbd_manager_gone;
+        wl_signal_add(&vk->events.destroy, &vs.kbd_gone);
+    }
+    if (vp) {
+        vs.new_ptr.notify = on_new_ptr;
+        wl_signal_add(&vp->events.new_virtual_pointer, &vs.new_ptr);
+        vs.ptr_gone.notify = on_ptr_manager_gone;
+        wl_signal_add(&vp->events.destroy, &vs.ptr_gone);
+    }
 }
 
 /* wayvnc ended (or is ending): its process collected. */
