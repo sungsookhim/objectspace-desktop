@@ -219,6 +219,27 @@ static bool selftest_pos(struct folder *f, const char *name, double *x, double *
     return false;
 }
 
+/* (0.10) Where the desktop's Shredder is drawn: a point on its icon. */
+static bool selftest_shredder_at(struct folder *f, double *sx, double *sy)
+{
+    size_t si = SIZE_MAX;
+    for (size_t i = 0; i < f->m.total && si == SIZE_MAX; i++) {
+        struct row *rw = row_at(f, i);
+        if (rw && rw->shredder) si = i;
+    }
+    if (si == SIZE_MAX) return false;
+    if (*sx >= 0 && ui_container_item_at(f->cont, *sx, *sy) == si) return true;
+    ui_rect lr = ui_container_list_rect(f->cont);
+    for (double y = lr.y + 4; y < lr.y + lr.h; y += 4)
+        for (double x = lr.x + 4; x < lr.x + lr.w; x += 4)
+            if (ui_container_item_at(f->cont, x, y) == si && ui_container_item_at(f->cont, x + 8, y + 8) == si) {
+                *sx = x + 8;
+                *sy = y + 8;
+                return true;
+            }
+    return false;
+}
+
 void win_frame(ui_surface *s, double now)
 {
     struct folder *f = ui_surface_data(s);
@@ -1612,6 +1633,137 @@ void win_frame(ui_surface *s, double now)
             ui_app_quit(app);
             step++;
         }
+        return;
+    }
+    if (st && !strcmp(st, "shredder") && f->desktop) {
+        /* The Shredder (0.10), on the desktop (tests/comp/shredder.sh):
+         * a.txt, the folder sub and the shadow of Projects dropped on it:
+         * asked once, Delete: gone, not in the Trash Can, Projects itself
+         * kept; b.txt, Cancel: kept; Before shredding off: b.txt gone
+         * unasked; c.txt with ro.txt (read-only): asked, naming ro.txt,
+         * c.txt gone, ro.txt kept; My System's shadow dragged over it:
+         * refused. */
+        static double t0, sx = -1, sy;
+        static int step;
+        if (!t0) {
+            if (!f->m.complete) return;
+            static double tfind;
+            if (!tfind) tfind = now;
+            bool found = selftest_shredder_at(f, &sx, &sy);
+            if (!found && now - tfind < 15000) return;   /* (made by the first start, placed a moment later) */
+            fprintf(stderr, "selftest: shredder: on the desktop %d, its icon found %d\n", found, sx >= 0);
+            if (!found) { ui_app_quit(app); return; }
+            t0 = now;
+        }
+        if (!selftest_shredder_at(f, &sx, &sy)) return;   /* (where it is now: the icons renumbered after a delete) */
+        double t = now - t0;
+        char p[PATH_MAX + 64], data[4 * PATH_MAX + 64];
+        const char *th = getenv("OSD_SELFTEST_TRASH");
+        #define ON_DISK(n) (snprintf(p, sizeof p, "%s/%s", f->path, n), access(p, F_OK) == 0)
+        char shadow[PATH_MAX] = "", mysys[PATH_MAX] = "";
+        for (size_t i = 0; i < f->m.total; i++) {
+            struct row *rw = row_at(f, i);
+            const char *nm = model_name(&f->m, i);
+            if (!rw || !nm || nm[0] != '\x01' || !rw->shadow || !rw->target) continue;
+            size_t tl = strlen(rw->target);
+            if (tl > 9 && !strcmp(rw->target + tl - 9, "/Projects")) snprintf(shadow, sizeof shadow, "%s", nm + 1);
+            if (tl > 7 && !strcmp(rw->target + tl - 7, "/System")) snprintf(mysys, sizeof mysys, "%s", nm + 1);
+        }
+        if (step == 0) {
+            snprintf(data, sizeof data, "%s/a.txt\n%s/sub\n%s\n", f->path, f->path, shadow);
+            fprintf(stderr, "selftest: shredder: the shadow of Projects found %d\n", shadow[0] != 0);
+            last_dialog = NULL;
+            win_drop(s, sx, sy, MIME_OSD, data, strlen(data), UI_DND_MOVE, 0, 0);
+            step++;
+            t0 = now;
+        } else if (step == 1 && last_dialog) {
+            const char *m = ui_dialog_message(last_dialog);
+            fprintf(stderr, "selftest: shredder: asked once: \"%.*s\"\n", (int)strcspn(m, "\n"), m);
+            ui_dialog_choose(last_dialog, 0);   /* Delete */
+            step++;
+            t0 = now;
+        } else if (step == 1 && t > 5000) {
+            fprintf(stderr, "selftest: shredder: not asked\n");
+            ui_app_quit(app);
+            step = 99;
+        } else if (step == 2 && t > 2000) {
+            size_t trashed = 0;
+            snprintf(p, sizeof p, "%s/files", th ? th : "");
+            DIR *dh = opendir(p);
+            for (struct dirent *de; dh && (de = readdir(dh));) trashed += de->d_name[0] != '.';
+            if (dh) closedir(dh);
+            bool shadow_left = false;
+            for (size_t i = 0; i < f->m.total; i++) {
+                const char *nm = model_name(&f->m, i);
+                shadow_left |= nm && shadow[0] && !strcmp(nm + 1, shadow);
+            }
+            fprintf(stderr, "selftest: shredder: Delete: a.txt on disk %d, sub %d, the shadow shown %d, Projects itself %d; in the Trash Can %zu\n",
+                    ON_DISK("a.txt"), ON_DISK("sub"), shadow_left, ON_DISK("Projects"), trashed);
+            snprintf(data, sizeof data, "%s/b.txt\n", f->path);
+            last_dialog = NULL;
+            win_drop(s, sx, sy, MIME_OSD, data, strlen(data), UI_DND_MOVE, 0, 0);
+            step++;
+            t0 = now;
+        } else if (step == 3 && last_dialog) {
+            ui_dialog_choose(last_dialog, 1);   /* Cancel */
+            step++;
+            t0 = now;
+        } else if (step == 4 && t > 1500) {
+            fprintf(stderr, "selftest: shredder: Cancel: b.txt on disk %d\n", ON_DISK("b.txt"));
+            confirm_shred = false;
+            snprintf(data, sizeof data, "%s/b.txt\n", f->path);
+            last_dialog = NULL;
+            win_drop(s, sx, sy, MIME_OSD, data, strlen(data), UI_DND_MOVE, 0, 0);
+            step++;
+            t0 = now;
+        } else if (step == 5 && t > 2000) {
+            fprintf(stderr, "selftest: shredder: Before shredding off: asked %d, b.txt on disk %d\n", last_dialog != NULL, ON_DISK("b.txt"));
+            confirm_shred = true;
+            snprintf(data, sizeof data, "%s/c.txt\n%s/ro.txt\n", f->path, f->path);
+            last_dialog = NULL;
+            win_drop(s, sx, sy, MIME_OSD, data, strlen(data), UI_DND_MOVE, 0, 0);
+            step++;
+            t0 = now;
+        } else if (step == 6 && last_dialog) {
+            const char *m = ui_dialog_message(last_dialog);
+            fprintf(stderr, "selftest: shredder: a mixed drop: asked about c.txt %d, names ro.txt as read-only %d\n",
+                    strstr(m, "\"c.txt\"") != NULL, strstr(m, "ro.txt is read-only") != NULL);
+            ui_dialog_choose(last_dialog, 0);
+            step++;
+            t0 = now;
+        } else if (step == 7 && t > 2000) {
+            fprintf(stderr, "selftest: shredder: c.txt on disk %d, ro.txt %d\n", ON_DISK("c.txt"), ON_DISK("ro.txt"));
+            fprintf(stderr, "selftest: shredder: My System's shadow found %d\n", mysys[0] != 0);
+            struct dragging *d = calloc(1, sizeof *d);
+            d->paths = calloc(1, sizeof *d->paths);
+            d->paths[0] = strdup(mysys);
+            d->n = 1;
+            d->gen = 0x5eed;
+            cur_drag = d;
+            const char *mimes[] = { MIME_OSD }, *mime;
+            win_drag_motion(s, sx, sy, mimes, 1, UI_DND_COPY | UI_DND_MOVE, 0, &mime);   /* (asks osdd) */
+            step++;
+            t0 = now;
+        } else if (step == 8 && t > 1000) {
+            const char *mimes[] = { MIME_OSD }, *mime;
+            uint32_t act = win_drag_motion(s, sx, sy, mimes, 1, UI_DND_COPY | UI_DND_MOVE, 0, &mime);
+            snprintf(data, sizeof data, "%s\n", cur_drag->paths[0]);
+            last_dialog = NULL;
+            uint32_t dropped = win_drop(s, sx, sy, MIME_OSD, data, strlen(data), UI_DND_MOVE, 0, 0);
+            fprintf(stderr, "selftest: shredder: My System dragged over it: refused %d, dropped anyway: taken %d, asked %d\n",
+                    act == 0, dropped != 0, last_dialog != NULL);
+            free(cur_drag->paths[0]);
+            free(cur_drag->paths);
+            free(cur_drag);
+            cur_drag = NULL;
+            step++;
+            t0 = now;
+        } else if (step == 9 && t > 500) {
+            fprintf(stderr, "selftest: shredder: done\n");
+            ui_app_quit(app);
+            step++;
+        }
+        #undef ON_DISK
         return;
     }
     if (st && !strcmp(st, "desktop")) {

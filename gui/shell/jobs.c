@@ -10,6 +10,7 @@
  * with the other settings objects); <config>/system.conf, read first, is
  * 0.1's older place for them. Deleting for good always asks. */
 bool confirm_delete = true, confirm_folder_delete = true;
+bool confirm_shred = true;   /* (0.10) the System's Before shredding */
 bool hatch_open_all;
 
 void load_system_conf(void)
@@ -259,6 +260,125 @@ void trash_dropped(struct folder *f, const char *mime, const char *data)
     free(copy);
     for (size_t k = 0; k < nb; k++) start_deletion(by[k]);
     raise_in(f, "object.drop", "trash", "");
+}
+
+/* ---- the Shredder (0.10): what is dropped on it is deleted for good,
+ * through the same jobs as Shift+Delete (nothing to the Trash Can, nothing
+ * to undo), after one question (the System's Before shredding); what may
+ * not be deleted (osdd's shred_check) is named and left. */
+struct shred { long folder; char **t; size_t n; };
+
+static void shred_free(struct shred *s)
+{
+    for (size_t i = 0; i < s->n; i++) free(s->t[i]);
+    free(s->t);
+    free(s);
+}
+
+static void shred_confirmed(void *arg, int choice)
+{
+    struct del *d = arg;
+    last_dialog = NULL;
+    if (choice != 0) { del_free(d); return; }
+    raise_in(folder_by_id(d->folder), "object.shred", NULL, "");
+    start_deletion(d);
+}
+
+static void shred_checked(void *arg, const cv *reply)
+{
+    struct shred *s = arg;
+    const cv *res = reply ? cv_get(reply, "result") : NULL;
+    const cv *ref = res ? cv_get(res, "refused") : NULL, *ti = res ? cv_get(res, "titles") : NULL;
+    if (!res) {
+        char m[300];
+        snprintf(m, sizeof m, "Cannot shred: %s", reply ? cv_text(reply, "message") : "lost the connection to osdd");
+        report_error(s->folder, m);
+        shred_free(s);
+        return;
+    }
+    struct del *d = calloc(1, sizeof *d);
+    d->folder = s->folder;
+    d->permanent = true;
+    size_t nok = 0, nref = 0;
+    char names[400] = "", refused[600] = "";
+    for (size_t i = 0; i < s->n; i++) {
+        const char *why = NULL;
+        for (size_t k = 0; ref && ref->k == CV_ARRAY && k < ref->n && !why; k++) {
+            const char *rt = cv_text(&ref->items[k], "target");
+            if (rt && !strcmp(rt, s->t[i])) why = cv_text(&ref->items[k], "why");
+        }
+        const char *title = ti && ti->k == CV_ARRAY && i < ti->n && ti->items[i].k == CV_TEXT && ti->items[i].s[0] ? ti->items[i].s : s->t[i];
+        if (why) {
+            size_t l = strlen(refused);
+            if (nref < 3) snprintf(refused + l, sizeof refused - l, "%s%s", nref ? "\n" : "", why);
+            else if (nref == 3) snprintf(refused + l, sizeof refused - l, "\n...");
+            nref++;
+            continue;
+        }
+        if (!strncmp(s->t[i], "vobj:", 5)) push(&d->vobjs, &d->nv, s->t[i]);
+        else {
+            char *sl = strrchr(s->t[i], '/');
+            if (!sl || !sl[1]) continue;
+            char par[PATH_MAX];
+            snprintf(par, sizeof par, "%.*s", sl == s->t[i] ? 1 : (int)(sl - s->t[i]), s->t[i]);
+            struct del *e = del_for(d, par);
+            push(&e->names, &e->n, sl + 1);
+        }
+        size_t l = strlen(names);   /* the first few, by title */
+        if (nok < 3) snprintf(names + l, sizeof names - l, "%s\"%s\"", nok ? ", " : "", title);
+        nok++;
+    }
+    long folder = s->folder;
+    shred_free(s);
+    if (getenv("OSD_DEBUG_DND")) fprintf(stderr, "dnd: shredder: %zu to delete, %zu refused, asking %d\n", nok, nref, confirm_shred);
+    if (!nok) {
+        char m[700];
+        snprintf(m, sizeof m, "Not shredded: %s", refused[0] ? refused : "nothing to delete");
+        for (char *p = m; *p; p++) if (*p == '\n') *p = ' ';
+        report_error(folder, m);
+        del_free(d);
+        return;
+    }
+    if (!confirm_shred) {
+        if (nref) {
+            char m[700];
+            snprintf(m, sizeof m, "Not shredded: %s", refused);
+            for (char *p = m; *p; p++) if (*p == '\n') *p = ' ';
+            report_error(folder, m);
+        }
+        shred_confirmed(d, 0);
+        return;
+    }
+    char what[500], msg[1400];
+    if (nok == 1) snprintf(what, sizeof what, "%s", names);
+    else if (nok <= 3) snprintf(what, sizeof what, "these %zu objects (%s)", nok, names);
+    else snprintf(what, sizeof what, "these %zu objects (%s and %zu more)", nok, names, nok - 3);
+    snprintf(msg, sizeof msg, "Delete %s for good?\nThis cannot be undone: nothing goes to the Trash Can.%s%s", what,
+             nref ? "\n\nNot shredded (they stay):\n" : "", nref ? refused : "");
+    const char *buttons[] = { "Delete", "Cancel" };
+    last_dialog = ask("Shredder", msg, buttons, 2, 1, shred_confirmed, d);   /* (Cancel the default) */
+    ui_dialog_set_kind(last_dialog, UI_DIALOG_WARNING);
+}
+
+void shred_dropped(struct folder *f, const char *mime, const char *data)
+{
+    struct shred *s = calloc(1, sizeof *s);
+    s->folder = f->id;
+    char *copy = strdup(data), *save = NULL;
+    for (char *line = strtok_r(copy, "\r\n", &save); line; line = strtok_r(NULL, "\r\n", &save)) {
+        if (!*line || *line == '#') continue;
+        char *tab = !strcmp(mime, MIME_URIS) ? NULL : strchr(line, '\t');
+        if (tab) *tab = 0;
+        char *p = !strcmp(mime, MIME_URIS) ? uri_path(line) : strdup(line);
+        if (!p) continue;
+        if (strncmp(p, "vobj:", 5) && p[0] != '/') { free(p); continue; }
+        push(&s->t, &s->n, p);
+        free(p);
+    }
+    free(copy);
+    raise_in(f, "object.drop", "shredder", "");
+    if (!s->n) { shred_free(s); return; }
+    svc_shred_check((const char *const *)s->t, s->n, shred_checked, s);
 }
 
 /* Folder windows on folders that are gone (deleted, or in the trash) close. */

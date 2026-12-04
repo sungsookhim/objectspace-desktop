@@ -15,6 +15,7 @@ property title_layout : choice "normal,mirrored,compact" = "normal" page "Window
 property x11_scale : checkbox = "1" page "Window" label "Scale X11 programs themselves (sharp on scaled screens)" store OsdSetup text
 property confirm_delete : checkbox = "1" page "Confirmations" label "Confirm on delete" store OsdSetup text
 property confirm_folder_delete : checkbox = "1" page "Confirmations" label "Confirm on folder delete" store OsdSetup text
+property confirm_shred : checkbox = "1" page "Confirmations" label "Before shredding" store OsdSetup text
 property restore_windows : checkbox = "1" page "Login" label "Restore open windows at login" store OsdSetup text
 property find_index : checkbox = "1" page "Find" label "Index files for Find: the home folder (searches there need no walk)" store OsdSetup text
 # (0.8, the owner's: the keyring the user's choice; off: no password kept or

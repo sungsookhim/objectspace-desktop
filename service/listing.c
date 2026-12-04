@@ -141,6 +141,7 @@ static void central_details(osd_entry *e)
     e->size = e->mtime = 0;
     if (ld.err) { osd_loaded_free(&ld); return; }
     memcpy(e->id, ld.id, sizeof e->id);
+    if (!ld.shadow_of[0]) snprintf(e->cls, sizeof e->cls, "%s", ld.obj_class);
     const osd_props *op = props_of(&ld, "OsdObject"), *wp = props_of(&ld, "Objectspace");
     char *t = NULL;
     if (op && osd_props_str(op, "title", &t)) snprintf(e->title, sizeof e->title, "%s", t);
@@ -167,6 +168,7 @@ static void central_details(osd_entry *e)
         osd_loaded tg;
         osd_load(tl, false, &tg);
         if (!tg.err) {
+            snprintf(e->cls, sizeof e->cls, "%s", tg.obj_class);
             snprintf(e->target_path, sizeof e->target_path, "%s", tg.path[0] ? tg.path : tl);
             e->target_type = S_ISDIR(tg.st.st_mode) ? DT_DIR : DT_REG;
             const osd_props *tp = props_of(&tg, "OsdObject");

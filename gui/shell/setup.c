@@ -175,6 +175,7 @@ static void apply_setup_object(const char *cls, const cv *settings)
             }
             else if (!strcmp(key, "confirm_delete")) confirm_delete = !strcmp(val, "1");
             else if (!strcmp(key, "confirm_folder_delete")) confirm_folder_delete = !strcmp(val, "1");
+            else if (!strcmp(key, "confirm_shred")) confirm_shred = !strcmp(val, "1");
             else if (!strcmp(key, "restore_windows")) restore_windows = !strcmp(val, "1");
             else if (!strcmp(key, "keyring")) net_keyring = strcmp(val, "0") != 0;
             else if (!strcmp(key, "x11_scale")) winlist_ext("x11-scale", strcmp(val, "0") ? "on" : "off");   /* (the compositor's; xscale.c) */
@@ -279,7 +280,7 @@ static void restore_defaults_ask(void)
 {
     static const char *const b[] = { "Restore", "Cancel" };
     ui_dialog_open(app, "Restore Desktop",
-                   "Put the default objects back where they belong?\nSystem, Programs and the Trash Can on the desktop; "
+                   "Put the default objects back where they belong?\nSystem, Programs, the Trash Can and the Shredder on the desktop; "
                    "Templates, Startup, the Minimized Window Viewer and the settings objects in System. Ones moved "
                    "elsewhere or into the Trash Can are moved back; ones gone are made again. Nothing else changes.",
                    b, 2, 1, restore_chosen, NULL);
@@ -297,6 +298,7 @@ bool open_view(const char *v)
     else if (!strcmp(v, "connect")) netconnect_open();
     else if (!strcmp(v, "thebar")) show_thebar();
     else if (!strcmp(v, "restore-defaults")) restore_defaults_ask();
+    else if (!strncmp(v, "properties:", 11)) open_properties(v + 11);   /* (0.10: the Shredder: its notebook) */
     else if (!strcmp(v, "find")) {   /* the Find object: Find from the home folder, as TheBar's button */
         const char *home = getenv("HOME");
         findwin_show(home && *home ? home : "/", false);

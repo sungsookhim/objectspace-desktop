@@ -132,6 +132,26 @@ if PART == "restore":
     sid = c.request(op="select", folder=DESK, items=["keep.txt"]).get("result")
     r = c.request(op="move", selection=sid, dest=TRASH)
     check("prevent delete: moved into the Trash Can, refused", r.get("error") == "protected", r)
+    # what the Shredder may not delete (0.10): shred_check
+    for n, mode in (("ok.txt", 0o644), ("ro.txt", 0o444)):
+        with open(DESK + "/" + n, "w") as f:
+            f.write("x")
+        os.chmod(DESK + "/" + n, mode)
+    mysys = vobj(shadows_of(DESK, SYS)[0])
+    targets = [mysys, DESK + "/keep.txt", DESK + "/ok.txt", DESK + "/ro.txt", DESK + "/gone.txt", "/"]
+    r = c.request(op="shred_check", targets=targets)
+    res = r.get("result") or {}
+    why = {x.get("target"): x.get("why", "") for x in res.get("refused", [])}
+    check("shred_check: My System's shadow refused (Prevent delete)", "My System" in why.get(mysys, ""), r)
+    check("shred_check: a file with Prevent delete refused", "keep.txt" in why.get(DESK + "/keep.txt", ""), r)
+    check("shred_check: a read-only file refused", why.get(DESK + "/ro.txt", "").endswith("is read-only"), r)
+    check("shred_check: one gone refused; the top folder refused", DESK + "/gone.txt" in why and "/" in why, r)
+    check("shred_check: a plain file may go", DESK + "/ok.txt" not in why, r)
+    check("shred_check: titles (a shadow's: its original's)", (res.get("titles") or [""])[0].startswith("My System")
+          and res.get("titles", [])[2] == "ok.txt", r)
+    os.chmod(DESK + "/ro.txt", 0o644)
+    for n in ("ok.txt", "ro.txt"):
+        os.unlink(DESK + "/" + n)
     c.request(op="settings_set", target=DESK + "/keep.txt", values={"no_delete": False})
     sid = c.request(op="select", folder=DESK, items=["keep.txt"]).get("result")
     r = c.request(op="trash", selection=sid)
@@ -155,7 +175,9 @@ if PART == "restore":
     check("(the Launcher object moved to the desktop)", r.get("ok"), r)
     r = c.request(op="restore_defaults")
     got = sorted((r.get("result") or {}).get("restored", []))
-    check("restore: what it put back", got == sorted(["Programs", "My System", "Startup", "Minimized Window Viewer", "Launcher"]), r)
+    check("restore: what it put back (the Shredder deleted in part new)",
+          got == sorted(["Programs", "My System", "Startup", "Minimized Window Viewer", "Launcher", "Shredder"]), r)
+    check("the Shredder: made again on the desktop", len(titled(DESK, "Shredder")) == 1, items(DESK))
     check("Programs: back on the desktop, the same one", len(shadows_of(DESK, PROG)) == 1 and not shadows_of(PROG, PROG),
           (items(DESK), items(PROG)))
     check("System: back from the Trash Can", len(shadows_of(DESK, SYS)) == 1 and not shadows_of(TRASH, SYS), items(TRASH))
@@ -186,7 +208,7 @@ check("first start answers its step", r.get("result") == (6 if PART == "old" els
 check("Templates is in System", wait(lambda: len(tpl_shadows(SYS)) == 1), tpl_shadows(SYS))
 check("and not on the desktop", tpl_shadows(DESK) == [], tpl_shadows(DESK))
 with open(T + "/config/desktop-made") as f:
-    check("the desktop is at step 15", "version 15" in f.read())
+    check("the desktop is at step 16", "version 16" in f.read())
 COMP = SYS + "/Storages"
 if PART == "old":   # (run.sh made 0.2's Computer, with a file in it)
     check("0.2's Computer is moved to Storages, its contents with it", os.path.exists(COMP + "/kept.txt")
@@ -203,6 +225,9 @@ check("step 10: System is titled My System - <host>", (title_of(SYS) or "").star
 check("step 10: Computer is titled My Storages", title_of(COMP) == "My Storages", title_of(COMP))
 TRAYS = T + "/xdg/data/objectspace/Trays"
 check("step 13: Find is in System", wait(lambda: len(titled(SYS, "Find")) == 1), items(SYS))
+shred = titled(DESK, "Shredder")
+check("step 16: the Shredder is on the desktop", wait(lambda: len(titled(DESK, "Shredder")) == 1)
+      and titled(DESK, "Shredder")[0].get("class") == "OsdShredder", items(DESK))
 check("step 13: the Trays folder is shown in System", wait(lambda: len(shadows_of(SYS, TRAYS)) == 1), items(SYS))
 NTRAY = 3 if PART == "old" else 4   # (the step-6 desktop here has no Programs folder; a real one has)
 check("step 13: the first tray, Default", wait(lambda: len(items(TRAYS + "/Default")) == NTRAY), items(TRAYS + "/Default"))
@@ -224,7 +249,21 @@ for own in (DESK, TPL):   # XDG user folders: their titles only (user-dirs.dirs 
     check("renaming %s: its title only" % os.path.basename(own), r.get("ok") and os.path.isdir(own) and title_of(own) == "Renamed", r)
 r = c.request(op="first_start", desktop=DESK)
 time.sleep(0.5)
-check("a second start changes nothing", r.get("result") == 15 and len(tpl_shadows(SYS)) == 1 and not tpl_shadows(DESK)
-      and len(shadows_of(COMP, os.environ["HOME"])) == 1, r)
+check("a second start changes nothing", r.get("result") == 16 and len(tpl_shadows(SYS)) == 1 and not tpl_shadows(DESK)
+      and len(shadows_of(COMP, os.environ["HOME"])) == 1 and len(titled(DESK, "Shredder")) == 1, r)
+if PART == "new":
+    # the Shredder's template (0.10): another one made from it
+    tpl = [it for it in items(TPL) if it.get("makes") == "OsdShredder"]
+    check("Templates has the Shredder", len(tpl) == 1 and tpl[0].get("title") == "Shredder", items(TPL))
+    os.makedirs(T + "/made", exist_ok=True)
+    r = c.request(op="from_template", target=tpl[0]["name"][1:] if tpl else "", folder=T + "/made", title="Shredder")
+    made = [it for it in items(T + "/made") if it.get("class") == "OsdShredder"]
+    check("... made from it: a Shredder", r.get("ok") and len(made) == 1, (r, items(T + "/made")))
+    # deleted, it stays gone (the first start's step is done)
+    r = c.request(op="vdelete", target=titled(DESK, "Shredder")[0]["name"][1:])
+    check("the Shredder can be deleted (no Prevent delete)", r.get("ok"), r)
+    c.request(op="first_start", desktop=DESK)
+    time.sleep(0.5)
+    check("... and is not made again by the next start", titled(DESK, "Shredder") == [], items(DESK))
 print("%d failed" % fails)
 sys.exit(1 if fails else 0)

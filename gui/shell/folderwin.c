@@ -492,6 +492,7 @@ static bool store(struct model *m, const cv *res, size_t *off_out, size_t *n_out
         dst->title = ti && *ti ? strdup(ti) : NULL;
         dst->kind = kind_of(ty, nm);
         dst->link = ty && !strcmp(ty, "link");
+        dst->shredder = false;
         if (cv_get(it, "mtime")) {
             details = true;
             cv_int(it, "size", &dst->size);
@@ -518,8 +519,14 @@ static bool store(struct model *m, const cv *res, size_t *off_out, size_t *n_out
                 snprintf(ti, sizeof ti, "theme:%s", icons_name_for_type(mt));
                 dst->icon = strdup(ti);
             }
+            const char *cl = cv_text(it, "class");
+            dst->shredder = cl && !strcmp(cl, "OsdShredder");
             const char *mk = cv_text(it, "makes");   /* a built-in template: looks like what it makes */
             if (mk) dst->kind = !strcmp(mk, "OsdFolder") ? UI_KIND_FOLDER : !strcmp(mk, "OsdProgram") ? UI_KIND_PROGRAM : UI_KIND_FILE;
+            if (mk && !strcmp(mk, "OsdShredder")) {   /* (0.10) */
+                dst->kind = UI_KIND_OTHER;
+                if (!dst->icon) dst->icon = strdup("theme:shredder");
+            }
             if (mk && !strcmp(mk, "OsdShare") && !dst->icon) dst->icon = strdup("theme:drive-net");   /* a network resource's (0.8) */
             const char *tt = cv_text(it, "target"), *tp = cv_text(it, "target_path");
             if (dst->shadow || (dst->link && tt && strcmp(tt, "missing"))) {

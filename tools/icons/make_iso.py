@@ -1345,7 +1345,38 @@ def text_editor(c):
 SET_G = [("text-editor", "Text Editor", text_editor)]   # (0.9 step 9: the owner chose B of three)
 
 
-SETS = {"A": SET_A, "B": SET_B, "C": SET_C, "D": SET_D, "E": SET_E, "F": SET_F, "G": SET_G}
+# ------------------------------------------------------------- set H: the Shredder (0.10 step 3)
+
+def paper_in(c, x0, x1, z0, z1, y=0):
+    """A sheet standing in a slot, text on its face (lower left)."""
+    c.box(x0, x1, y - 1.5, y + 1.5, z0, z1, WHITE)
+    if c.small:
+        for z in (z1 - 14, z1 - 30):
+            bar(c, y + 1.6, x0 + 8, x1 - 8, z, 7, GREYTEXT)
+    else:
+        lines(c, y + 1.6, z0 + 8, z1 - 10, 9, 3.5, GREYTEXT, x0=x0 + 8, x1=x1 - 8)
+
+
+def shredder(c):
+    """The Shredder: a page going through a roller, whole above it, cut into strips below."""
+    x0, x1 = -40, 40
+    paper_in(c, x0, x1, 64, 140)
+    c.box(x0 - 12, x1 + 12, -8, 8, 52, 66, CABINET)
+    c.on_y(8.1, sq(x0 - 12, x1 + 12, 57, 61), METAL, edge=False)
+    w, gap = (12, 4) if c.small else (7, 3)
+    x, i = x0, 0
+    ends = (6, 0, 10, 2, 8, 4, 0, 7)
+    while x + w <= x1 + 0.1:
+        dz = ends[i % len(ends)]
+        c.box(x, x + w, -1.5 + i % 2 * 3, 1.5 + i % 2 * 3, dz, 52, WHITE)
+        x += w + gap
+        i += 1
+
+
+SET_H = [("shredder", "Shredder", shredder)]   # (0.10 step 3: the owner chose C of three)
+
+
+SETS = {"A": SET_A, "B": SET_B, "C": SET_C, "D": SET_D, "E": SET_E, "F": SET_F, "G": SET_G, "H": SET_H}
 
 
 def main():

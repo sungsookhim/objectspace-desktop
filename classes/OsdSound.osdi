@@ -22,6 +22,7 @@ property object.drop : file audio = "" page "Events" label "Drop" store OsdSetup
 property object.create : file audio = "" page "Events" label "Create object" store OsdSetup text
 property object.trash : file audio = "trash-empty" page "Events" label "Move to the trash" store OsdSetup text
 property object.delete : file audio = "" page "Events" label "Delete" store OsdSetup text
+property object.shred : file audio = "trash-empty" page "Events" label "Shredded" store OsdSetup text
 property job.done : file audio = "complete" page "Events" label "Job finished" store OsdSetup text
 property job.failed : file audio = "dialog-error" page "Events" label "Job failed" store OsdSetup text
 property alert.info : file audio = "dialog-information" page "Events" label "Information" store OsdSetup text

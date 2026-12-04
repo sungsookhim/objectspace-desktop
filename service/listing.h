@@ -44,6 +44,7 @@ typedef struct {
     bool open_hatch;         /* hatched while open, over its open icon too */
     unsigned char exec;      /* (0.4.1) a program file (+x, ELF or #!): 1 a window one, 2 text mode */
     char mime[128];          /* (0.8) the type set on it (user.mime_type); "": none, its name's */
+    char cls[64];            /* (0.10) a central object's class (a shadow's: its original's); "": not one */
 } osd_entry;
 
 typedef struct {

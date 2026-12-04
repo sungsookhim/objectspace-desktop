@@ -2,7 +2,7 @@
 # SPDX-License-Identifier: MIT
 # SPDX-FileCopyrightText: 2026 Sungsoo Khim
 """Objectspace's icon themes as packages (roadmap 0.4): every icon of the isometric
-set (tools/icons/make_iso.py, sets A to E) drawn at each size and packed as
+set (tools/icons/make_iso.py, its sets) drawn at each size and packed as
 NAME.osdicon, one theme per variant:
 
   OUTDIR/objectspace-flat/      the default (the owner's, 2026-11-22)

@@ -61,7 +61,8 @@ struct row { char *name, *title; ui_kind kind; int64_t size, mtime; bool shadow,
              bool open_hatch;   /* hatched while open, over the open icon too */
              float cellh;   /* its icon's cell with the whole title (0: not measured yet) */
              float cellw;   /* ... its width in the free layout (measured with cellh) */
-             char *noext;   /* its title without the extension (Show file extensions off), made when shown */ };
+             char *noext;   /* its title without the extension (Show file extensions off), made when shown */
+             bool shredder; /* (0.10) a Shredder, or a shadow of one: drops on it are deleted for good */ };
 struct page { int state; bool requested; struct row rows[PAGE]; };
 
 /* A folder's contents as read from the service, a page at a time. */
@@ -275,6 +276,8 @@ struct dragging {
     char src_folder[PATH_MAX];
     char *osd, *uris;        /* the data in both formats */
     double *dx, *dy;         /* each icon's offset from the grab point (icon view) */
+    unsigned gen;            /* (this drag, for replies that come after it ends) */
+    int shred;               /* (0.10) over a Shredder: 0 not asked, 1 asking, 2 some may go, -1 none may (refused) */
 };
 
 /* Jobs started by drops: progress in the target window, decisions asked. */
@@ -359,7 +362,7 @@ extern struct dragging *cur_drag;
 extern struct jobtrack *jobs;
 extern ui_dialog *last_dialog;
 extern struct another *another_now;
-extern bool confirm_delete, confirm_folder_delete;
+extern bool confirm_delete, confirm_folder_delete, confirm_shred;
 extern bool net_keyring;   /* (netconnect.c: the System's "Remember passwords in the keyring") */
 extern bool hatch_open_all;   /* the System's: every open icon hatched behind too */
 /* Whether target's Properties notebook is open (its icon hatched). */
@@ -503,6 +506,7 @@ void delete_request(struct folder *f, size_t i, bool permanent);
 bool dragged_onto_itself(struct folder *f, size_t item);
 void startup_dropped(struct folder *f, const char *mime, const char *data);
 void trash_dropped(struct folder *f, const char *mime, const char *data);
+void shred_dropped(struct folder *f, const char *mime, const char *data);   /* (0.10) on a Shredder: deleted for good */
 void on_job_event(const cv *st);
 void find_focus(struct folder *f, bool on);
 void win_draw(ui_surface *s, cairo_t *cr, ui_rect clip);

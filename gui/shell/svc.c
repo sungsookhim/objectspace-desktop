@@ -618,6 +618,17 @@ void svc_vdelete(const char *target, svc_fn fn, void *arg)
     send_req(o, id, fn, arg);
 }
 
+/* (0.10) What the Shredder may not delete: {titles, refused: [{target, why}]}. */
+void svc_shred_check(const char *const *targets, size_t n, svc_fn fn, void *arg)
+{
+    int64_t id;
+    struct out *o = begin("shred_check", 1, &id);
+    cb_text(&o->b, "targets");
+    cb_array(&o->b, n);
+    for (size_t i = 0; i < n; i++) cb_text(&o->b, targets[i]);
+    send_req(o, id, fn, arg);
+}
+
 void svc_vmove(const char *target, const char *folder, bool copy, svc_fn fn, void *arg)
 {
     int64_t id;

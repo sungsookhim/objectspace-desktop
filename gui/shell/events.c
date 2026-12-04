@@ -29,6 +29,7 @@ static const char *const defaults[][2] = {
     { "job.done", "complete" },
     { "job.failed", "dialog-error" },
     { "object.trash", "trash-empty" },
+    { "object.shred", "trash-empty" },   /* (0.10: the Shredder's, as the Trash Can's) */
     { "shell.startup", "service-login" },
 };
 

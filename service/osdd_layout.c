@@ -608,7 +608,8 @@ void start_create(struct client *c, int64_t id, const char *folder, const char *
     osdo_defer(loop, "create object", create_work, create_done, r);
 }
 
-/* ---- the built-in templates (Folder, Data File, Program), made once in
+/* ---- the built-in templates (Folder, Data File, Program; 0.8 the network
+ * resources; 0.10 the Shredder), made once in
  * the templates folder as central objects: other programs (GNOME's "New
  * Document") do not see them. Not made again once the user deletes them. */
 void builtin_templates_work(void *arg)
@@ -658,10 +659,22 @@ void builtin_templates_work(void *arg)
             osd_db_put(db, fl.vol, key, 'i', one, 8);
         }
     }
-    if (!made || v < 2) {
-        unsigned char two[8] = { 2 };
+    if (!made || v < 3) {
+        /* (3, 0.10: the Shredder, once: another one made from it) */
+        char id[OSD_ID_LEN + 1], vl[64];
+        if (osd_central_create(fl.vol, fl.id, "OsdAbstract", "Shredder", NULL, id) == 0) {
+            snprintf(vl, sizeof vl, "vobj:%s", id);
+            osd_db_key(key, sizeof key, vl, "Objectspace", "makes");
+            osd_db_put(db, fl.vol, key, 's', "OsdShredder", 11);
+            unsigned char one[8] = { 1 };
+            osd_db_key(key, sizeof key, vl, "OsdObject", "template");
+            osd_db_put(db, fl.vol, key, 'i', one, 8);
+        }
+    }
+    if (!made || v < 3) {
+        unsigned char three[8] = { 3 };
         osd_db_key(key, sizeof key, loc, "Objectspace", "builtin");
-        osd_db_put(db, fl.vol, key, 'i', two, 8);
+        osd_db_put(db, fl.vol, key, 'i', three, 8);
     }
     osd_loaded_free(&fl);
 }

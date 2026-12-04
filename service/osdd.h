@@ -63,6 +63,7 @@
 #include "OsdRestoreDesktop.h"
 #include "OsdCommandPrompt.h"
 #include "OsdFind.h"
+#include "OsdShredder.h"
 #include "OsdMessages.h"
 #include "OsdLauncher.h"
 #include "OsdTheBar.h"
@@ -266,8 +267,11 @@ struct empty_job { struct client *c; int64_t id; char files[PATH_MAX]; char (*go
  *  13 (0.6): Find in System; TheBar's trays: the Trays folder (shown in
  *      System) and its first tray, Default (My System, Programs, Command
  *      Prompt, Find).
+ *  14 (0.8): Network in Storages;
+ *  15 (0.8): Connect to a share, in Network;
+ *  16 (0.10): the Shredder on the desktop.
  * After it, the default objects in place are noted (restore_defaults). */
-#define FIRST_START_VERSION 15
+#define FIRST_START_VERSION 16
 
 struct first_start {
     struct client *c;
@@ -281,6 +285,7 @@ struct first_start {
     char prompter[OSD_ID_LEN + 1];  /* Command Prompt, made (step 12) */
     char finder[OSD_ID_LEN + 1];    /* Find, made (step 13) */
     char connector[OSD_ID_LEN + 1]; /* Connect to a share, made in Network (step 15) */
+    char shredder[OSD_ID_LEN + 1];  /* the Shredder, made on the desktop (step 16) */
     char prompt_id[OSD_ID_LEN + 1]; /* step 13: Command Prompt in System (made now or before) */
     char trays[PATH_MAX];           /* step 13: the Trays folder, its first tray made */
     char sys[PATH_MAX], autostart[PATH_MAX];
@@ -313,7 +318,7 @@ struct fs_shadow { char target[PATH_MAX], folder[PATH_MAX]; bool keep; int64_t x
  * default folders are made again. Each desktop open notes the ones in
  * place ({op:"first_start"}). */
 #define DEFAULTS_LOC "osd-defaults"
-#define NDEFAULTS 11
+#define NDEFAULTS 12
 
 struct defobj {
     const char *name, *title;

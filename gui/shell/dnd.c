@@ -73,6 +73,8 @@ static void start_dragging(struct dragging *d, ui_surface *win, uint32_t serial,
     }
     cairo_destroy(cr);
     const char *mimes[] = { MIME_OSD, MIME_URIS };
+    static unsigned drag_gen;
+    d->gen = ++drag_gen;
     cur_drag = d;
     if (!ui_drag_start(win, serial, mimes, 2, UI_DND_COPY | UI_DND_MOVE | UI_DND_ASK, img, sc, drag_send, drag_end, d)) {
         cur_drag = NULL;
@@ -229,6 +231,27 @@ static int program_at(struct folder *f, double x, double y, char *out, size_t n,
     return 1;
 }
 
+/* A Shredder's icon under (x, y) (0.10; or a shadow of one): what is
+ * dropped on it is deleted for good. */
+static bool shredder_at(struct folder *f, double x, double y, size_t *item)
+{
+    size_t i = ui_container_item_at(f->cont, x, y);
+    if (i == SIZE_MAX || dragged_onto_itself(f, i)) return false;
+    struct row *rw = row_at(f, i);
+    if (!rw || !rw->shredder) return false;
+    *item = i;
+    return true;
+}
+
+static void drag_shred_checked(void *arg, const cv *reply)
+{
+    unsigned gen = (unsigned)(uintptr_t)arg;
+    if (!cur_drag || cur_drag->gen != gen) return;   /* (that drag has ended) */
+    const cv *res = reply ? cv_get(reply, "result") : NULL, *ref = res ? cv_get(res, "refused") : NULL;
+    size_t nref = ref && ref->k == CV_ARRAY ? ref->n : 0;
+    cur_drag->shred = res && nref >= cur_drag->n ? -1 : 2;
+}
+
 uint32_t win_drag_motion(ui_surface *s, double x, double y, const char *const *mimes, size_t n,
                                 uint32_t src_actions, unsigned mods, const char **mime)
 {
@@ -246,6 +269,17 @@ uint32_t win_drag_motion(ui_surface *s, double x, double y, const char *const *m
     if (!*mime) return 0;
     char dest[PATH_MAX];
     size_t item;
+    if (shredder_at(f, x, y, &item)) {
+        /* onto a Shredder (0.10): refused when nothing dragged may be
+         * deleted (osdd says, asked once a drag); a copy for the source */
+        if (cur_drag && !cur_drag->shred) {
+            cur_drag->shred = 1;
+            svc_shred_check((const char *const *)cur_drag->paths, cur_drag->n, drag_shred_checked, (void *)(uintptr_t)cur_drag->gen);
+        }
+        if (cur_drag && cur_drag->shred < 0) { ui_container_set_drop_target(f->cont, SIZE_MAX); return 0; }
+        ui_container_set_drop_target(f->cont, item);
+        return src_actions & UI_DND_COPY ? UI_DND_COPY : src_actions & UI_DND_MOVE ? UI_DND_MOVE : 0;
+    }
     int pa = program_at(f, x, y, dest, sizeof dest, &item);
     if (pa < 0) { ui_container_set_drop_target(f->cont, SIZE_MAX); return 0; }   /* it does not open these */
     if (pa > 0) {
@@ -593,6 +627,11 @@ uint32_t win_drop(ui_surface *s, double x, double y, const char *mime, const cha
     char dest[PATH_MAX];
     size_t item;
     char prog[PATH_MAX];
+    if (shredder_at(f, x, y, &item)) {
+        if (cur_drag && cur_drag->shred < 0) return 0;   /* (refused: nothing may go) */
+        shred_dropped(f, mime, data);
+        return UI_DND_COPY;
+    }
     int pa = program_at(f, x, y, prog, sizeof prog, &item);
     if (pa < 0) return 0;   /* refused: nothing moves, the drag ends where it began */
     if (pa > 0) {

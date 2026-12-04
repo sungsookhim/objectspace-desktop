@@ -549,6 +549,99 @@ static bool op_vdelete(struct client *c, int64_t id, const char *op, cv *msg)
     return false;
 }
 
+/* shred_check (0.10): {targets: [path or vobj:ID]} -> {refused: [{target,
+ * why}]}: what the Shredder may not delete - Prevent delete on (the
+ * desktop's own objects), a drive's top folder, the Trash Can itself, a
+ * file in a folder this user cannot change; the rest are deleted. */
+static bool shred_refused(const char *t, char *why, size_t n)
+{
+    if (no_delete_of(t, why, n)) return true;
+    if (!strncmp(t, "vobj:", 5)) return false;
+    const char *b = strrchr(t, '/');
+    const char *name = b && b[1] ? b + 1 : t;
+    struct stat st, ps;
+    char parent[PATH_MAX];
+    snprintf(parent, sizeof parent, "%s", t);
+    char *sl = strrchr(parent, '/');
+    if (t[0] != '/' || !sl || !strcmp(t, "/")) { snprintf(why, n, "%s is a drive's top folder", t); return true; }
+    if (sl == parent) sl[1] = 0; else *sl = 0;
+    if (lstat(t, &st) != 0) { snprintf(why, n, "%s is not there any more", name); return true; }
+    if (S_ISDIR(st.st_mode) && stat(parent, &ps) == 0 && ps.st_dev != st.st_dev) {
+        snprintf(why, n, "%s is a drive's top folder", name);
+        return true;
+    }
+    if (S_ISDIR(st.st_mode) && osd_is_trash_files_dir(t)) { snprintf(why, n, "%s is the Trash Can", name); return true; }
+    bool ro = access(parent, W_OK) != 0;
+    if (!ro && stat(parent, &ps) == 0 && (ps.st_mode & S_ISVTX) && st.st_uid != geteuid() && ps.st_uid != geteuid())
+        ro = true;   /* (a shared folder's, as /tmp: only its owner's to delete) */
+    if (ro) { snprintf(why, n, "%s is in a read-only folder", name); return true; }
+    if (!S_ISLNK(st.st_mode) && access(t, W_OK) != 0) { snprintf(why, n, "%s is read-only", name); return true; }   /* (OS/2's read-only attribute) */
+    return false;
+}
+
+/* What the question names: its title (a shadow's, its original's), or its name. */
+static void shred_title(const char *t, char *out, size_t n)
+{
+    const char *b = strrchr(t, '/');
+    snprintf(out, n, "%s", b && b[1] ? b + 1 : t);
+    osd_loaded ld;
+    osd_load(t, false, &ld);
+    osdo_object *o = ld.err ? NULL : osd_object_from_loaded(&ld);   /* (borrowed) */
+    char orig[OSD_ID_LEN + 8] = "";
+    if (!ld.err && ld.shadow_of[0]) snprintf(orig, sizeof orig, "id:%s", ld.shadow_of);
+    osd_loaded_free(&ld);
+    const char *ti = o && osdo_is_a(o, OsdObjectClass) ? OsdObject_data(o)->title : NULL;
+    if ((!ti || !*ti) && orig[0]) {
+        osd_load(orig, false, &ld);
+        osdo_object *so = ld.err ? NULL : osd_object_from_loaded(&ld);
+        if (so && osdo_is_a(so, OsdObjectClass)) ti = OsdObject_data(so)->title;
+        if ((!ti || !*ti) && !ld.err && ld.path[0]) ti = strrchr(ld.path, '/') + 1;
+        if (ti && *ti) snprintf(out, n, "%s", ti);
+        osd_loaded_free(&ld);
+        return;
+    }
+    if (ti && *ti && !strncmp(t, "vobj:", 5)) snprintf(out, n, "%s", ti);   /* (a file's title is its name) */
+}
+
+static bool op_shred_check(struct client *c, int64_t id, const char *op, cv *msg)
+{
+    (void)op;
+    const cv *ts = cv_get(msg, "targets");
+    if (!ts || ts->k != CV_ARRAY) { reply_error(c, id, "bad request", "shred_check needs targets"); return false; }
+    size_t nr = 0;
+    char (*why)[600] = calloc(ts->n ? ts->n : 1, sizeof *why);
+    bool *refused = calloc(ts->n ? ts->n : 1, sizeof *refused);
+    for (size_t i = 0; i < ts->n; i++)
+        if (ts->items[i].k == CV_TEXT && strlen(ts->items[i].s) < PATH_MAX && shred_refused(ts->items[i].s, why[i], sizeof why[i])) {
+            refused[i] = true;
+            nr++;
+        }
+    cbuf b;
+    cb_init(&b);
+    cb_map(&b, 2);
+    cb_text(&b, "titles");   /* (each target's, in order) */
+    cb_array(&b, ts->n);
+    for (size_t i = 0; i < ts->n; i++) {
+        char t[300];
+        if (ts->items[i].k == CV_TEXT) shred_title(ts->items[i].s, t, sizeof t);
+        else t[0] = 0;
+        cb_text(&b, t);
+    }
+    cb_text(&b, "refused");
+    cb_array(&b, nr);
+    for (size_t i = 0; i < ts->n; i++) {
+        if (!refused[i]) continue;
+        cb_map(&b, 2);
+        cb_text(&b, "target"); cb_text(&b, ts->items[i].s);
+        cb_text(&b, "why"); cb_text(&b, why[i]);
+    }
+    reply_value_cbor(c, id, &b);
+    cb_free(&b);
+    free(why);
+    free(refused);
+    return false;
+}
+
 /* vmove */
 static bool op_vmove(struct client *c, int64_t id, const char *op, cv *msg)
 {
@@ -697,6 +790,7 @@ static const struct op_def ops[] = {
     { "setup", op_setup },
     { "vtrash", op_vtrash },
     { "vdelete", op_vdelete },
+    { "shred_check", op_shred_check },
     { "vmove", op_vmove },
     { "place", op_place },
     { "subscribe", op_subscribe },

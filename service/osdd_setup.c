@@ -218,6 +218,15 @@ void first_start_work(void *arg)
             j->connector[0] = 0;
         osd_loaded_free(&nl);
     }
+    if (j->from < 16) {
+        /* step 16 (0.10): the Shredder on the desktop (a new user's, and
+         * once after an upgrade: deleted, it stays gone) */
+        osd_loaded fl;
+        osd_load(j->desk, true, &fl);
+        if (fl.err || !fl.id[0] || osd_central_create(fl.vol, fl.id, "OsdShredder", "Shredder", NULL, j->shredder) != 0)
+            j->shredder[0] = 0;
+        osd_loaded_free(&fl);
+    }
     if (j->from < 13) {
         /* step 13 (0.6): Find in System; the Trays folder and its first
          * tray (its shadows made in first_start_done) */
@@ -342,6 +351,7 @@ void first_start_done(void *arg)
             if (j->prompt_id[0]) { snprintf(loc, sizeof loc, "vobj:%s", j->prompt_id); first_start_shadow_as(loc, first, false, place += 10); }
             if (j->finder[0]) { snprintf(loc, sizeof loc, "vobj:%s", j->finder); first_start_shadow_as(loc, first, false, place += 10); }
         }
+        if (j->shredder[0]) on_central_change(j->desk, j->shredder, 'c');   /* step 16 */
         if (j->connector[0]) {   /* step 15: Connect to a share */
             char net[PATH_MAX];
             network_dir(net, sizeof net);
@@ -686,6 +696,8 @@ static int defaults_list(const char *desk, struct defobj *d)
     d[n] = (struct defobj){ "desktop.trash", "Trash Can", NULL, "", "" };
     snprintf(d[n].target, sizeof d[n].target, "%s/files", home);
     snprintf(d[n++].folder, sizeof d[0].folder, "%s", desk);
+    d[n] = (struct defobj){ "desktop.shredder", "Shredder", "OsdShredder", "", "" };   /* (0.10) */
+    snprintf(d[n++].folder, sizeof d[0].folder, "%s", desk);
     if (osd_templates_dir()[0]) {
         d[n] = (struct defobj){ "system.templates", "Templates", NULL, "", "" };
         snprintf(d[n].target, sizeof d[n].target, "%s", osd_templates_dir());
@@ -979,6 +991,7 @@ static void protect_defaults(const char *desk)
         int n = defaults_list(desk, d);
         for (int i = 0; i < n; i++) {
             char *id = NULL;
+            if (d[i].cls && !strcmp(d[i].cls, "OsdShredder")) continue;   /* (the user's to delete: its menu has Delete) */
             if (osd_props_str(&known, d[i].name, &id) && id && strlen(id) == OSD_ID_LEN) {
                 snprintf(t, sizeof t, "vobj:%s", id);
                 protect(t);

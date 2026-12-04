@@ -42,7 +42,7 @@ fails=0
 check() { if eval "$2"; then echo "ok   $1"; else echo "FAIL $1"; fails=$((fails + 1)); fi; }
 px() { python3 -c "from PIL import Image; print('%d %d %d' % Image.open('$1').convert('RGB').getpixel(($2, $3)))"; }
 check "its shadow on the desktop opens it" "grep -q \"window 'Colour Palette'\" '$S/out.txt'"
-check "red dragged onto the desktop: the desktop red" "[ \"\$(px '$S/red.png' 1100 700)\" = '255 0 0' ]"
+check "red dragged onto the desktop: the desktop red" "[ \"\$(px '$S/red.png' 1000 700)\" = '255 0 0' ]"
 check "... kept: its colour, GNOME's background off" "grep -q '\"key\":\"bg_color\"[^}]*\"value\":\"#ff0000\"' '$T/after.log' && grep -q '\"key\":\"bg_gnome\"[^}]*\"value\":false' '$T/after.log'"
 check "magenta onto Projects' title bar: its own (active)" "[ \"\$(px '$S/red.png' 800 121)\" = '255 0 255' ]"
 check "... kept as Projects' own" "grep -q '\"key\":\"title_bar_color\"[^}]*\"value\":\"#ff00ff\"' '$T/proj.log'"

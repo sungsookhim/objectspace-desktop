@@ -101,7 +101,7 @@ static void desktop_dir(char *out, size_t n) { user_dir("DESKTOP", "Desktop", ou
 /* The desktop's first start (the Templates and System folders' shadows,
  * and 0.2's objects): osdd does it, once each step, versioned. */
 /* First-start step 7 (0.2): the Trash Can in the desktop's lower right
- * corner, as on OS/2. Done by the desktop, which knows its size: a moment
+ * corner, as on OS/2; step 16 (0.10): the Shredder left of it. Done by the desktop, which knows its size: a moment
  * after the first start (TheBar has taken its edge by then, and
  * the shadow is made), tried again a few times while it is not there. */
 static int corner_timer = -1, corner_tries;
@@ -111,13 +111,16 @@ static int corner_timer = -1, corner_tries;
  * the next spot, and the Trash Can's was left empty when it moved), until
  * the Trash Can is in its corner, and once more then, without it. */
 static int arrange_hold = 0;   /* 1: until the reply; 2: until the corner */
-static char corner_name[NAME_MAX + 1];   /* the Trash Can's shadow, in its corner */
-static int corner_x, corner_y;
+/* the Trash Can's shadow in its corner; (0.10, step 16) the Shredder left of it */
+static char corner_name[2][NAME_MAX + 1];
+static int corner_x[2], corner_y[2];
+static bool corner_trash, corner_shred;   /* still to place */
 int desktop_arrange_hold(void) { return arrange_hold; }
 
 void desktop_keep_corner(struct folder *f)
 {
-    if (f->desktop && corner_name[0]) layout_place(f->lay, corner_name, corner_x, corner_y);
+    for (int k = 0; k < 2; k++)
+        if (f->desktop && corner_name[k][0]) layout_place(f->lay, corner_name[k], corner_x[k], corner_y[k]);
 }
 
 static void arrange_release(int hold)
@@ -131,31 +134,64 @@ static void arrange_release(int hold)
         }
 }
 
+/* An icon put at x, y for good (k: its corner slot). */
+static void corner_put(struct folder *f, int k, const char *nm, int64_t x, int64_t y)
+{
+    char addr[PATH_MAX];
+    if (nm[0] == '\x01') snprintf(addr, sizeof addr, "%s", nm + 1);
+    else snprintf(addr, sizeof addr, "%s/%s", f->path, nm);
+    const char *t[1] = { addr };
+    layout_place(f->lay, nm, (int)x, (int)y);
+    snprintf(corner_name[k], sizeof corner_name[k], "%s", nm);
+    corner_x[k] = (int)x;
+    corner_y[k] = (int)y;
+    folder_place(f, f->path, t, &x, &y, 1, placed_reply, as_arg(f));
+}
+
+/* Whether another icon than item `self` has its place over (x, y)'s cell. */
+static bool cell_taken(struct folder *f, size_t self, double x, double y, double w, double h)
+{
+    for (size_t i = 0; i < f->m.total; i++) {
+        double ix, iy;
+        if (i == self) continue;
+        layout_pos(f->lay, i, &ix, &iy);
+        if (ix < x + w && ix + w > x && iy < y + h && iy + h > y) return true;
+    }
+    return false;
+}
+
 static bool trash_to_corner(void)
 {
     struct folder *f = NULL;
     for (struct folder *o = folders; o && !f; o = o->next) if (o->desktop && !o->closing) f = o;
     if (!f || !f->m.complete) return false;
+    ui_rect c = desktop_primary(f);   /* (the primary's corner) */
+    const ui_icon_set *set = folder_icons(f);
+    int64_t x = (int64_t)(c.x + c.w - set->cell_w - 8), y = (int64_t)(c.y + c.h - set->cell_h - 8);
+    if (x < 0 || y < 0) return false;
+    size_t trash = SIZE_MAX, shred = SIZE_MAX;
     for (size_t i = 0; i < f->m.total; i++) {
         struct row *rw = row_at(f, i);
         const char *nm = model_name(&f->m, i);
-        if (!rw || !nm || !rw->shadow || !rw->target || !is_trash_dir(rw->target)) continue;
-        ui_rect c = desktop_primary(f);   /* (the primary's corner) */
-        const ui_icon_set *set = folder_icons(f);
-        int64_t x = (int64_t)(c.x + c.w - set->cell_w - 8), y = (int64_t)(c.y + c.h - set->cell_h - 8);
-        if (x < 0 || y < 0) return false;
-        char addr[PATH_MAX];
-        if (nm[0] == '\x01') snprintf(addr, sizeof addr, "%s", nm + 1);
-        else snprintf(addr, sizeof addr, "%s/%s", f->path, nm);
-        const char *t[1] = { addr };
-        layout_place(f->lay, nm, (int)x, (int)y);
-        snprintf(corner_name, sizeof corner_name, "%s", nm);
-        corner_x = (int)x;
-        corner_y = (int)y;
-        folder_place(f, f->path, t, &x, &y, 1, placed_reply, as_arg(f));
-        return true;
+        if (!rw || !nm) continue;
+        if (rw->shadow && rw->target && is_trash_dir(rw->target) && trash == SIZE_MAX) trash = i;
+        if (rw->shredder && !rw->shadow && shred == SIZE_MAX) shred = i;
     }
-    return false;
+    if (corner_trash && trash != SIZE_MAX) {
+        corner_put(f, 0, model_name(&f->m, trash), x, y);
+        corner_trash = false;
+    }
+    if (corner_shred && shred != SIZE_MAX && !corner_trash) {
+        /* left of the Trash Can (where it is now), when nothing is there */
+        double tx = (double)x, ty = (double)y;
+        if (corner_name[0][0]) { tx = corner_x[0]; ty = corner_y[0]; }   /* (just put there: not laid out yet) */
+        else if (trash != SIZE_MAX) layout_pos(f->lay, trash, &tx, &ty);
+        double sx = tx - set->cell_w - 8;
+        if (sx >= c.x && !cell_taken(f, shred, sx, ty, set->cell_w, set->cell_h))
+            corner_put(f, 1, model_name(&f->m, shred), (int64_t)sx, (int64_t)ty);
+        corner_shred = false;   /* (else: where the desktop put it) */
+    }
+    return !corner_trash && !corner_shred;
 }
 
 static void on_corner_timer(void *arg, int fd, short rev)
@@ -178,10 +214,12 @@ static void first_started(void *arg, const cv *reply)
         if (f->desktop && !f->closing) bg_follow(f);   /* its Background (its own, or GNOME's) */
     if (!getenv("OSD_NO_STARTUP")) startup_at_login();
     int64_t from = -1;
-    if (!reply || !cv_int(reply, "result", &from) || from >= 7 || corner_timer >= 0) {
+    if (!reply || !cv_int(reply, "result", &from) || from >= 16 || corner_timer >= 0) {
         if (corner_timer < 0) arrange_release(0);
         return;
     }
+    corner_trash = from < 7;
+    corner_shred = true;   /* (step 16, 0.10: the Shredder beside it) */
     corner_timer = timerfd_create(CLOCK_MONOTONIC, TFD_NONBLOCK | TFD_CLOEXEC);
     if (corner_timer < 0) { arrange_release(0); return; }
     arrange_release(2);

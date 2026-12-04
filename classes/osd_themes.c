@@ -142,7 +142,7 @@ const char *osd_icon_name_for_class(const char *cls)
         { "OsdSchemePalette", "scheme-palette" }, { "OsdScheme", "scheme-palette" }, { "OsdFontPalette", "file-font" }, { "OsdColorPalette", "scheme-palette" }, { "OsdScreens", "screens" }, { "OsdTerminal", "terminal" },
         { "OsdLauncher", "launcher" }, { "OsdTheBar", "thebar" }, { "OsdMessages", "messages" },
         { "OsdMinWinViewer", "minwin-viewer" }, { "OsdRestoreDesktop", "restore-desktop" },
-        { "OsdCommandPrompt", "program-text" }, { "OsdFind", "sys-find" }, { "OsdNetwork", "network" }, { "OsdNetConnect", "net-connect" }, { "OsdShare", "drive-net" },
+        { "OsdCommandPrompt", "program-text" }, { "OsdFind", "sys-find" }, { "OsdShredder", "shredder" }, { "OsdNetwork", "network" }, { "OsdNetConnect", "net-connect" }, { "OsdShare", "drive-net" },
     };
     for (size_t i = 0; cls && i < sizeof map / sizeof *map; i++) if (!strcmp(cls, map[i][0])) return map[i][1];
     return NULL;

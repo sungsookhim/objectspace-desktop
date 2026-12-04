@@ -1,0 +1,9 @@
+# SPDX-License-Identifier: MIT
+# SPDX-FileCopyrightText: 2026 Sungsoo Khim
+# OS/2's Shredder (0.10): what is dropped on it is deleted at once and for
+# good (the desktop asks once, as the System's Confirmations page says),
+# not put in the Trash Can. On the desktop by default; more from
+# Templates. Opening it shows its notebook (it holds nothing).
+class OsdShredder : OsdAbstract
+version 1.0
+classoverride osdclsQueryTitle
