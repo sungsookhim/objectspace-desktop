@@ -65,6 +65,13 @@ The running session shared by VNC (wayvnc, started by the compositor and offered
 
 **Next:** see **Proposed order**. To do (the owner's): title-bar button designs per scheme.
 
+## Version 0.11 (in progress)
+
+Not yet designed; items gathered as they come (the owner's):
+
+- **Done** (2026-12-04, a0df204; the owner checked it on the VM): the Hangul syllable being composed is shown in Objectspace Terminal (ㄱ, 가, 간 as typed). The toolkit drew again only the cursor's cell, and a syllable is two cells wide. `tests/comp/ime-terminal.sh`.
+- Title-bar button designs per scheme (the owner's to-do of 2026-11-30).
+
 ## Open and deferred work
 
 Everything still open after 0.4, by area; the version each goes into is in **Proposed order** below. Done items moved to the release notes. **D** marks something the owner deferred; **?** a choice still to make.
