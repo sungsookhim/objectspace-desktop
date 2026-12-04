@@ -67,8 +67,6 @@ Requires:       adwaita-icon-theme
 Requires:       gstreamer1-plugins-base
 Requires:       gstreamer1-plugins-good
 Recommends:     ibus
-# IBus's candidate lists (Hanja, kanji), placed at the text by the compositor (0.10)
-Recommends:     ibus-panel
 Recommends:     %{name}-gnome-shell-extension = %{version}-%{release}
 # Qt programs in the scheme's colours (0.7: its colour schemes for qt6ct, used when installed)
 Suggests:       qt6ct
