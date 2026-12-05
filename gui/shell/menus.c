@@ -4,6 +4,9 @@
 #define _GNU_SOURCE
 #include "shell.h"
 
+#include <sys/wait.h>
+#include <unistd.h>
+
 static void drive_action(struct folder *f, const char *target, const char *action, bool reopen);
 static void empty_trash_ask(struct folder *f);
 
@@ -50,6 +53,30 @@ void open_with_chosen(long owner, const char *target, const char *app_id, bool a
 {
     struct folder *f = folder_by_id(owner);
     svc_open_with(target, app_id, -1, always, opened, f ? as_arg(f) : NULL);
+}
+
+
+/* (0.11) Edit on a scheme: the Scheme Editor on it, started beside this
+ * program (a build tree's, or the installed one), left to init. */
+static bool scheme_edit(const char *target)
+{
+    char exe[PATH_MAX], prog[PATH_MAX + 16] = "osd-schemeedit";
+    ssize_t l = readlink("/proc/self/exe", exe, sizeof exe - 1);
+    if (l > 0) {
+        exe[l] = 0;
+        char *sl = strrchr(exe, '/');
+        if (sl) { *sl = 0; snprintf(prog, sizeof prog, "%s/osd-schemeedit", exe); }
+        if (access(prog, X_OK) != 0) snprintf(prog, sizeof prog, "osd-schemeedit");
+    }
+    char *argv[] = { prog, (char *)"--scheme", (char *)target, NULL };
+    pid_t pid = fork();
+    if (pid == 0) {
+        if (fork() == 0) { setsid(); execvp(prog, argv); _exit(127); }
+        _exit(0);
+    }
+    if (pid < 0) return false;
+    waitpid(pid, NULL, 0);
+    return true;
 }
 
 void menu_chosen(void *arg, int64_t id)
@@ -139,6 +166,7 @@ void menu_chosen(void *arg, int64_t id)
         case OSD_MI_SHUTDOWN: session_ask_end(app, "desktop"); break;
         case OSD_MI_MINIMIZED: winlist_open(true); break;
         case OSD_MI_SET_PASSWORD: remote_set_password(); break;   /* (the Remote Desktop's) */
+        case OSD_MI_EDIT_SCHEME: if (!scheme_edit(t)) set_status(f->id, "The Scheme Editor could not be started"); break;
         default:
             if (id >= OSD_MI_OPEN_APP && id < OSD_MI_OPEN_APP + OSD_MI_OPEN_APPS) {   /* Open > one of its type's programs */
                 svc_open_with(t, NULL, (int)(id - OSD_MI_OPEN_APP), false, opened, as_arg(f));

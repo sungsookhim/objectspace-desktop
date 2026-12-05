@@ -140,6 +140,30 @@ bool term_setup_read(term_prefs *p)
     return true;
 }
 
+bool term_setup_call(const cbuf *b, cv *reply)
+{
+    memset(reply, 0, sizeof *reply);
+    int fd = connect_osdd();
+    if (fd < 0) return false;
+    unsigned char h[4] = { (unsigned char)(b->n >> 24), (unsigned char)(b->n >> 16), (unsigned char)(b->n >> 8), (unsigned char)b->n };
+    bool ok = io(fd, h, 4, true) && io(fd, b->d, b->n, true), got = false;
+    for (int tries = 0; ok && !got && tries < 16; tries++) {   /* (events may come first) */
+        if (!io(fd, h, 4, false)) break;
+        size_t n = (size_t)h[0] << 24 | (size_t)h[1] << 16 | (size_t)h[2] << 8 | h[3];
+        if (n > (64u << 20)) break;
+        unsigned char *buf = malloc(n ? n : 1);
+        if (!buf || !io(fd, buf, n, false)) { free(buf); break; }
+        int rc = cv_decode(buf, n, reply);
+        free(buf);
+        if (rc) break;
+        int64_t id;
+        if (cv_int(reply, "id", &id) && id == 1) got = true;
+        else cv_free(reply);
+    }
+    close(fd);
+    return got;
+}
+
 /* A setting of the Terminal object set (a colour dropped on a terminal):
  * kept there, so every terminal follows. False: no osdd, or no object. */
 bool term_setup_set(const term_prefs *p, const char *key, const char *value)

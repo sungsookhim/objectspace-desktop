@@ -663,6 +663,22 @@ void ui_action(const char *name, ui_surface *s, ui_rect at);
  * chooses it, else one is picked; Cancel and a lone button have none). */
 typedef struct ui_dialog ui_dialog;
 enum { UI_DIALOG_AUTO = -1, UI_DIALOG_PLAIN, UI_DIALOG_INFO, UI_DIALOG_QUESTION, UI_DIALOG_WARNING, UI_DIALOG_ERROR };
+/* The Edit Colour dialog (0.11, was the Colour Palette's): hue and
+ * saturation, brightness, #rrggbb. done(ctx, "#rrggbb") on OK, done(ctx,
+ * NULL) when cancelled or closed. One at a time: opening it again for
+ * another gives up the first (its done told NULL). */
+typedef void (*ui_color_edit_fn)(void *ctx, const char *hex);
+void ui_color_edit(ui_app *a, const char *title, const char *hex, ui_color_edit_fn done, void *ctx);
+bool ui_color_edit_is_open(void);
+/* (self-tests) a click in the square (0..1 across, down); the brightness
+ * (0..1); what it shows; typed into its field; OK; a picture of it */
+bool ui_color_edit_pick(double x, double y);
+bool ui_color_edit_bright(double v);
+const char *ui_color_edit_hex(void);
+bool ui_color_edit_type(const char *hex);
+bool ui_color_edit_ok(void);
+bool ui_color_edit_snapshot(const char *png);
+
 typedef void (*ui_dialog_fn)(void *ctx, int choice);
 ui_dialog *ui_dialog_open(ui_app *a, const char *title, const char *message, const char *const *buttons, size_t n,
                           int default_button, ui_dialog_fn fn, void *ctx);

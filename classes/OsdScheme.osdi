@@ -8,6 +8,8 @@
 class OsdScheme : OsdAbstract
 version 1.0
 classoverride osdclsQueryTitle
+# (0.11) Edit: the Scheme Editor on it
+override osdModifyPopupMenu
 property face : color = "#cccccc" page "Window" label "Face (buttons, frames)"
 property light : color = "#ffffff" page "Window" label "3D light edge"
 property shadow : color = "#808080" page "Window" label "3D shadow edge"
