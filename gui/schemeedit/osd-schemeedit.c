@@ -57,6 +57,11 @@ static struct {
     int dlg_kind, pending;     /* pending after "Save the changes?": 1 close, 2 open another */
     int pending_open;          /* the scheme to open then */
     int pressed_btn;           /* a bottom button held: 1 Save, 2 Use, 3 Undo; 0 none */
+    int hover;                 /* (step 4) the preview's part under the pointer: a property, -1 none */
+    ui_rect hover_r;           /* ... where it is drawn there */
+    bool info;                 /* the status line's message only says what is chosen or changed (a warning may show instead) */
+    bool parts_told;           /* (debug) the parts' places written once */
+    char warned[512];          /* (debug) the warnings last written */
     bool debug;
 } E;
 
@@ -178,6 +183,19 @@ static void say(const char *fmt, ...)
     va_start(ap, fmt);
     vsnprintf(E.msg, sizeof E.msg, fmt, ap);
     va_end(ap);
+    E.info = false;
+    damage();
+}
+
+/* What is chosen or changed: a warning about the chosen part shows instead. */
+static void say_info(const char *fmt, ...) __attribute__((format(printf, 1, 2)));
+static void say_info(const char *fmt, ...)
+{
+    va_list ap;
+    va_start(ap, fmt);
+    vsnprintf(E.msg, sizeof E.msg, fmt, ap);
+    va_end(ap);
+    E.info = true;
     damage();
 }
 
@@ -211,6 +229,39 @@ static ui_color color_of(const char *hex, ui_color dflt)
 
 /* ------------------------------------------------------------ the preview */
 
+/* (step 4) The preview's parts, as drawn (later ones over earlier ones):
+ * what a click there chooses. */
+#define MAX_PARTS 96
+static struct { ui_rect r; int prop; } parts[MAX_PARTS];
+static int nparts;
+
+static void part(ui_rect r, const char *key)
+{
+    const se_prop *p = se_prop_of(key);
+    if (p && nparts < MAX_PARTS) parts[nparts++] = (typeof(parts[0])){ r, (int)(p - se_props) };
+}
+
+static int part_at(double x, double y, ui_rect *where)
+{
+    for (int i = nparts - 1; i >= 0; i--)
+        if (ui_rect_has(parts[i].r, x, y)) { if (where) *where = parts[i].r; return parts[i].prop; }
+    return -1;
+}
+
+static bool part_rect(int prop, ui_rect *where)   /* (its biggest) */
+{
+    double best = -1;
+    for (int i = 0; i < nparts; i++)
+        if (parts[i].prop == prop && parts[i].r.w * parts[i].r.h > best) { best = parts[i].r.w * parts[i].r.h; *where = parts[i].r; }
+    return best >= 0;
+}
+
+/* A text's rectangle, as p_text draws it. */
+static ui_rect text_rect(double x, double y, const char *s)
+{
+    return (ui_rect){ x - 2, y, ui_text_width(UI_FONT_REGULAR, s) + 4, line_h() };
+}
+
 static void p_text(cairo_t *cr, double x, double y, const char *s, ui_color c)
 {
     text(cr, UI_FONT_REGULAR, x, y, s, c, 0);
@@ -234,6 +285,14 @@ static ui_rect p_window(cairo_t *cr, double x, double y, double w, double h, boo
     c.x += x;
     c.y += y;
     ui_fill(cr, c, ui_scheme_now.client_bg);
+    /* its parts: the frame (the face), the title bar, its title, the client */
+    double b = ui_scheme_now.border;
+    part((ui_rect){ x, y, w, h }, "face");
+    ui_rect bar = { x + b, y + b, w - 2 * b, c.y - y - b };
+    part(bar, active ? "title_active" : "title_inactive");
+    double tw = ui_text_width(UI_FONT_BOLD, title) + 8;
+    part((ui_rect){ bar.x + (bar.w - tw) / 2, bar.y, tw, bar.h }, active ? "title_text" : "title_text_inactive");
+    part(c, "client_bg");
     return c;
 }
 
@@ -242,17 +301,24 @@ static void preview_scene(cairo_t *cr, ui_rect P)
     const ui_scheme *k = &ui_scheme_now;
     double lh = line_h(), rh = lh + 4;
     ui_fill(cr, P, k->desktop);
+    part(P, "desktop");
     /* the desktop: a folder and a shadow's title */
     double iw = 36;
     p_folder(cr, P.x + 22, P.y + 12, iw);
     p_text(cr, P.x + 14, P.y + 12 + iw + 2, "Projects", k->desktop_title);
+    part(text_rect(P.x + 14, P.y + 12 + iw + 2, "Projects"), "desktop_title");
     p_folder(cr, P.x + 22, P.y + 12 + iw + lh + 18, iw);
     p_text(cr, P.x + 12, P.y + 12 + 2 * iw + lh + 20, "notes.txt", k->desktop_shadow_title);
+    part(text_rect(P.x + 12, P.y + 12 + 2 * iw + lh + 20, "notes.txt"), "desktop_shadow_title");
     double barh = lh + 18;
     /* an inactive window behind */
     double fr = k->title_h + 2 * k->border;
     ui_rect ic = p_window(cr, P.x + 120, P.y + 10, P.w - 150, fr + 3 * rh, false, "Notes - Text Editor");
-    for (int i = 0; i < 2; i++) p_text(cr, ic.x + 8, ic.y + 4 + i * rh, i ? "and a second line" : "A text being written,", k->text);
+    for (int i = 0; i < 2; i++) {
+        const char *l = i ? "and a second line" : "A text being written,";
+        p_text(cr, ic.x + 8, ic.y + 4 + i * rh, l, k->text);
+        part(text_rect(ic.x + 8, ic.y + 4 + i * rh, l), "text");
+    }
     /* the active window */
     double ax = P.x + 96, ay = P.y + 10 + fr + 2 * rh, aw = P.w - 120, ah = P.y + P.h - barh - 14 - ay;
     ui_rect c = p_window(cr, ax, ay, aw, ah, true, "Projects - Details View");
@@ -263,7 +329,12 @@ static void preview_scene(cairo_t *cr, ui_rect P)
     ui_fill(cr, (ui_rect){ c.x, c.y, c.w, lh + 6 }, k->face);
     const char *mb[] = { "File", "Edit", "View", "Selected", "Help" };
     double mx = c.x + 8;
-    for (int i = 0; i < 5; i++) { p_text(cr, mx, c.y + 3, mb[i], k->text); mx += ui_text_width(UI_FONT_REGULAR, mb[i]) + 16; }
+    part((ui_rect){ c.x, c.y, c.w, lh + 6 }, "face");
+    for (int i = 0; i < 5; i++) {
+        p_text(cr, mx, c.y + 3, mb[i], k->text);
+        part(text_rect(mx, c.y + 3, mb[i]), "text");
+        mx += ui_text_width(UI_FONT_REGULAR, mb[i]) + 16;
+    }
     ui_fill(cr, (ui_rect){ c.x, c.y + lh + 6, c.w, 1 }, k->shadow);
     /* the list: alternate rows, a selected one, a disabled one, a shadow */
     const char *names[] = { "plan.txt", "budget.ods", "photos", "readme.md", "old drafts (hidden)", "notes.txt" };
@@ -272,22 +343,34 @@ static void preview_scene(cairo_t *cr, ui_rect P)
         double y = ly + i * rh;
         ui_rect r = { c.x + 2, y, c.w - 4, rh };
         ui_color tc = k->text;
-        if (i == 1) { ui_fill(cr, r, k->selection); tc = k->selection_text; }
-        else if (i % 2) ui_fill(cr, r, k->alt_row);
-        if (i == 4) tc = k->disabled_text;
-        if (i == 5) tc = k->shadow_text;
-        ui_fill(cr, (ui_rect){ r.x + 6, y + 3, rh - 6, rh - 6 }, i == 2 ? (ui_color){ 0.96, 0.78, 0.2, 1 } : i == 4 ? k->placeholder : (ui_color){ 0.92, 0.92, 0.94, 1 });
+        const char *tk = "text";
+        if (i == 1) { ui_fill(cr, r, k->selection); tc = k->selection_text; tk = "selection_text"; part(r, "selection"); }
+        else if (i % 2) { ui_fill(cr, r, k->alt_row); part(r, "alt_row"); }
+        if (i == 4) { tc = k->disabled_text; tk = "disabled_text"; }
+        if (i == 5) { tc = k->shadow_text; tk = "shadow_text"; }
+        ui_rect ic2 = { r.x + 6, y + 3, rh - 6, rh - 6 };
+        ui_fill(cr, ic2, i == 2 ? (ui_color){ 0.96, 0.78, 0.2, 1 } : i == 4 ? k->placeholder : (ui_color){ 0.92, 0.92, 0.94, 1 });
+        if (i == 4) part(ic2, "placeholder");
         p_text(cr, r.x + rh + 8, y + 2, names[i], tc);
+        part(text_rect(r.x + rh + 8, y + 2, names[i]), tk);
     }
     /* its status line: a text field (the cursor) and a message */
     double sy = c.y + c.h - lh - 10;
     ui_fill(cr, (ui_rect){ c.x, sy - 2, c.w, lh + 12 }, k->face);
+    part((ui_rect){ c.x, sy - 2, c.w, lh + 12 }, "face");
     ui_rect fld = { c.x + 4, sy, fmin(170, c.w / 2 - 8), lh + 6 };
     ui_bevel(cr, fld, false);
+    part((ui_rect){ fld.x, fld.y, fld.w, 2 }, "shadow");   /* (its sunken edges) */
+    part((ui_rect){ fld.x, fld.y + fld.h - 2, fld.w, 2 }, "light");
     ui_fill(cr, (ui_rect){ fld.x + 2, fld.y + 2, fld.w - 4, fld.h - 4 }, k->client_bg);
+    part((ui_rect){ fld.x + 2, fld.y + 2, fld.w - 4, fld.h - 4 }, "client_bg");
     p_text(cr, fld.x + 6, fld.y + 3, "Find: bud", k->text);
-    ui_fill(cr, (ui_rect){ fld.x + 7 + ui_text_width(UI_FONT_REGULAR, "Find: bud"), fld.y + 4, 1, lh - 1 }, k->cursor);
+    part(text_rect(fld.x + 6, fld.y + 3, "Find: bud"), "text");
+    double cx = fld.x + 7 + ui_text_width(UI_FONT_REGULAR, "Find: bud");
+    ui_fill(cr, (ui_rect){ cx, fld.y + 4, 1, lh - 1 }, k->cursor);
+    part((ui_rect){ cx - 3, fld.y + 2, 7, lh + 2 }, "cursor");
     p_text(cr, fld.x + fld.w + 10, sy + 3, "6 objects, 1 selected", k->text);
+    part(text_rect(fld.x + fld.w + 10, sy + 3, "6 objects, 1 selected"), "text");
     cairo_restore(cr);
     /* an open menu, its second item highlighted (the painter's) */
     ui_menu_item mi[] = { { 1, (char *)"Open", true, false, NULL, 0 }, { 2, (char *)"Properties", true, false, NULL, 0 },
@@ -301,28 +384,42 @@ static void preview_scene(cairo_t *cr, ui_rect P)
     cairo_translate(cr, mxx, myy);
     ui_menu_look_draw(cr, &look, mw, mh, 1);
     cairo_restore(cr);
+    part((ui_rect){ mxx, myy, mw, mh }, "menu_bg");
+    for (size_t i = 0; i < 5; i++) {
+        if (mi[i].label[0] == '-') continue;
+        double iy = myy + ui_menu_look_item_y(&look, i), ih = ui_menu_look_item_h(&look);
+        if (i == 1) part((ui_rect){ mxx + 2, iy, mw - 4, ih }, "menu_hilite");
+        double lw = ui_text_width(ui_menu_font(), mi[i].label) + 8;
+        part((ui_rect){ mxx + 14, iy + 2, lw, ih - 4 }, i == 1 ? "menu_hilite_text" : "menu_text");
+    }
     /* a tooltip */
     const char *tip = "budget.ods, 12 kB";
     double tw = ui_text_width(UI_FONT_REGULAR, tip) + 12, tx = c.x + 60, ty = ly + 6 * rh + 12;
     ui_fill(cr, (ui_rect){ tx, ty, tw, lh + 6 }, k->tooltip_text);
     ui_fill(cr, (ui_rect){ tx + 1, ty + 1, tw - 2, lh + 4 }, k->tooltip_bg);
     p_text(cr, tx + 6, ty + 3, tip, k->tooltip_text);
+    part((ui_rect){ tx, ty, tw, lh + 6 }, "tooltip_bg");
+    part(text_rect(tx + 6, ty + 3, tip), "tooltip_text");
     /* an urgent notification, above TheBar */
     const char *urg = "Disk nearly full";
     double uw = ui_text_width(UI_FONT_REGULAR, urg) + 20, ux = P.x + P.w - uw - 10, uy = P.y + P.h - barh - lh - 14;
     ui_fill(cr, (ui_rect){ ux, uy, uw, lh + 8 }, k->urgent_text);
     ui_fill(cr, (ui_rect){ ux + 1, uy + 1, uw - 2, lh + 6 }, k->urgent_bg);
     p_text(cr, ux + 10, uy + 4, urg, k->urgent_text);
+    part((ui_rect){ ux, uy, uw, lh + 8 }, "urgent_bg");
+    part(text_rect(ux + 10, uy + 4, urg), "urgent_text");
     /* TheBar: its Desktop button, the meters, the clock */
     ui_rect bar = { P.x, P.y + P.h - barh, P.w, barh };
     ui_fill(cr, bar, k->bar);
     ui_fill(cr, (ui_rect){ bar.x, bar.y, bar.w, 1 }, k->light);
+    part(bar, "bar");
     ui_scheme keep = ui_scheme_now;
     ui_scheme_now.face = k->bar;   /* (its button drawn on the bar's face, as TheBar does) */
     ui_scheme_now.text = k->bar_text;
     ui_rect db = { bar.x + 4, bar.y + 4, ui_text_width(UI_FONT_BOLD, "Desktop") + 24, barh - 8 };
     ui_draw_button(cr, db, false, false);
     text(cr, UI_FONT_BOLD, db.x + 12, db.y + (db.h - lh) / 2, "Desktop", k->bar_text, 0);
+    part((ui_rect){ db.x + 10, db.y, ui_text_width(UI_FONT_BOLD, "Desktop") + 4, db.h }, "bar_text");
     ui_color meters[] = { keep.meter_cpu, keep.meter_memory, keep.meter_disk, keep.meter_network };
     double clock_w = ui_text_width(UI_FONT_REGULAR, "18:40");
     for (int i = 0; i < 4; i++) {
@@ -330,9 +427,12 @@ static void preview_scene(cairo_t *cr, ui_rect P)
         ui_bevel(cr, m, false);
         double f = 0.35 + 0.15 * i;
         ui_fill(cr, (ui_rect){ m.x + 2, m.y + 2 + (m.h - 4) * (1 - f), m.w - 4, (m.h - 4) * f }, meters[i]);
+        static const char *const mk[] = { "meter_cpu", "meter_memory", "meter_disk", "meter_network" };
+        part((ui_rect){ m.x - 1, m.y, m.w + 2, m.h }, mk[i]);
     }
     ui_scheme_now = keep;
     p_text(cr, bar.x + bar.w - clock_w - 10, bar.y + (barh - lh) / 2, "18:40", k->bar_text);
+    part(text_rect(bar.x + bar.w - clock_w - 10, bar.y + (barh - lh) / 2, "18:40"), "bar_text");
 }
 
 /* The preview: the scheme being edited made the toolkit's for a moment
@@ -347,16 +447,54 @@ static void draw_preview(cairo_t *cr, ui_rect P)
     cairo_save(cr);
     cairo_rectangle(cr, P.x, P.y, P.w, P.h);
     cairo_clip(cr);
+    nparts = 0;
     preview_scene(cr, P);
+    /* the part under the pointer outlined (else the chosen one's), dotted, in both inks */
+    ui_rect o = E.hover_r;
+    if (E.hover >= 0 || part_rect(E.sel, &o)) {
+        double dash = 3;
+        cairo_set_line_width(cr, 2);
+        for (int pass = 0; pass < 2; pass++) {
+            cairo_set_dash(cr, &dash, 1, pass * 3);
+            cairo_set_source_rgb(cr, pass, pass ? 0.9 : 0, pass ? 0.3 : 0);
+            cairo_rectangle(cr, o.x + 1, o.y + 1, o.w - 2, o.h - 2);
+            cairo_stroke(cr);
+        }
+        cairo_set_dash(cr, NULL, 0, 0);
+    }
     cairo_restore(cr);
     ui_scheme_now = keep;
+    if (E.debug && !E.parts_told) {
+        E.parts_told = true;
+        for (int i = 0; i < nparts; i++)
+            fprintf(stderr, "schemeedit: part %s %.0f %.0f %.0f %.0f\n", se_props[parts[i].prop].key, parts[i].r.x, parts[i].r.y, parts[i].r.w, parts[i].r.h);
+    }
 }
 
 /* ------------------------------------------------------------ the list */
 
+/* A warning's mark: a triangle with "!" (red: a strong one). */
+static void warn_mark(cairo_t *cr, double x, double y, double h, bool bad)
+{
+    cairo_save(cr);
+    cairo_set_source_rgb(cr, bad ? 0.85 : 0.95, bad ? 0.1 : 0.6, bad ? 0.1 : 0.05);
+    cairo_move_to(cr, x + h / 2, y);
+    cairo_line_to(cr, x + h, y + h);
+    cairo_line_to(cr, x, y + h);
+    cairo_close_path(cr);
+    cairo_fill(cr);
+    cairo_set_source_rgb(cr, 1, 1, 1);
+    cairo_rectangle(cr, x + h / 2 - 0.75, y + h * 0.35, 1.5, h * 0.35);
+    cairo_rectangle(cr, x + h / 2 - 0.75, y + h * 0.78, 1.5, 1.5);
+    cairo_fill(cr);
+    cairo_restore(cr);
+}
+
 static void draw_list(cairo_t *cr, ui_rect l)
 {
     const ui_scheme *k = &ui_scheme_now;
+    se_warning w[24];
+    size_t nw = se_warnings(&E.cur, w, 24);
     ui_fill(cr, l, k->client_bg);
     cairo_save(cr);
     cairo_rectangle(cr, l.x, l.y, l.w, l.h);
@@ -384,6 +522,8 @@ static void draw_list(cairo_t *cr, ui_rect l)
         } else snprintf(shown, sizeof shown, "%s", *v ? v : "(none)");
         double sw_ = ui_text_width(UI_FONT_REGULAR, shown);
         text(cr, UI_FONT_REGULAR, vx - sw_, y + (rh - lh) / 2, shown, tc, 0);
+        int wi = se_warning_of(w, nw, p->key);
+        if (wi >= 0) { double mh = lh - 2; warn_mark(cr, vx - sw_ - mh - 8, y + (rh - mh) / 2, mh, w[wi].bad); sw_ += mh + 8; }
         double lx = l.x + 52;
         text(cr, UI_FONT_REGULAR, lx, y + (rh - lh) / 2, p->label, tc, fmax(20, vx - sw_ - 12 - lx));
     }
@@ -433,7 +573,17 @@ static void e_draw(ui_surface *s, cairo_t *cr, ui_rect clip)
     double sx = b3.x + b3.w + 12;
     ui_rect st = { sx, b3.y, c.x + c.w - PAD - sx, b3.h };
     ui_bevel(cr, st, false);
-    text(cr, UI_FONT_REGULAR, st.x + 6, st.y + (st.h - line_h()) / 2, E.msg, k->text, st.w - 12);
+    se_warning w[24];
+    size_t nw = se_warnings(&E.cur, w, 24);
+    int wi = E.info && E.sel >= 0 ? se_warning_of(w, nw, se_props[E.sel].key) : -1;
+    if (wi >= 0) {
+        char m[300];
+        snprintf(m, sizeof m, "%s: %.1f:1, %s", se_pairs[w[wi].pair].what, w[wi].ratio, w[wi].bad ? "hard to read" : "could be easier to read");
+        double mh = line_h() - 2;
+        warn_mark(cr, st.x + 6, st.y + (st.h - mh) / 2, mh, w[wi].bad);
+        text(cr, UI_FONT_REGULAR, st.x + 12 + mh, st.y + (st.h - line_h()) / 2, m, k->text, st.w - 18 - mh);
+    } else
+        text(cr, UI_FONT_REGULAR, st.x + 6, st.y + (st.h - line_h()) / 2, E.msg, k->text, st.w - 12);
 }
 
 /* ------------------------------------------------------------ osdd */
@@ -560,7 +710,7 @@ static void open_scheme(int i)
     } else {
         snprintf(E.title, sizeof E.title, "%s", r->title);
         snprintf(E.address, sizeof E.address, "%s", r->address);
-        say("Click a part on the right and press Enter (or double-click) to change it");
+        say_info("Click a part (in the preview or the list), then press Enter or double-click it to change it");
     }
     set_title();
 }
@@ -604,6 +754,18 @@ static void use_scheme(void)
 
 /* ------------------------------------------------------------ changes, undo */
 
+/* (debug) the warnings, when they change */
+static void log_warnings(void)
+{
+    if (!E.debug) return;
+    se_warning w[24];
+    size_t nw = se_warnings(&E.cur, w, 24);
+    char now[512] = "";
+    for (size_t i = 0; i < nw; i++)
+        snprintf(now + strlen(now), sizeof now - strlen(now), " %s/%s %.1f%s", se_pairs[w[i].pair].text, se_pairs[w[i].pair].bg, w[i].ratio, w[i].bad ? "!" : "");
+    if (strcmp(now, E.warned)) { fprintf(stderr, "schemeedit: warnings:%s\n", now); snprintf(E.warned, sizeof E.warned, "%s", now); }
+}
+
 static void change(int prop, const char *value)
 {
     if (prop < 0 || (size_t)prop >= se_nprops) return;
@@ -621,7 +783,8 @@ static void change(int prop, const char *value)
     for (int i = 0; i < E.nredo; i++) se_values_free(&E.redo[i]);
     E.nredo = 0;
     set_title();
-    say("%s: %s", se_props[prop].label, *E.cur.v[prop] ? E.cur.v[prop] : "the default");
+    say_info("%s: %s", se_props[prop].label, *E.cur.v[prop] ? E.cur.v[prop] : "the default");
+    log_warnings();
 }
 
 static void undo(bool back)
@@ -636,7 +799,8 @@ static void undo(bool back)
     if (*nt == NUNDO) { se_values_free(&to[0]); memmove(to, to + 1, sizeof to[0] * (NUNDO - 1)); (*nt)--; }
     to[(*nt)++] = keep;
     set_title();
-    say(back ? "Undone" : "Redone");
+    log_warnings();
+    say_info(back ? "Undone" : "Redone");
 }
 
 /* ------------------------------------------------------------ editing a part */
@@ -855,7 +1019,8 @@ static void choose(int prop)
     if (prop < 0) return;
     E.sel = prop;
     show_row(prop);
-    damage();
+    if (E.debug) fprintf(stderr, "schemeedit: chosen %s\n", se_props[prop].key);
+    say_info("%s: Enter or a double click changes it", se_props[prop].label);
 }
 
 static void e_pointer(ui_surface *s, const ui_pointer_event *e)
@@ -865,6 +1030,16 @@ static void e_pointer(ui_surface *s, const ui_pointer_event *e)
     if (h != UI_HIT_CLIENT && e->kind != UI_RELEASE) return;
     if (e->kind == UI_WHEEL) {
         if (ui_rect_has(list_rect(), e->x, e->y)) { E.scroll += e->wheel * 2; clamp_scroll(); damage(); }
+        return;
+    }
+    if (e->kind == UI_MOTION || e->kind == UI_LEAVE) {   /* the part under the pointer, outlined and named */
+        ui_rect was = E.hover_r;
+        int hv = e->kind == UI_MOTION && ui_rect_has(preview_rect(), e->x, e->y) ? part_at(e->x, e->y, &E.hover_r) : -1;
+        if (hv != E.hover || memcmp(&was, &E.hover_r, sizeof was)) {
+            E.hover = hv;
+            if (hv >= 0) say_info("%s (a click chooses it)", se_props[hv].label);
+            damage();
+        }
         return;
     }
     if (e->kind == UI_RELEASE) {
@@ -883,6 +1058,14 @@ static void e_pointer(ui_surface *s, const ui_pointer_event *e)
         if (ui_rect_has(menu_title_rect(m), e->x, e->y)) { open_menu(m, e->serial); return; }
     for (int b = 1; b <= 3; b++)
         if (ui_rect_has(button_rect(b), e->x, e->y) && e->button == UI_BTN1) { E.pressed_btn = b; damage(); return; }
+    if (ui_rect_has(preview_rect(), e->x, e->y)) {   /* a part of the preview: chosen; twice: changed */
+        int pp = part_at(e->x, e->y, NULL);
+        if (pp >= 0) {
+            choose(pp);
+            if (e->button == UI_BTN1 && e->clicks == 2) edit_prop(pp, e->serial);
+        }
+        return;
+    }
     int prop = prop_at(e->x, e->y);
     if (prop >= 0) {
         choose(prop);
@@ -1007,6 +1190,7 @@ int main(int argc, char **argv)
         else { fprintf(stderr, "usage: osd-schemeedit [--scheme TITLE-OR-ADDRESS] [--select KEY]\n"); return 2; }
     }
     E.debug = getenv("OSD_DEBUG_SCHEMEEDIT") != NULL;
+    E.hover = -1;
     E.app = ui_app_new();
     if (!E.app) return 1;
     term_setup_read(&E.prefs);

@@ -105,11 +105,46 @@ TEST(contrast)
     CHECK(se_contrast("#ffffff", "nope") == 0);
 }
 
+TEST(warnings)
+{
+    se_values s = { 0 };
+    se_values_read(&s, "face=#cccccc;text=#000000;client_bg=#ffffff;alt_row=#f2f2f7;selection=#000080;selection_text=#ffffff;"
+                       "shadow_text=#005aaa;title_active=#000080;title_text=#ffffff;title_inactive=#969696;title_text_inactive=#dcdcdc;"
+                       "menu_bg=#cccccc;menu_text=#000000;menu_hilite=#000080;menu_hilite_text=#ffffff;tooltip_bg=#ffffe0;"
+                       "tooltip_text=#000000;urgent_bg=#ffedd9;urgent_text=#b30000;desktop=#008080;desktop_title=#ffffff;"
+                       "desktop_shadow_title=#bfd9ff;cursor=#000000;bar=;bar_text=;");
+    se_warning w[16];
+    size_t n = se_warnings(&s, w, 16);
+    /* Classic's own: its inactive title (2.2:1) and the shadows' titles on
+     * the desktop (3.3:1) under their marks, neither a strong warning */
+    CHECK(n == 2 && se_warning_of(w, n, "title_text_inactive") >= 0 && se_warning_of(w, n, "desktop_shadow_title") >= 0);
+    CHECK(n == 2 && !w[0].bad && !w[1].bad);
+    for (size_t i = 0; i < se_npairs; i++) {   /* every pair's keys are the scheme's */
+        CHECK(se_prop_of(se_pairs[i].text) != NULL);
+        CHECK(se_prop_of(se_pairs[i].bg) != NULL);
+    }
+    se_set(&s, "selection_text", "#2a2a90");   /* near the selection: strong */
+    se_set(&s, "tooltip_text", "#8a8a7a");      /* a weak one */
+    n = se_warnings(&s, w, 16);
+    CHECK(n == 4);
+    CHECK(!strcmp(se_pairs[w[0].pair].text, "selection_text") && w[0].bad);   /* the worst first */
+    int k = se_warning_of(w, n, "selection");
+    CHECK(k == 0);
+    k = se_warning_of(w, n, "tooltip_bg");
+    CHECK(k >= 0 && !w[k].bad && w[k].ratio < 4.5 && w[k].ratio >= 3);
+    CHECK(se_warning_of(w, n, "urgent_bg") < 0);
+    se_set(&s, "face", "#303030");   /* TheBar empty: the face's and the text's (black on dark) */
+    n = se_warnings(&s, w, 16);
+    CHECK(se_warning_of(w, n, "bar") >= 0);
+    se_values_free(&s);
+}
+
 int main(void)
 {
     RUN(same_as_the_class);
     RUN(values_checked);
     RUN(read_written_changed);
     RUN(contrast);
+    RUN(warnings);
     return CHECK_SUMMARY();
 }

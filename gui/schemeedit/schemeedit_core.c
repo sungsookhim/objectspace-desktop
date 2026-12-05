@@ -200,6 +200,59 @@ char *se_values_changed(const se_values *s, const se_values *base)
     return out;
 }
 
+const se_pair se_pairs[] = {
+    { "text", "client_bg", "Text on the window background", 4.5, 3 },
+    { "text", "face", "Text on the face", 4.5, 3 },
+    { "text", "alt_row", "Text on alternate rows", 4.5, 3 },
+    { "selection_text", "selection", "Selected text on the selection", 4.5, 3 },
+    { "shadow_text", "client_bg", "Shadows' titles on the window background", 4.5, 3 },
+    { "title_text", "title_active", "Active title text on its bar", 4.5, 3 },
+    { "title_text_inactive", "title_inactive", "Inactive title text on its bar", 3, 2 },
+    { "menu_text", "menu_bg", "Menu text on the menu", 4.5, 3 },
+    { "menu_hilite_text", "menu_hilite", "Menu highlight text on the highlight", 4.5, 3 },
+    { "tooltip_text", "tooltip_bg", "Tooltip text on the tooltip", 4.5, 3 },
+    { "urgent_text", "urgent_bg", "Urgent text on its notification", 4.5, 3 },
+    { "desktop_title", "desktop", "Icon titles on the desktop", 4.5, 3 },
+    { "desktop_shadow_title", "desktop", "Shadows' titles on the desktop", 4.5, 3 },
+    { "cursor", "client_bg", "The text cursor on the window background", 3, 2 },
+    { "bar_text", "bar", "TheBar's text on TheBar", 4.5, 3 },
+};
+const size_t se_npairs = sizeof se_pairs / sizeof se_pairs[0];
+
+/* A colour as shown: TheBar's empty ones the face's and the text's. */
+static const char *shown(const se_values *s, const char *key)
+{
+    const char *v = se_get(s, key);
+    if (!*v && !strcmp(key, "bar")) return se_get(s, "face");
+    if (!*v && !strcmp(key, "bar_text")) return se_get(s, "text");
+    return v;
+}
+
+size_t se_warnings(const se_values *s, se_warning *out, size_t max)
+{
+    size_t n = 0;
+    for (size_t i = 0; i < se_npairs; i++) {
+        double r = se_contrast(shown(s, se_pairs[i].text), shown(s, se_pairs[i].bg));
+        if (r <= 0 || r >= se_pairs[i].warn) continue;
+        se_warning w = { (int)i, r, r < se_pairs[i].bad };
+        size_t at = n < max ? n : max;   /* (kept worst first: by how far under its mark) */
+        while (at > 0 && out[at - 1].ratio / se_pairs[out[at - 1].pair].warn > r / se_pairs[i].warn) {
+            if (at < max) out[at] = out[at - 1];
+            at--;
+        }
+        if (at < max) out[at] = w;
+        if (n < max) n++;
+    }
+    return n;
+}
+
+int se_warning_of(const se_warning *w, size_t n, const char *key)
+{
+    for (size_t i = 0; i < n; i++)
+        if (!strcmp(se_pairs[w[i].pair].text, key) || !strcmp(se_pairs[w[i].pair].bg, key)) return (int)i;
+    return -1;
+}
+
 void se_values_copy(se_values *to, const se_values *from)
 {
     for (size_t i = 0; i < se_nprops; i++) {

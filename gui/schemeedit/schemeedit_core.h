@@ -59,4 +59,17 @@ bool se_color(const char *hex, double rgb[3]);   /* "#rrggbb" */
 double se_luminance(const double rgb[3]);
 double se_contrast(const char *a, const char *b);   /* 1..21; 0 if either is not a colour */
 
+/* Contrast (0.11 step 4): each text and what it sits on, measured
+ * (WCAG); under `warn` a warning, under `bad` a strong one. TheBar's
+ * empty colours are the face's and the text's. Disabled text is not
+ * measured (it is meant to be faint). */
+typedef struct { const char *text, *bg, *what; double warn, bad; } se_pair;
+extern const se_pair se_pairs[];
+extern const size_t se_npairs;
+typedef struct { int pair; double ratio; bool bad; } se_warning;
+/* The pairs under their warn mark, worst first; how many (at most max). */
+size_t se_warnings(const se_values *s, se_warning *out, size_t max);
+/* The worst warning involving key (as text or background); -1: none. */
+int se_warning_of(const se_warning *w, size_t n, const char *key);
+
 #endif
