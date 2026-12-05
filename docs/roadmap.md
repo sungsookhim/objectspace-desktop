@@ -67,7 +67,7 @@ The running session shared by VNC (wayvnc, started by the compositor and offered
 
 ## Version 0.11 (in progress)
 
-Not yet designed; items gathered as they come (the owner's):
+The **Scheme Editor** (the owner's, 2026-12-04): a program for making schemes of one's own, with a live preview, a quick start from three colours, and `.osdscheme` files to export and import; [v0.11-design.md](v0.11-design.md), [v0.11-plan.md](v0.11-plan.md). Also in it (the owner's):
 
 - **Done** (2026-12-04, a0df204; the owner checked it on the VM): the Hangul syllable being composed is shown in Objectspace Terminal (ㄱ, 가, 간 as typed). The toolkit drew again only the cursor's cell, and a syllable is two cells wide. `tests/comp/ime-terminal.sh`.
 - **Title-bar buttons per scheme** (the owner's to-do of 2026-11-30; VERIFIED by the owner 2026-12-04). Five glyph sets, drawn as a sheet and chosen by the owner: **Warp 4** (today's: a dot, a window, an X), **little windows**, **arrows**, **thin lines**, **heavy**. Each scheme has **Title-bar buttons** on its Sizes page, beside its frame style; the button round the glyph stays the frame style's (a beveled square, a round one in the Pipes). The defaults, the owner's: Classic and Dark Warp 4, High contrast heavy, Modern thin lines. Existing High contrast and Modern schemes get theirs once at the first start after the upgrade, and a choice made after that is kept. Other programs' frames (drawn by the compositor) follow. `tests/comp/title-buttons.sh`.
