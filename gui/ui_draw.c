@@ -84,7 +84,7 @@ static const ui_scheme high_contrast = {
     .urgent_bg = { 1.0, 0.93, 0.85, 1 }, .urgent_text = { 0.7, 0, 0, 1 },
     METERS,
     .font_px = 13, .border = 4, .title_h = 22, .button_w = 18, .button_h = 16,
-    .corner_radius = 0, .buttons_on_hover = false,
+    .corner_radius = 0, .buttons_on_hover = false, .title_buttons = UI_BUTTONS_HEAVY,
 };
 
 ui_scheme ui_scheme_now;
@@ -98,6 +98,20 @@ static struct {
     double font_px;          /* the interface font's size (GNOME's), 0: the scheme's */
     int frame_style;         /* -1: the scheme's (the default) */
 } opts = { 0, 4, false, false, false, 0, 0, 0, -1 };
+
+static const char *const buttons_names[UI_BUTTONS_COUNT] = { "warp 4", "little windows", "arrows", "thin lines", "heavy" };
+
+const char *ui_title_buttons_name(int set)
+{
+    return set >= 0 && set < UI_BUTTONS_COUNT ? buttons_names[set] : "warp 4";
+}
+
+int ui_title_buttons_of(const char *name)
+{
+    for (int i = 0; name && i < UI_BUTTONS_COUNT; i++)
+        if (!strcasecmp(name, buttons_names[i])) return i;
+    return -1;
+}
 
 static const char *const style_names[UI_STYLE_COUNT] = { "raised", "etched", "ridge", "double", "flat", "pipe", "slim pipe" };
 
@@ -163,6 +177,7 @@ static void apply_opts(void)
 #define SCHEME_NUMBER(f) { #f, offsetof(ui_scheme, f), 'n' }
 #define SCHEME_TEXT(f) { #f, offsetof(ui_scheme, f), 's' }
 #define SCHEME_STYLE(f) { #f, offsetof(ui_scheme, f), 'f' }
+#define SCHEME_BUTTONS(f) { #f, offsetof(ui_scheme, f), 'b' }
 static const struct { const char *key; size_t off; char type; } scheme_keys[] = {
     SCHEME_COLOR(face), SCHEME_COLOR(light), SCHEME_COLOR(shadow), SCHEME_COLOR(dark), SCHEME_COLOR(text),
     SCHEME_COLOR(disabled_text), SCHEME_COLOR(title_active), SCHEME_COLOR(title_inactive), SCHEME_COLOR(title_text),
@@ -174,7 +189,7 @@ static const struct { const char *key; size_t off; char type; } scheme_keys[] = 
     SCHEME_COLOR(bar), SCHEME_COLOR(bar_text), SCHEME_COLOR(meter_cpu), SCHEME_COLOR(meter_memory), SCHEME_COLOR(meter_disk),
     SCHEME_COLOR(meter_network),
     SCHEME_NUMBER(font_px), SCHEME_NUMBER(border), SCHEME_NUMBER(title_h), SCHEME_NUMBER(button_w), SCHEME_NUMBER(button_h),
-    SCHEME_TEXT(font_dialogs), SCHEME_STYLE(frame_style),
+    SCHEME_TEXT(font_dialogs), SCHEME_STYLE(frame_style), SCHEME_BUTTONS(title_buttons),
 };
 
 #define MAX_DEFINED 32
@@ -240,6 +255,12 @@ bool ui_scheme_define(const char *name, const char *base, const char *settings)
                     int st = ui_frame_style_of(nm);
                     if (st >= 0) *(int *)at = st;
                 }
+                else if (scheme_keys[i].type == 'b') {
+                    char nm[32];
+                    snprintf(nm, sizeof nm, "%.*s", (int)(vl < 31 ? vl : 31), eq + 1);
+                    int set = ui_title_buttons_of(nm);
+                    if (set >= 0) *(int *)at = set;
+                }
                 else if (vl) *(double *)at = atof(eq + 1);
             }
         }
@@ -268,6 +289,8 @@ char *ui_scheme_describe(const char *name)
             n += (size_t)snprintf(out + n, cap - n, "%s=%s;", scheme_keys[i].key, at);
         } else if (scheme_keys[i].type == 'f') {
             n += (size_t)snprintf(out + n, cap - n, "%s=%s;", scheme_keys[i].key, ui_frame_style_name(*(const int *)at));
+        } else if (scheme_keys[i].type == 'b') {
+            n += (size_t)snprintf(out + n, cap - n, "%s=%s;", scheme_keys[i].key, ui_title_buttons_name(*(const int *)at));
         } else {
             n += (size_t)snprintf(out + n, cap - n, "%s=%g;", scheme_keys[i].key, *(const double *)at);
         }

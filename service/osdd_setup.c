@@ -480,9 +480,9 @@ void system_folder_init(void)
 static const struct { const char *title, *values; } builtin_schemes[] = {
     { "Classic", "" },
     { "Dark", "face=#3c3e42;light=#64666c;shadow=#1e1f22;dark=#0f0f11;text=#e6e6e6;disabled_text=#828282;title_active=#28468c;title_inactive=#46484c;title_text_inactive=#aaaaaa;client_bg=#242528;alt_row=#2a2b2f;selection=#28468c;cursor=#e6e6e6;menu_bg=#3c3e42;menu_text=#e6e6e6;menu_hilite=#28468c;placeholder=#37383c;shadow_text=#78b4ff" },
-    { "High contrast", "face=#000000;shadow=#ffffff;dark=#ffffff;text=#ffffff;disabled_text=#00ff00;title_active=#ffff00;title_inactive=#000000;title_text=#000000;title_text_inactive=#ffffff;client_bg=#000000;alt_row=#141414;selection=#ffff00;selection_text=#000000;cursor=#ffffff;menu_bg=#000000;menu_text=#ffffff;menu_hilite=#ffff00;menu_hilite_text=#000000;placeholder=#3c3c3c;shadow_text=#00ffff" },
+    { "High contrast", "face=#000000;shadow=#ffffff;dark=#ffffff;text=#ffffff;disabled_text=#00ff00;title_active=#ffff00;title_inactive=#000000;title_text=#000000;title_text_inactive=#ffffff;client_bg=#000000;alt_row=#141414;selection=#ffff00;selection_text=#000000;cursor=#ffffff;menu_bg=#000000;menu_text=#ffffff;menu_hilite=#ffff00;menu_hilite_text=#000000;placeholder=#3c3c3c;shadow_text=#00ffff;title_buttons=heavy" },
     /* (0.9) the modern look whole: the Pipe, a light face, a blue-grey title bar */
-    { "Modern", "frame_style=pipe;face=#e8e9ec;light=#ffffff;shadow=#a3a7ae;dark=#5b6069;title_active=#3d5a80;title_inactive=#b4b8c0;title_text_inactive=#f2f2f2;alt_row=#f4f5f8;selection=#3d6fb4;menu_bg=#f0f1f3;menu_hilite=#3d6fb4;placeholder=#e2e4e8;shadow_text=#2f5f9f" },
+    { "Modern", "frame_style=pipe;face=#e8e9ec;light=#ffffff;shadow=#a3a7ae;dark=#5b6069;title_active=#3d5a80;title_inactive=#b4b8c0;title_text_inactive=#f2f2f2;alt_row=#f4f5f8;selection=#3d6fb4;menu_bg=#f0f1f3;menu_hilite=#3d6fb4;placeholder=#e2e4e8;shadow_text=#2f5f9f;title_buttons=thin lines" },
 };
 static char schemes_vol[OSD_VOLID_MAX], schemes_fid[OSD_ID_LEN + 1];   /* set once, by the worker */
 
@@ -502,7 +502,21 @@ static void schemes_work(void)
     osd_db_get_class(db, fl.vol, sloc, "Objectspace", &known);
     for (size_t i = 0; i < sizeof builtin_schemes / sizeof *builtin_schemes; i++) {
         char *id = NULL, vol[OSD_VOLID_MAX];
-        if (osd_props_str(&known, builtin_schemes[i].title, &id) && id && osd_db_vobj_vol(db, id, vol, sizeof vol)) { free(id); continue; }
+        if (osd_props_str(&known, builtin_schemes[i].title, &id) && id && osd_db_vobj_vol(db, id, vol, sizeof vol)) {
+            /* (0.11) made before the title bar's buttons were a scheme's: its
+             * own set given once (High contrast heavy, Modern thin lines) */
+            const char *tb = strstr(builtin_schemes[i].values, "title_buttons=");
+            int64_t done = 0;
+            if (tb && !(osd_props_int(&known, "title_buttons_given", &done) && done)) {
+                char key[512], loc[OSD_ID_LEN + 8], v[32];
+                snprintf(loc, sizeof loc, "vobj:%s", id);
+                snprintf(v, sizeof v, "%.*s", (int)strcspn(tb + 14, ";"), tb + 14);
+                osd_db_key(key, sizeof key, loc, "OsdScheme", "title_buttons");
+                osd_db_put(db, fl.vol, key, 's', v, (uint32_t)strlen(v));
+            }
+            free(id);
+            continue;
+        }
         free(id);
         char nid[OSD_ID_LEN + 1], key[512], loc[OSD_ID_LEN + 8];
         if (osd_central_create(fl.vol, fl.id, "OsdScheme", builtin_schemes[i].title, NULL, nid)) continue;
@@ -518,6 +532,13 @@ static void schemes_work(void)
         }
         osd_db_key(key, sizeof key, sloc, "Objectspace", builtin_schemes[i].title);
         osd_db_put(db, fl.vol, key, 's', nid, OSD_ID_LEN);
+    }
+    int64_t given = 0;
+    if (!(osd_props_int(&known, "title_buttons_given", &given) && given)) {   /* (once: the user's choice after it kept) */
+        char key[512];
+        unsigned char one[8] = { 1 };
+        osd_db_key(key, sizeof key, sloc, "Objectspace", "title_buttons_given");
+        osd_db_put(db, fl.vol, key, 'i', one, 8);
     }
     snprintf(schemes_vol, sizeof schemes_vol, "%s", fl.vol);
     snprintf(schemes_fid, sizeof schemes_fid, "%s", fl.id);

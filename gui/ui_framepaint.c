@@ -122,7 +122,7 @@ static void square_glyph(cairo_t *cr, const ui_frame_geom *s, int which, ui_rect
     }
 }
 
-/* The Pipes' glyphs: drawn round a centre, for round buttons. */
+/* The Pipes' glyphs before 0.11, Warp 4's set in round buttons: drawn round a centre. */
 static void round_glyph(cairo_t *cr, const ui_frame_geom *s, int which, double cx, double cy, double o)
 {
     cairo_set_line_width(cr, 1.5);
@@ -148,6 +148,102 @@ static void round_glyph(cairo_t *cr, const ui_frame_geom *s, int which, double c
         break;
     }
     cairo_stroke(cr);
+}
+
+/* The minimize, maximize (restore) and close glyphs (0.11): the scheme's
+ * set (ui_title_buttons), drawn round the button's centre in units of the
+ * 1x button (about 10 x 10); the round buttons draw them smaller. */
+static void sq_stroke(cairo_t *cr, double w)
+{
+    cairo_set_line_width(cr, w);
+    cairo_set_line_cap(cr, CAIRO_LINE_CAP_SQUARE);
+    cairo_stroke(cr);
+}
+
+static void cross(cairo_t *cr, double cx, double cy, double h, double w)
+{
+    cairo_move_to(cr, cx - h, cy - h);
+    cairo_line_to(cr, cx + h, cy + h);
+    cairo_move_to(cr, cx + h, cy - h);
+    cairo_line_to(cr, cx - h, cy + h);
+    sq_stroke(cr, w);
+}
+
+static void little_window(cairo_t *cr, double x, double y, double w, double h)
+{
+    cairo_rectangle(cr, x + 0.5, y + 0.5, w, h);
+    sq_stroke(cr, 1);
+    cairo_rectangle(cr, x, y, w + 1, 2);   /* (whole pixels: sharp at 1x) */
+    cairo_fill(cr);
+}
+
+static void triangle(cairo_t *cr, double cx, double base, double tip, double half)
+{
+    cairo_move_to(cr, cx - half, base);
+    cairo_line_to(cr, cx + half, base);
+    cairo_line_to(cr, cx, tip);
+    cairo_close_path(cr);
+    cairo_fill(cr);
+}
+
+static void set_glyph(cairo_t *cr, int set, int which, double cx, double cy, bool maxed)
+{
+    cairo_new_path(cr);
+    cairo_save(cr);
+    switch (set) {
+    case UI_BUTTONS_WINDOWS:   /* a small window at the bottom left, a big one, a bolder X */
+        if (which == 1) little_window(cr, cx - 5, cy, 5, 4);
+        else if (which == 2 && maxed) { little_window(cr, cx - 2, cy - 5, 7, 6); little_window(cr, cx - 5, cy - 1, 7, 6); }
+        else if (which == 2) little_window(cr, cx - 5, cy - 5, 10, 9);
+        else cross(cr, cx, cy, 4, 2);
+        break;
+    case UI_BUTTONS_ARROWS:    /* down to minimize, up to maximize, up and down to restore */
+        if (which == 1) triangle(cr, cx, cy - 2, cy + 3, 4.5);
+        else if (which == 2 && maxed) { triangle(cr, cx, cy - 1, cy - 5, 3.5); triangle(cr, cx, cy + 1, cy + 5, 3.5); }
+        else if (which == 2) triangle(cr, cx, cy + 2, cy - 3, 4.5);
+        else cross(cr, cx, cy, 4, 1.5);
+        break;
+    case UI_BUTTONS_THIN:      /* 1 px: a line, a square, a cross, a little larger */
+        cairo_set_line_cap(cr, CAIRO_LINE_CAP_BUTT);
+        cairo_set_line_width(cr, 1);
+        if (which == 1) { cairo_move_to(cr, cx - 5, cy + 0.5); cairo_line_to(cr, cx + 5, cy + 0.5); }
+        else if (which == 2 && maxed) { cairo_rectangle(cr, cx - 1.5, cy - 4.5, 7, 7); cairo_rectangle(cr, cx - 4.5, cy - 1.5, 7, 7); }
+        else if (which == 2) cairo_rectangle(cr, cx - 4.5, cy - 4.5, 9, 9);
+        else { cairo_move_to(cr, cx - 5, cy - 5); cairo_line_to(cr, cx + 5, cy + 5); cairo_move_to(cr, cx + 5, cy - 5); cairo_line_to(cr, cx - 5, cy + 5); }
+        cairo_stroke(cr);
+        break;
+    case UI_BUTTONS_HEAVY:     /* thick strokes, to be read at a distance */
+        /* (on whole pixels, even widths round the centre: sharp at 1x) */
+        if (which == 1) { cairo_rectangle(cr, cx - 4, cy + 2, 8, 3); cairo_fill(cr); }
+        else if (which == 2 && maxed) { cairo_rectangle(cr, cx - 2, cy - 5, 7, 7); cairo_rectangle(cr, cx - 5, cy - 2, 7, 7); sq_stroke(cr, 2); }
+        else if (which == 2) { cairo_rectangle(cr, cx - 4, cy - 4, 8, 8); sq_stroke(cr, 2); }
+        else cross(cr, cx, cy, 4, 3);
+        break;
+    default:                   /* Warp 4's: a dot low down, a window, an X */
+        if (which == 1) { cairo_rectangle(cr, cx - 2, cy + 2, 4, 3); cairo_fill(cr); }
+        else if (which == 2 && maxed) { cairo_rectangle(cr, cx - 2.5, cy - 4.5, 6, 6); cairo_rectangle(cr, cx - 5.5, cy - 1.5, 6, 6); sq_stroke(cr, 1.5); }
+        else if (which == 2) { cairo_rectangle(cr, cx - 4.5, cy - 4.5, 9, 9); sq_stroke(cr, 1.5); }
+        else cross(cr, cx, cy, 4, 1.5);
+        break;
+    }
+    cairo_restore(cr);
+}
+
+/* A glyph in a square button (o: pressed, down a pixel), or in a round one (smaller). */
+static void button_glyph(cairo_t *cr, const ui_frame_geom *s, int which, ui_rect r, double o)
+{
+    if (which == 0 || ui_scheme_now.title_buttons == UI_BUTTONS_WARP4) { square_glyph(cr, s, which, r, o); return; }   /* (as before 0.11) */
+    set_glyph(cr, ui_scheme_now.title_buttons, which, floor(r.x + r.w / 2) + o, floor(r.y + r.h / 2) + o, s->maximized);
+}
+
+static void round_button_glyph(cairo_t *cr, const ui_frame_geom *s, int which, double cx, double cy)
+{
+    if (ui_scheme_now.title_buttons == UI_BUTTONS_WARP4) { round_glyph(cr, s, which, cx, cy, 0); return; }   /* (as before 0.11) */
+    cairo_save(cr);
+    cairo_translate(cr, cx, cy);
+    cairo_scale(cr, 0.72, 0.72);
+    set_glyph(cr, ui_scheme_now.title_buttons, which, 0, 0, s->maximized);
+    cairo_restore(cr);
 }
 
 static void draw_button(cairo_t *cr, const ui_frame_geom *s, int which)
@@ -185,7 +281,7 @@ static void draw_button(cairo_t *cr, const ui_frame_geom *s, int which)
             ui_fill(cr, r, which == 3 && over ? red : h);
         }
         ui_set_color(cr, on_title);
-        square_glyph(cr, s, which, r, down ? 1 : 0);
+        button_glyph(cr, s, which, r, down ? 1 : 0);
         return;
     }
     case UI_STYLE_PIPE: {
@@ -205,7 +301,7 @@ static void draw_button(cairo_t *cr, const ui_frame_geom *s, int which)
         cairo_set_line_width(cr, 0.8);
         cairo_stroke(cr);
         ui_set_color(cr, which == 3 && over ? (ui_color){ 1, 1, 1, 1 } : k->text);
-        round_glyph(cr, s, which, cx, cy, 0);
+        round_button_glyph(cr, s, which, cx, cy);
         return;
     }
     case UI_STYLE_SLIM_PIPE: {
@@ -219,7 +315,7 @@ static void draw_button(cairo_t *cr, const ui_frame_geom *s, int which)
             cairo_fill(cr);
         }
         ui_set_color(cr, which == 3 && over ? (ui_color){ 1, 1, 1, 1 } : on_title);
-        round_glyph(cr, s, which, cx, cy, 0);
+        round_button_glyph(cr, s, which, cx, cy);
         return;
     }
     default:
@@ -228,7 +324,7 @@ static void draw_button(cairo_t *cr, const ui_frame_geom *s, int which)
     ui_fill(cr, r, k->face);
     ui_bevel(cr, r, !down);
     ui_set_color(cr, k->text);
-    square_glyph(cr, s, which, r, down ? 1 : 0);
+    button_glyph(cr, s, which, r, down ? 1 : 0);
 }
 
 static void line_rect(cairo_t *cr, double x, double y, double w, double h, ui_color c)

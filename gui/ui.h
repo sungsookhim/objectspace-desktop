@@ -63,7 +63,17 @@ typedef struct {
     int translucency;          /* 0 off (the default), 1 title bars, 2 menus */
     bool title_mirrored;       /* buttons on the left, system menu on the right */
     int frame_style;           /* (0.9) ui_frame_style: the scheme's, or the System's for all */
+    int title_buttons;         /* (0.11) ui_title_buttons: the glyphs in the title bar's buttons */
 } ui_scheme;
+
+/* The title bar's buttons' glyphs (0.11), each scheme's: Warp 4's (a dot,
+ * a window, an X), little windows, arrows, thin lines, heavy strokes. The
+ * button round them is the frame style's (a beveled square, a round one). */
+typedef enum {
+    UI_BUTTONS_WARP4, UI_BUTTONS_WINDOWS, UI_BUTTONS_ARROWS, UI_BUTTONS_THIN, UI_BUTTONS_HEAVY, UI_BUTTONS_COUNT
+} ui_title_buttons;
+const char *ui_title_buttons_name(int set);
+int ui_title_buttons_of(const char *name);   /* -1: unknown */
 
 /* Frame styles (0.9, v0.9-design.md 1): how frames and controls' edges are
  * drawn. Raised is Warp 4's 3D box, as before 0.9. */

@@ -43,6 +43,8 @@ property button_w : number = "18" page "Sizes" label "Title button width" text
 property button_h : number = "16" page "Sizes" label "Title button height" text
 # (0.9) how frames and controls' edges are drawn (v0.9-design.md 1)
 property frame_style : choice "raised,etched,ridge,double,flat,pipe,slim pipe" = "raised" page "Sizes" label "Frame style"
+# (0.11) the glyphs in the title bar's buttons (the button round them is the frame style's)
+property title_buttons : choice "warp 4,little windows,arrows,thin lines,heavy" = "warp 4" page "Sizes" label "Title-bar buttons"
 # (0.4 step 7) TheBar's and the Launcher's own colours (empty: the
 # face's and the text's), the meters'
 property bar : color page "Bars" label "TheBar and Launcher (empty: the face)"
