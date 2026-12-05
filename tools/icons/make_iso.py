@@ -1401,7 +1401,28 @@ def remote_b(c):
 SET_I = [("remote-desktop", "Remote Desktop", remote_b)]   # (0.10 step 7: the owner chose B of three)
 
 
-SETS = {"A": SET_A, "B": SET_B, "C": SET_C, "D": SET_D, "E": SET_E, "F": SET_F, "G": SET_G, "H": SET_H, "I": SET_I}
+# ------------------------------------------------ set J: the Scheme Editor (0.11 step 2)
+
+def blobs_on(c, z, blobs, r):
+    for (x, y), col in sorted(blobs, key=lambda b: b[0][0] + b[0][1]):
+        c.prism(ellipse(x, y, r, r, 16), z, 5 if r < 14 else 7, col)
+
+
+def scheme_ed_a(c):
+    """The Scheme Editor: a window, and a painter's palette lying in front of it."""
+    win(c, -84, 36, -18, 10, 126)
+    c.prism(ellipse(30, 26, 58, 40, 40), 0, 6, WOOD)
+    c.on_z(6.1, ellipse(0, 44, 8, 6, 16), shade(WOOD, 0.45), edge=False)
+    if c.small:
+        blobs_on(c, 6, [((10, 0), RED), ((40, -2), YELLOW), ((66, 18), BLUE)], 14)
+    else:
+        blobs_on(c, 6, [((-2, 12), RED), ((14, -6), YELLOW), ((38, -10), GREEN), ((62, 2), BLUE), ((76, 26), PURPLE)], 9)
+
+
+SET_J = [("scheme-editor", "Scheme Editor", scheme_ed_a)]   # (0.11 step 2: the owner chose A of three)
+
+
+SETS = {"A": SET_A, "B": SET_B, "C": SET_C, "D": SET_D, "E": SET_E, "F": SET_F, "G": SET_G, "H": SET_H, "I": SET_I, "J": SET_J}
 
 
 def main():
