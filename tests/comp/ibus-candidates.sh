@@ -19,9 +19,10 @@ python3 -c "import gi; gi.require_version('IBus', '1.0'); gi.require_version('Gt
 S=$(mktemp -d "${TMPDIR:-/tmp}/osd-cand-XXXX")
 seq 1 40 | sed 's/^/line /' > "$S/a.txt"
 # The Text Editor once IBus is up (by 3 s; on the first line: below),
-# Ctrl+End (the last line, near the bottom: above), the GTK program 9
-# seconds after it (it takes the keyboard as it comes; typed into at 20 s:
-# slow to start in CI).
+# Ctrl+End (the last line, near the bottom: above), the GTK program 11
+# seconds after it (it takes the keyboard as it comes: not before the
+# Text Editor's last key at 9.4 s, which it once took in CI; typed into
+# at 20 s: slow to start in CI).
 cat > "$S/script" <<EOS
 6 click 640 300
 6.3 key ctrl+Home
@@ -41,7 +42,7 @@ cat > "$S/script" <<EOS
 22 quit
 EOS
 SIZE=1280x720 DESKENV="OSD_NO_LAUNCHER=1 OSD_NO_GSETTINGS=1 OSD_WALLPAPER=" SECS=30 tests/comp/run.sh "$S/script" \
-    "GTK_IM_MODULE=ibus dbus-run-session -- '$REPO/tests/ibus/start.sh' sh -c 'OSD_DEBUG_IM=1 \"$REPO/build/osd-textedit\" \"$S/a.txt\" 2> \"\$T/te.log\" & sleep 9; python3 \"$REPO/tests/ibus/gtk-entry.py\" 2> \"\$T/gtk.log\" & sleep 14; ibus exit'" > "$S/out.txt" 2>&1
+    "GTK_IM_MODULE=ibus dbus-run-session -- '$REPO/tests/ibus/start.sh' sh -c 'OSD_DEBUG_IM=1 \"$REPO/build/osd-textedit\" \"$S/a.txt\" 2> \"\$T/te.log\" & sleep 11; python3 \"$REPO/tests/ibus/gtk-entry.py\" 2> \"\$T/gtk.log\" & sleep 12; ibus exit'" > "$S/out.txt" 2>&1
 T=$(sed -n 's/^T=//p' "$S/out.txt")
 grep "IBus\|ibus" "$S/out.txt" | grep -v "^dbus-daemon"
 tail -1 "$T/ibus.log"
