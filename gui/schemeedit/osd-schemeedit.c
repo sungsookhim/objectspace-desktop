@@ -302,9 +302,18 @@ static void p_folder(cairo_t *cr, double x, double y, double w)
 static ui_rect p_window(cairo_t *cr, double x, double y, double w, double h, bool active, const char *title)
 {
     ui_frame_geom g = { .w = w, .h = h, .activated = active, .pointer_inside = false };
+    /* on a layer of its own: rounded corners (a Pipe's, or the setting)
+     * clear what is outside them, and a translucent title bar replaces
+     * what is under it; in a window of its own that is the screen behind,
+     * here it would be the preview's desktop (seen through to the real one) */
     cairo_save(cr);
     cairo_translate(cr, x, y);
+    cairo_rectangle(cr, 0, 0, w, h);
+    cairo_clip(cr);
+    cairo_push_group(cr);
     ui_frame_geom_draw(&g, cr, (ui_rect){ 0, 0, w, h }, title);
+    cairo_pop_group_to_source(cr);
+    cairo_paint(cr);
     cairo_restore(cr);
     ui_rect c = ui_frame_geom_client(&g);
     c.x += x;

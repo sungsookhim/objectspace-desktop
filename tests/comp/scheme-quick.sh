@@ -6,7 +6,7 @@
 # Down to Accent, Enter: Edit Colour, a colour typed; the whole scheme
 # worked out again (the preview's title bar that colour, no contrast
 # warning). Style like: a menu of the schemes, Modern chosen (M; its frame
-# style taken). Ctrl+S asks the new scheme's name; "plum" typed: saved,
+# style taken; rounded frames: the preview's desktop not see-through). Ctrl+S asks the new scheme's name; "plum" typed: saved,
 # listed with the scheme's other ones (and so in the Scheme Palette).
 cd "$(dirname "$0")/../.."
 S=$(mktemp -d "${TMPDIR:-/tmp}/osd-schquick-XXXX")
@@ -34,6 +34,7 @@ cat > "$S/script" <<EOS
 10.6 key Return
 11.2 key m
 11.4 key Return
+11.9 shot $S/modern.png
 12 key ctrl+s
 12.8 key BackSpace
 12.9 key BackSpace
@@ -82,6 +83,14 @@ check "at first: the sheet's accent" "[ '$b' = 1f6f8b ]"
 check "Accent typed: worked out again from it (like Classic)" "grep -q 'worked out from #d4d8de #$ACC #20344a like Classic' '$T/se.log'"
 check "... the preview's title bar that colour" "[ '$a' = $ACC ]"
 check "Style like: Modern (from the menu)" "grep -q 'worked out from #d4d8de #$ACC #20344a like Modern' '$T/se.log'"
+# (Modern's Pipe frames are rounded: their painter clears outside the corners;
+# the preview's desktop must stay its colour, not the real desktop's behind)
+dk=$(python3 -c "
+from PIL import Image
+x, y = map(int, '$geo'.split())
+print('%02x%02x%02x' % Image.open('$S/modern.png').convert('RGB').getpixel((x + 24, y + 362)))")
+echo "the preview's desktop, like Modern: $dk"
+check "... the preview's desktop still its colour (not see-through)" "[ '$dk' = 20344a ]"
 check "no contrast warning on the way" "! grep -q 'warnings: .' '$T/se.log'"
 check "Ctrl+S asked the name: plum made and saved" "grep -q \"made .* 'plum': saved\" '$T/se.log'"
 check "... listed with the schemes, with its colours" "grep -q '^plum|.*title_active=#$ACC;' '$T/schemes.txt'"
