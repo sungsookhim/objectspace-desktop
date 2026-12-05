@@ -16,8 +16,8 @@ char *OsdScheme__osdModifyPopupMenu(osdo_object *self, const char *menu)
 {
     char *base = OsdScheme_parent_osdModifyPopupMenu(self, menu);
     if (!base) return NULL;
-    char line[32];
-    snprintf(line, sizeof line, "%d\tEdit\n", OSD_MI_EDIT_SCHEME);
+    char line[64];
+    snprintf(line, sizeof line, "%d\tEdit\n%d\tExport...\n", OSD_MI_EDIT_SCHEME, OSD_MI_EXPORT_SCHEME);
     char *open = strstr(base, "1\tOpen\n");
     size_t at = open && (open == base || open[-1] == '\n') ? (size_t)(open - base) + strlen("1\tOpen\n") : 0;
     char *r = malloc(strlen(base) + strlen(line) + 1);

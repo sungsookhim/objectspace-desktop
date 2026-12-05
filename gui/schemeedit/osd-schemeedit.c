@@ -18,6 +18,7 @@
  * stderr.
  */
 #define _GNU_SOURCE
+#include <errno.h>
 #include <math.h>
 #include <stdarg.h>
 #include <stdio.h>
@@ -65,6 +66,8 @@ static struct {
     bool is_new;               /* (step 5) a new scheme: its first Save asks its name */
     bool quick;                /* ... from three colours: the quick start's rows at the top of the list */
     char style_like[128];      /* ... its sizes and style from this scheme */
+    char pending_path[4096];   /* (step 6) the file to import after "Save the changes?" */
+    bool export_at_first;      /* --export: Export... asked once the window is shown (else the dialog goes under it) */
     bool debug;
 } E;
 
@@ -79,7 +82,7 @@ static const char *const qs_keys[] = { "face", "title_active", "desktop", NULL }
 static const char *key_of(int p) { return is_qs(p) ? qs_keys[p - QS_FACE] : p >= 0 ? se_props[p].key : NULL; }
 static const char *label_of(int p) { return is_qs(p) ? qs_labels[p - QS_FACE] : p >= 0 ? se_props[p].label : ""; }
 
-enum { D_NONE, D_ASK_SAVE, D_NUMBER, D_TEXT, D_SAVE_NEW, D_INFO };
+enum { D_NONE, D_ASK_SAVE, D_NUMBER, D_TEXT, D_SAVE_NEW, D_INFO, D_EXPORT, D_IMPORT };
 
 /* ------------------------------------------------------------ geometry */
 
@@ -576,8 +579,10 @@ static void draw_list(cairo_t *cr, ui_rect l)
     }
 }
 
+static void ask_export(void);
 static void e_draw(ui_surface *s, cairo_t *cr, ui_rect clip)
 {
+    if (E.export_at_first) { E.export_at_first = false; ask_export(); }
     const ui_scheme *k = &ui_scheme_now;
     ui_frame_draw(s, cr, clip, ui_window_title(s));
     ui_rect c = ui_frame_client(s);
@@ -803,6 +808,96 @@ static void new_scheme(int from)
     show_row(E.sel);
     set_title();
     if (E.debug) fprintf(stderr, "schemeedit: new '%s'%s\n", E.title, E.quick ? " from three colours" : "");
+}
+
+/* ------------------------------------------------------------ .osdscheme files (step 6) */
+
+/* A built-in scheme's values, for a file's base (ui_scheme_describe's). */
+static const char *builtin_values(const char *base)
+{
+    static char *kept;
+    free(kept);
+    kept = ui_scheme_describe(base);
+    return kept;
+}
+
+/* A title no scheme has: t, "t (2)", "t (3)", ... */
+static void free_title(const char *t, char *out, size_t n)
+{
+    snprintf(out, n, "%s", t);
+    for (int k = 2; scheme_find(out) >= 0 && k < 100; k++) snprintf(out, n, "%s (%d)", t, k);
+}
+
+/* A file opened as a new scheme, not saved yet. */
+static bool import_file(const char *path)
+{
+    FILE *f = fopen(path, "r");
+    if (!f) { say("Not opened: %s: %s", path, strerror(errno)); return false; }
+    char *text = malloc(65536);
+    size_t n = fread(text, 1, 65535, f);
+    text[n] = 0;
+    fclose(f);
+    se_values v = { 0 };
+    char title[128], sk[400];
+    bool ok = se_file_read(text, builtin_values, &v, title, sizeof title, sk, sizeof sk);
+    free(text);
+    if (!ok) { se_values_free(&v); say("Not imported: %s: %s", path, sk); return false; }
+    if (!title[0] || strchr(title, ';')) {   /* (none: the file's name) */
+        const char *b = strrchr(path, '/');
+        snprintf(title, sizeof title, "%s", b ? b + 1 : path);
+        char *dot = strrchr(title, '.');
+        if (dot && dot != title) *dot = 0;
+    }
+    se_values_free(&E.cur);
+    se_values_free(&E.saved);
+    clear_history();
+    se_values_copy(&E.cur, &v);
+    se_values_copy(&E.saved, &v);
+    se_values_free(&v);
+    free_title(title, E.title, sizeof E.title);
+    E.address[0] = 0;
+    E.is_new = true;
+    E.quick = false;
+    if (is_qs(E.sel)) E.sel = 0;
+    set_title();
+    if (E.debug) fprintf(stderr, "schemeedit: imported '%s' from %s; passed over: %s\n", E.title, path, sk[0] ? sk : "nothing");
+    if (sk[0]) say("Imported %s (Save adds it); passed over: %s", E.title, sk);
+    else say_info("Imported %s: Save adds it to the schemes", E.title);
+    return true;
+}
+
+static void export_file(const char *path)
+{
+    char p[4200];
+    if (path[0] == '~' && path[1] == '/') snprintf(p, sizeof p, "%s%s", getenv("HOME") ? getenv("HOME") : "", path + 1);
+    else snprintf(p, sizeof p, "%s", path);
+    size_t l = strlen(p);
+    if (l < 10 || strcasecmp(p + l - 10, ".osdscheme")) snprintf(p + l, sizeof p - l, ".osdscheme");
+    char *t = se_file_write(&E.cur, E.title, se_base_for(&E.cur));
+    FILE *f = fopen(p, "w");
+    bool ok = f && fputs(t, f) >= 0;
+    if (f && fclose(f) != 0) ok = false;
+    free(t);
+    if (E.debug) fprintf(stderr, "schemeedit: exported %s: %s\n", p, ok ? "ok" : strerror(errno));
+    if (ok) say("Exported to %s", p);
+    else say("Not exported: %s: %s", p, strerror(errno));
+}
+
+static void dialog_done(void *ctx, int choice);
+static void ask_file(int kind, const char *title, const char *message, const char *start, const char *ok)
+{
+    if (E.dlg) return;
+    const char *const b[] = { ok, "Cancel" };
+    E.dlg_kind = kind;
+    E.dlg = ui_dialog_open_entry(E.app, title, message, false, b, 2, 0, dialog_done, NULL);
+    if (E.dlg) ui_dialog_set_text(E.dlg, start);
+}
+
+static void ask_export(void)
+{
+    char start[400];
+    snprintf(start, sizeof start, "~/%s.osdscheme", E.title);
+    ask_file(D_EXPORT, "Export - Scheme Editor", "Export the scheme to the file (every part in it, as text):", start, "Export");
 }
 
 static bool save(void)
@@ -1049,6 +1144,7 @@ static void after_saved_or_not(void)
     else if (p == 2 && E.pending_open >= 0 && E.pending_open < E.nschemes) { open_scheme(E.pending_open); damage(); }
     else if (p == 3) { new_scheme(-1); damage(); }
     else if (p == 4 && E.pending_open >= 0 && E.pending_open < E.nschemes) { new_scheme(E.pending_open); damage(); }
+    else if (p == 5) { import_file(E.pending_path); damage(); }
 }
 
 static void unless_changed(int what)
@@ -1070,7 +1166,7 @@ static void dialog_done(void *ctx, int choice)
     int kind = E.dlg_kind;
     E.dlg = NULL;
     char t[256] = "";
-    if (d && (kind == D_NUMBER || kind == D_TEXT || kind == D_SAVE_NEW)) {
+    if (d && (kind == D_NUMBER || kind == D_TEXT || kind == D_SAVE_NEW || kind == D_EXPORT || kind == D_IMPORT)) {
         const char *s = ui_dialog_text(d);
         snprintf(t, sizeof t, "%s", s ? s : "");
     }
@@ -1092,6 +1188,16 @@ static void dialog_done(void *ctx, int choice)
             snprintf(E.title, sizeof E.title, "%s", t);
             E.address[0] = 0;
             save();
+        }
+        break;
+    case D_EXPORT:
+        if (choice == 0 && t[0]) export_file(t);
+        break;
+    case D_IMPORT:
+        if (choice == 0 && t[0]) {
+            if (t[0] == '~' && t[1] == '/') snprintf(E.pending_path, sizeof E.pending_path, "%s%s", getenv("HOME") ? getenv("HOME") : "", t + 1);
+            else snprintf(E.pending_path, sizeof E.pending_path, "%s", t);
+            unless_changed(5);
         }
         break;
     default:
@@ -1138,6 +1244,8 @@ static void menu_chosen(void *arg, int64_t id)
         break;
     }
     case 105: unless_changed(3); break;
+    case 106: ask_export(); break;
+    case 107: ask_file(D_IMPORT, "Import - Scheme Editor", "Import a scheme from the file (.osdscheme):", "~/", "Import"); break;
     case 103: use_scheme(); break;
     case 104: unless_changed(1); break;
     case 201: undo(true); break;
@@ -1174,6 +1282,7 @@ static void open_menu(int m, uint32_t serial)
         it[n++] = (ui_menu_item){ .id = 0, .label = (char *)"Open", .enabled = E.nschemes > 0, .items = sub, .nitems = (size_t)E.nschemes };
         SEP();
         ADD(101, "Save\tCtrl+S", true); ADD(102, "Save as a new scheme...", true); ADD(103, "Use this scheme", true);
+        SEP(); ADD(107, "Import...", true); ADD(106, "Export...", true);
         SEP(); ADD(104, "Close", true);
         break;
     case 1:
@@ -1369,13 +1478,19 @@ static void prefs_changed(void)
 int main(int argc, char **argv)
 {
     const char *want = NULL, *select = NULL;
-    bool new_one = false;
+    bool new_one = false, export_now = false;
+    const char *file = NULL;
     for (int i = 1; i < argc; i++) {
         if (!strcmp(argv[i], "--version")) { printf("osd-schemeedit %s\n", OSD_VERSION); return 0; }
         if (!strcmp(argv[i], "--scheme") && i + 1 < argc) want = argv[++i];
         else if (!strcmp(argv[i], "--select") && i + 1 < argc) select = argv[++i];
         else if (!strcmp(argv[i], "--new")) new_one = true;
-        else { fprintf(stderr, "usage: osd-schemeedit [--new | --scheme TITLE-OR-ADDRESS] [--select KEY]\n"); return 2; }
+        else if (!strcmp(argv[i], "--export")) export_now = true;
+        else if (argv[i][0] != '-' && !file) file = argv[i];
+        else {
+            fprintf(stderr, "usage: osd-schemeedit [--new | --scheme TITLE-OR-ADDRESS [--export] | FILE.osdscheme] [--select KEY]\n");
+            return 2;
+        }
     }
     E.debug = getenv("OSD_DEBUG_SCHEMEEDIT") != NULL;
     E.hover = -1;
@@ -1393,6 +1508,13 @@ int main(int argc, char **argv)
         snprintf(E.title, sizeof E.title, "Classic (copy)");
         say("Objectspace's service is not running: nothing can be saved");
         set_title();
+    } else if (file) {   /* (a file: imported, a new scheme; unreadable: a new one from three colours) */
+        if (!import_file(file)) {
+            char why[400];
+            snprintf(why, sizeof why, "%s", E.msg);
+            new_scheme(-1);
+            say("%s", why);
+        }
     } else if (new_one || !want) {   /* (no scheme named: a new one, from three colours) */
         new_scheme(-1);
     } else {
@@ -1406,6 +1528,7 @@ int main(int argc, char **argv)
     else if (!E.quick) E.sel = 0;
     show_row(E.sel);
     term_setup_watch(E.app, &E.prefs, prefs_changed);
+    E.export_at_first = export_now;   /* (a scheme's menu, Export...: asked at the first draw) */
     ui_app_run(E.app);
     clear_schemes();
     clear_history();

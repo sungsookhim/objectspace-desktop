@@ -35,6 +35,28 @@ OS/2 and Workplace Shell are trademarks of IBM. Objectspace is not affiliated wi
 - **Objectspace Terminal and the `osd` command**, for text-mode programs and for scripts that work with objects (as REXX did on OS/2).
 - **A plug-in SDK** (`objectspace-devel`): new classes of objects and previews, in C, run in a sandboxed host.
 
+## Schemes
+
+A scheme is a set of colours, sizes, a frame style and title-bar buttons, used by every window. Classic, Dark, High contrast and Modern come with Objectspace; your own are made in the **Scheme Editor**: from three colours (face, accent, desktop) with the rest worked out, or from any scheme there is, then changed part by part with a preview and contrast warnings.
+
+A scheme can be written to a file and read back: **Export...** (a scheme's pop-up menu, or the editor's File menu) writes `NAME.osdscheme`; opening such a file, or dropping it on the Schemes folder or the Scheme Palette, opens it in the editor as a new scheme, and **Save** adds it. The file is plain text, meant to be edited by hand as well:
+
+```
+# Objectspace scheme 1
+title=Sea at night
+base=dark
+face=#2b3440
+title_active=#1f6f8b
+frame_style=pipe
+title_buttons=thin lines
+```
+
+- One `key=value` a line; lines starting with `#` and blank lines are passed over.
+- `base` is the built-in scheme (`classic`, `dark`, `high contrast`, `modern`) that gives whatever the file leaves out, so a file of a few lines is a whole scheme. Exported files hold every property.
+- Colours are `#rrggbb`; sizes whole numbers (`font_px` 8 to 32, `border` 0 to 12, `title_h` 14 to 48, `button_w` and `button_h` 10 to 48); `frame_style` one of `raised`, `etched`, `ridge`, `double`, `flat`, `pipe`, `slim pipe`; `title_buttons` one of `warp 4`, `little windows`, `arrows`, `thin lines`, `heavy`; `bar` and `bar_text` may be left empty (the face's and the text's).
+- The keys are the scheme's properties as `osd get` shows them on a scheme (`face`, `light`, `shadow`, `dark`, `text`, `client_bg`, `selection`, `title_active`, `desktop`, `tooltip_bg`, `meter_cpu`, ...).
+- Unknown keys and values that do not fit are passed over and named when the file is opened; the rest of the file still counts.
+
 ## Status
 
 Version **0.10** is the current version (0.5 was the first public one). It runs on **Fedora 45 (x86_64)**, which is where it is built and tested (RPMs for 64-bit ARM, aarch64, are offered too, as experimental); other distributions with wlroots 0.20 may work but are not tried. It is young software, used daily by its author, with known gaps listed in [docs/open-issues.md](docs/open-issues.md) and plans in [docs/roadmap.md](docs/roadmap.md).

@@ -188,6 +188,52 @@ TEST(quick_start)
     se_values_free(&style);
 }
 
+static const char *test_base(const char *b)
+{
+    if (!strcmp(b, "classic")) return "face=#cccccc;text=#000000;desktop=#008080;title_active=#000080;font_px=13;frame_style=raised;";
+    if (!strcmp(b, "dark")) return "face=#3c3e42;text=#e6e6e6;desktop=#1b1d22;title_active=#28468c;font_px=13;frame_style=raised;";
+    return NULL;
+}
+
+/* .osdscheme: a round trip the same; a hand-written file forgiving. */
+TEST(files)
+{
+    se_values a = { 0 }, b = { 0 };
+    se_derive(&a, "#2b3440", "#1f6f8b", "#20344a", NULL);
+    se_set(&a, "frame_style", "pipe");
+    se_set(&a, "title_buttons", "thin lines");
+    se_set(&a, "bar", "");
+    se_set(&a, "font_dialogs", "11.Noto Sans");
+    char *t = se_file_write(&a, "Sea at night", se_base_for(&a));
+    const char *head = SE_FILE_HEAD "\ntitle=Sea at night\nbase=dark\n";
+    CHECK(!strncmp(t, head, strlen(head)));
+    char title[128], sk[512];
+    CHECK(se_file_read(t, test_base, &b, title, sizeof title, sk, sizeof sk));
+    CHECK(se_values_equal(&a, &b));
+    CHECK_STR(title, "Sea at night");
+    CHECK_STR(sk, "");
+    free(t);
+    /* by hand: three lines, a bad value, an unknown key, spaces, CRLF */
+    CHECK(se_file_read("# mine\r\ntitle = Rust \r\n\nface=#B7410E\nTEXT=#ffffff\nfont_px=99\nsparkle=yes\nhello\n", test_base, &b, title,
+                       sizeof title, sk, sizeof sk));
+    CHECK_STR(title, "Rust");
+    CHECK_STR(se_get(&b, "face"), "#b7410e");
+    CHECK_STR(se_get(&b, "text"), "#ffffff");
+    CHECK_STR(se_get(&b, "font_px"), "13");            /* the bad one: the base's */
+    CHECK_STR(se_get(&b, "desktop"), "#008080");       /* not given: the base's (classic) */
+    CHECK_STR(sk, "font_px (99), sparkle, hello");
+    CHECK(se_file_read("base=Dark\nface=#101010\n", test_base, &b, title, sizeof title, sk, sizeof sk));
+    CHECK_STR(se_get(&b, "desktop"), "#1b1d22");
+    CHECK_STR(title, "");
+    CHECK(se_file_read("base=sunset\nface=#101010\n", test_base, &b, title, sizeof title, sk, sizeof sk));
+    CHECK(strstr(sk, "base") != NULL);
+    CHECK_STR(se_get(&b, "desktop"), "#008080");
+    CHECK(!se_file_read("hello world\n# nothing\n", test_base, &b, title, sizeof title, sk, sizeof sk));
+    CHECK(strstr(sk, "not a scheme") != NULL);
+    se_values_free(&a);
+    se_values_free(&b);
+}
+
 int main(void)
 {
     RUN(same_as_the_class);
@@ -196,5 +242,6 @@ int main(void)
     RUN(contrast);
     RUN(warnings);
     RUN(quick_start);
+    RUN(files);
     return CHECK_SUMMARY();
 }

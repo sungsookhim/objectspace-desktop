@@ -1668,6 +1668,35 @@ void win_frame(ui_surface *s, double now)
         }
         return;
     }
+    if (st && !strcmp(st, "schemedrop")) {
+        /* (0.11 step 6) .osdscheme files dropped on the Schemes folder
+         * (tests/comp/scheme-files.sh): the desktop opens it; in its
+         * window, OSD_SELFTEST_SCHEME (a file) dropped: the Scheme Editor
+         * opens it (OSD_DEBUG_DND: "scheme imported"); a .txt with it: the
+         * drop as any other (nothing imported). */
+        static bool opened, dropped;
+        const char *file = getenv("OSD_SELFTEST_SCHEME");
+        char sch[PATH_MAX + 16];
+        snprintf(sch, sizeof sch, "%s/Schemes", setup_folder);
+        if (f->desktop && !opened && setup_folder[0] && f->m.complete) {
+            opened = true;
+            fprintf(stderr, "selftest: schemedrop: opening %s\n", sch);
+            open_folder(sch, VIEW_LAST);
+            return;
+        }
+        if (!f->desktop && !dropped && file && f->m.complete && !strcmp(f->path, sch)) {
+            dropped = true;
+            char d[2 * PATH_MAX + 32];
+            snprintf(d, sizeof d, "file://%s\r\n", file);
+            win_drop(s, 300, 300, MIME_URIS, d, strlen(d), UI_DND_COPY, 0, 0);
+            /* with a .txt: not imported (a drop as any other: of files not
+             * there, so nothing moves) */
+            snprintf(d, sizeof d, "file:///nonexistent/other.osdscheme\r\nfile:///nonexistent/notes.txt\r\n");
+            win_drop(s, 300, 300, MIME_URIS, d, strlen(d), UI_DND_COPY, 0, 0);
+            fprintf(stderr, "selftest: schemedrop: dropped\n");
+        }
+        return;
+    }
     if (st && !strcmp(st, "shredder") && f->desktop) {
         /* The Shredder (0.10), on the desktop (tests/comp/shredder.sh):
          * a.txt, the folder sub and the shadow of Projects dropped on it:

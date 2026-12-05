@@ -572,6 +572,50 @@ static bool on_title_bar(ui_surface *s, double x, double y)
     return h == UI_HIT_TITLE || h == UI_HIT_SYSMENU || h == UI_HIT_MIN || h == UI_HIT_MAX || h == UI_HIT_CLOSE;
 }
 
+/* (0.11) .osdscheme files dropped on the Schemes folder (its window or
+ * its icon) or on the Scheme Palette: imported, each opened in the Scheme
+ * Editor as a new scheme (Save there adds it). Anything else: false, the
+ * drop as any other. */
+static bool schemes_dropped(struct folder *f, double x, double y, const char *mime, const char *data)
+{
+    if (!setup_folder[0] || (strcmp(mime, MIME_URIS) && strcmp(mime, MIME_OSD))) return false;
+    char dest[PATH_MAX], sch[PATH_MAX + 16], a[PATH_MAX], b[PATH_MAX];
+    size_t item;
+    drop_dest(f, x, y, dest, sizeof dest, &item);
+    snprintf(sch, sizeof sch, "%s/Schemes", setup_folder);
+    bool on = realpath(sch, a) && realpath(dest, b) && !strcmp(a, b);
+    size_t i = ui_container_item_at(f->cont, x, y);
+    const char *pal = setup_addr("OsdSchemePalette");
+    if (!on && i != SIZE_MAX && pal && *pal) {
+        char t[PATH_MAX];
+        target_of(f, i, t, sizeof t);
+        struct row *rw = row_at(f, i);
+        on = !strcmp(t, pal) || (rw && rw->shadow && rw->target && !strcmp(rw->target, pal));
+    }
+    if (!on) return false;
+    char *files[16];
+    size_t nf = 0;
+    bool all = true;
+    char *copy = strdup(data), *save = NULL;
+    for (char *line = strtok_r(copy, "\r\n", &save); line; line = strtok_r(NULL, "\r\n", &save)) {
+        if (!*line || *line == '#') continue;
+        char *tab = !strcmp(mime, MIME_URIS) ? NULL : strchr(line, '\t');
+        if (tab) *tab = 0;
+        char *p = !strcmp(mime, MIME_URIS) ? uri_path(line) : strdup(line);
+        size_t l = p ? strlen(p) : 0;
+        if (!p || p[0] != '/' || l < 11 || strcasecmp(p + l - 10, ".osdscheme") || nf == 16) { all = false; free(p); continue; }
+        files[nf++] = p;
+    }
+    free(copy);
+    if (all && nf)
+        for (size_t k = 0; k < nf; k++) {
+            if (getenv("OSD_DEBUG_DND")) fprintf(stderr, "dnd: scheme imported: %s\n", files[k]);
+            if (!scheme_editor_run(files[k], NULL, NULL)) { snprintf(f->error, sizeof f->error, "The Scheme Editor could not be started"); damage_status(f); }
+        }
+    for (size_t k = 0; k < nf; k++) free(files[k]);
+    return all && nf;
+}
+
 uint32_t win_drop(ui_surface *s, double x, double y, const char *mime, const char *data, size_t len, uint32_t action,
                      uint32_t start_action, unsigned mods)
 {
@@ -668,6 +712,7 @@ uint32_t win_drop(ui_surface *s, double x, double y, const char *mime, const cha
         for (size_t k = 0; k < nf; k++) free((char *)files[k]);
         return UI_DND_COPY;
     }
+    if (schemes_dropped(f, x, y, mime, data)) return UI_DND_COPY;
     drop_dest(f, x, y, dest, sizeof dest, &item);
     if (is_trash_dir(dest) && !(cur_drag && !strcmp(cur_drag->src_folder, dest)) && !dragged_onto_itself(f, item)) {
         trash_dropped(f, mime, data);

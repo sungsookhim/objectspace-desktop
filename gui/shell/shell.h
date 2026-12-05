@@ -473,6 +473,7 @@ void unlock_ask(struct folder *f, const char *target, bool reopen);
 void drives_changed_event(void);
 bool is_trash_dir(const char *p);
 bool is_startup_dir(const char *p);
+bool scheme_editor_run(const char *a1, const char *a2, const char *a3);   /* (menus.c; up to three arguments, NULL ends) */
 void startup_at_login(void);
 void restore_items(struct folder *f, size_t i);
 void lock_items(struct folder *f, size_t i);

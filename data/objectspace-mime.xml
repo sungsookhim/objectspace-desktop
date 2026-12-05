@@ -1,12 +1,22 @@
 <?xml version="1.0" encoding="UTF-8"?>
 <!-- SPDX-License-Identifier: MIT -->
 <!-- SPDX-FileCopyrightText: 2026 Sungsoo Khim -->
-<!-- Objectspace's icon packages (gui/shell/osdicon.h): a zip of PNGs, one per size, and maybe an SVG. -->
+<!-- Objectspace's icon packages (gui/shell/osdicon.h): a zip of PNGs, one per size, and maybe an SVG.
+     Its schemes as files (0.11, docs/v0.11-design.md 4): text, "# Objectspace scheme 1" then key=value lines. -->
 <mime-info xmlns="http://www.freedesktop.org/standards/shared-mime-info">
   <mime-type type="application/x-objectspace-icon">
     <comment>Objectspace icon</comment>
     <sub-class-of type="application/zip"/>
     <generic-icon name="image-x-generic"/>
     <glob pattern="*.osdicon" weight="60"/>
+  </mime-type>
+  <mime-type type="application/x-osdscheme">
+    <comment>Objectspace scheme</comment>
+    <sub-class-of type="text/plain"/>
+    <generic-icon name="text-x-generic"/>
+    <glob pattern="*.osdscheme" weight="60"/>
+    <magic priority="50">
+      <match type="string" offset="0" value="# Objectspace scheme"/>
+    </magic>
   </mime-type>
 </mime-info>

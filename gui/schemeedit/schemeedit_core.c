@@ -253,6 +253,83 @@ int se_warning_of(const se_warning *w, size_t n, const char *key)
     return -1;
 }
 
+/* ---- .osdscheme files */
+
+char *se_file_write(const se_values *s, const char *title, const char *base)
+{
+    size_t cap = 256 + strlen(title ? title : "");
+    for (size_t i = 0; i < se_nprops; i++) cap += strlen(se_props[i].key) + strlen(s->v[i] ? s->v[i] : "") + 2;
+    char *out = malloc(cap), *o = out;
+    o += sprintf(o, "%s\ntitle=%s\nbase=%s\n", SE_FILE_HEAD, title ? title : "", base ? base : "classic");
+    for (size_t i = 0; i < se_nprops; i++) o += sprintf(o, "%s=%s\n", se_props[i].key, s->v[i] ? s->v[i] : "");
+    return out;
+}
+
+static void trim(char *t)
+{
+    size_t l = strlen(t);
+    while (l && (t[l - 1] == ' ' || t[l - 1] == '\t' || t[l - 1] == '\r')) t[--l] = 0;
+    size_t b = strspn(t, " \t");
+    if (b) memmove(t, t + b, l - b + 1);
+}
+
+static void named(char *sk, size_t sn, const char *what)
+{
+    size_t l = strlen(sk);
+    if (l + 1 < sn) snprintf(sk + l, sn - l, "%s%s", l ? ", " : "", what);
+}
+
+bool se_file_read(const char *text, se_base_fn base_values, se_values *out, char *title, size_t tn, char *skipped, size_t sn)
+{
+    if (tn) title[0] = 0;
+    if (sn) skipped[0] = 0;
+    char base[64] = "classic";
+    /* the base first (wherever it is): what the file does not give */
+    for (const char *p = text; p && *p;) {
+        size_t l = strcspn(p, "\n");
+        char line[512];
+        snprintf(line, sizeof line, "%.*s", (int)(l < sizeof line - 1 ? l : sizeof line - 1), p);
+        trim(line);
+        if (!strncmp(line, "base", 4)) {
+            char *eq = strchr(line, '=');
+            if (eq) { char v[64]; snprintf(v, sizeof v, "%s", eq + 1); trim(v); for (char *c = v; *c; c++) *c = (char)tolower((unsigned char)*c); if (*v) snprintf(base, sizeof base, "%s", v); }
+        }
+        p += l + (p[l] == '\n');
+    }
+    const char *bv = base_values ? base_values(base) : NULL;
+    if (!bv) { named(skipped, sn, "base (not a scheme of Objectspace's own)"); bv = base_values ? base_values("classic") : NULL; }
+    se_values_read(out, bv ? bv : "");
+    int given = 0;
+    for (const char *p = text; p && *p;) {
+        size_t l = strcspn(p, "\n");
+        char line[512];
+        snprintf(line, sizeof line, "%.*s", (int)(l < sizeof line - 1 ? l : sizeof line - 1), p);
+        p += l + (p[l] == '\n');
+        trim(line);
+        if (!*line || *line == '#') continue;
+        char *eq = strchr(line, '=');
+        if (!eq) { named(skipped, sn, line); continue; }
+        *eq = 0;
+        char *k = line, *v = eq + 1;
+        trim(k);
+        trim(v);
+        for (char *c = k; *c; c++) *c = (char)tolower((unsigned char)*c);
+        if (!strcmp(k, "title")) { if (tn) snprintf(title, tn, "%s", v); continue; }
+        if (!strcmp(k, "base")) continue;
+        if (!se_prop_of(k)) { named(skipped, sn, k); continue; }
+        if (!se_set(out, k, v)) { char w[160]; snprintf(w, sizeof w, "%s (%s)", k, v); named(skipped, sn, w); continue; }
+        given++;
+    }
+    if (!given) { if (sn) snprintf(skipped, sn, "not a scheme: no colour, size or style in it"); return false; }
+    return true;
+}
+
+const char *se_base_for(const se_values *s)
+{
+    double f[3];
+    return se_color(se_get(s, "face"), f) && se_luminance(f) < 0.18 ? "dark" : "classic";
+}
+
 /* ---- the quick start */
 
 static void mixc(const double a[3], const double b[3], double t, double out[3])

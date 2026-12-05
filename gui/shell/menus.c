@@ -58,7 +58,8 @@ void open_with_chosen(long owner, const char *target, const char *app_id, bool a
 
 /* (0.11) Edit on a scheme: the Scheme Editor on it, started beside this
  * program (a build tree's, or the installed one), left to init. */
-static bool scheme_edit(const char *target)
+/* The Scheme Editor started with these (a scheme's --scheme, a file). */
+bool scheme_editor_run(const char *a1, const char *a2, const char *a3)
 {
     char exe[PATH_MAX], prog[PATH_MAX + 16] = "osd-schemeedit";
     ssize_t l = readlink("/proc/self/exe", exe, sizeof exe - 1);
@@ -68,7 +69,7 @@ static bool scheme_edit(const char *target)
         if (sl) { *sl = 0; snprintf(prog, sizeof prog, "%s/osd-schemeedit", exe); }
         if (access(prog, X_OK) != 0) snprintf(prog, sizeof prog, "osd-schemeedit");
     }
-    char *argv[] = { prog, (char *)"--scheme", (char *)target, NULL };
+    char *argv[] = { prog, (char *)a1, (char *)a2, (char *)a3, NULL };
     pid_t pid = fork();
     if (pid == 0) {
         if (fork() == 0) { setsid(); execvp(prog, argv); _exit(127); }
@@ -166,7 +167,11 @@ void menu_chosen(void *arg, int64_t id)
         case OSD_MI_SHUTDOWN: session_ask_end(app, "desktop"); break;
         case OSD_MI_MINIMIZED: winlist_open(true); break;
         case OSD_MI_SET_PASSWORD: remote_set_password(); break;   /* (the Remote Desktop's) */
-        case OSD_MI_EDIT_SCHEME: if (!scheme_edit(t)) set_status(f->id, "The Scheme Editor could not be started"); break;
+        case OSD_MI_EDIT_SCHEME:
+        case OSD_MI_EXPORT_SCHEME:
+            if (!scheme_editor_run("--scheme", t, id == OSD_MI_EXPORT_SCHEME ? "--export" : NULL))
+                set_status(f->id, "The Scheme Editor could not be started");
+            break;
         default:
             if (id >= OSD_MI_OPEN_APP && id < OSD_MI_OPEN_APP + OSD_MI_OPEN_APPS) {   /* Open > one of its type's programs */
                 svc_open_with(t, NULL, (int)(id - OSD_MI_OPEN_APP), false, opened, as_arg(f));

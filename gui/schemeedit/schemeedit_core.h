@@ -83,4 +83,20 @@ int se_warning_of(const se_warning *w, size_t n, const char *key);
  * False if a colour is not "#rrggbb". */
 bool se_derive(se_values *out, const char *face, const char *accent, const char *desktop, const se_values *style);
 
+/* .osdscheme files (0.11 step 6, v0.11-design.md 4): text, a first line
+ * "# Objectspace scheme 1", then "title=", "base=" and every property
+ * a line, as "key=value". Caller frees. */
+#define SE_FILE_HEAD "# Objectspace scheme 1"
+char *se_file_write(const se_values *s, const char *title, const char *base);
+/* Read, forgivingly: "#" lines and blank ones passed over; what the file
+ * does not give comes from its base (base_values(base): "key=value;..."
+ * of a built-in scheme, NULL: unknown; base "classic" if none given).
+ * Unknown keys and bad values are passed over and named in `skipped`
+ * ("key, key"). False (and why in `skipped`) if it holds no property
+ * at all. title: the file's ("" if none). */
+typedef const char *(*se_base_fn)(const char *base);
+bool se_file_read(const char *text, se_base_fn base_values, se_values *out, char *title, size_t tn, char *skipped, size_t sn);
+/* A base for a scheme written: "dark" for a dark face, else "classic". */
+const char *se_base_for(const se_values *s);
+
 #endif
