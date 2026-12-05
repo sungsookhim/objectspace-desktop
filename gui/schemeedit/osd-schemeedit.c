@@ -62,8 +62,22 @@ static struct {
     bool info;                 /* the status line's message only says what is chosen or changed (a warning may show instead) */
     bool parts_told;           /* (debug) the parts' places written once */
     char warned[512];          /* (debug) the warnings last written */
+    bool is_new;               /* (step 5) a new scheme: its first Save asks its name */
+    bool quick;                /* ... from three colours: the quick start's rows at the top of the list */
+    char style_like[128];      /* ... its sizes and style from this scheme */
     bool debug;
 } E;
+
+/* The quick start's rows (step 5): ids after the properties'. The three
+ * colours are the scheme's own face, active title bar and desktop (what
+ * se_derive puts them in), so undo needs nothing of its own. */
+enum { QS_FACE = 1000, QS_ACCENT, QS_DESKTOP, QS_STYLE, QS_END };
+static bool is_qs(int p) { return p >= QS_FACE && p < QS_END; }
+static const char *const qs_labels[] = { "Face", "Accent", "Desktop", "Style like" };
+static const char *const qs_keys[] = { "face", "title_active", "desktop", NULL };
+/* the property a row shows (a quick start colour's: the one it is) */
+static const char *key_of(int p) { return is_qs(p) ? qs_keys[p - QS_FACE] : p >= 0 ? se_props[p].key : NULL; }
+static const char *label_of(int p) { return is_qs(p) ? qs_labels[p - QS_FACE] : p >= 0 ? se_props[p].label : ""; }
 
 enum { D_NONE, D_ASK_SAVE, D_NUMBER, D_TEXT, D_SAVE_NEW, D_INFO };
 
@@ -116,10 +130,18 @@ static ui_rect button_rect(int i)   /* 1..3 */
 }
 
 /* The list's rows: a group's heading, then its properties. */
-typedef struct { int group; int prop; } list_row;   /* prop -1: the heading */
+typedef struct { int group; int prop; } list_row;   /* prop -1: the heading (group -1: the quick start's) */
 static int rows(list_row *out, int max)
 {
     int n = 0;
+    if (E.quick) {
+        if (n < max) out[n] = (list_row){ -1, -1 };
+        n++;
+        for (int q = QS_FACE; q < QS_END; q++) {
+            if (n < max) out[n] = (list_row){ -1, q };
+            n++;
+        }
+    }
     for (size_t g = 0; g < se_ngroups; g++) {
         if (n < max) out[n] = (list_row){ (int)g, -1 };
         n++;
@@ -505,14 +527,32 @@ static void draw_list(cairo_t *cr, ui_rect l)
     for (int i = 0; i < n; i++) {
         double y = l.y + 4 + i * rh - E.scroll;
         if (y + rh < l.y || y > l.y + l.h) continue;
-        if (r[i].prop < 0) { text(cr, UI_FONT_BOLD, l.x + 8, y + (rh - lh) / 2, se_groups[r[i].group], k->text, l.w - 16); continue; }
-        const se_prop *p = &se_props[r[i].prop];
-        const char *v = E.cur.v[r[i].prop] ? E.cur.v[r[i].prop] : "";
+        if (r[i].prop < 0) {
+            text(cr, UI_FONT_BOLD, l.x + 8, y + (rh - lh) / 2, r[i].group < 0 ? "Quick start: three colours" : se_groups[r[i].group], k->text, l.w - 16);
+            continue;
+        }
         bool chosen = r[i].prop == E.sel;
         ui_color tc = chosen ? k->selection_text : k->text;
         if (chosen) ui_fill(cr, (ui_rect){ l.x + 2, y, l.w - 4, rh }, k->selection);
         double vx = l.x + l.w - 8;
         char shown[160];
+        if (is_qs(r[i].prop)) {   /* (the quick start's) */
+            const char *qk = key_of(r[i].prop);
+            if (qk) {
+                const char *v = se_get(&E.cur, qk);
+                ui_rect sw = { l.x + 16, y + 3, 28, rh - 6 };
+                ui_fill(cr, sw, (ui_color){ 0, 0, 0, 1 });
+                ui_fill(cr, (ui_rect){ sw.x + 1, sw.y + 1, sw.w - 2, sw.h - 2 }, color_of(v, k->face));
+                snprintf(shown, sizeof shown, "%s", v);
+            } else
+                snprintf(shown, sizeof shown, "%s", E.style_like);
+            double sw_ = ui_text_width(UI_FONT_REGULAR, shown), lx = l.x + 52;
+            text(cr, UI_FONT_REGULAR, vx - sw_, y + (rh - lh) / 2, shown, tc, 0);
+            text(cr, UI_FONT_BOLD, lx, y + (rh - lh) / 2, label_of(r[i].prop), tc, fmax(20, vx - sw_ - 12 - lx));
+            continue;
+        }
+        const se_prop *p = &se_props[r[i].prop];
+        const char *v = E.cur.v[r[i].prop] ? E.cur.v[r[i].prop] : "";
         if (p->kind == SE_COLOR || p->kind == SE_COLOR_OPT) {
             const char *eff = *v ? v : se_get(&E.cur, !strcmp(p->key, "bar") ? "face" : "text");
             ui_rect sw = { l.x + 16, y + 3, 28, rh - 6 };
@@ -575,7 +615,7 @@ static void e_draw(ui_surface *s, cairo_t *cr, ui_rect clip)
     ui_bevel(cr, st, false);
     se_warning w[24];
     size_t nw = se_warnings(&E.cur, w, 24);
-    int wi = E.info && E.sel >= 0 ? se_warning_of(w, nw, se_props[E.sel].key) : -1;
+    int wi = E.info && E.sel >= 0 && key_of(E.sel) ? se_warning_of(w, nw, key_of(E.sel)) : -1;
     if (wi >= 0) {
         char m[300];
         snprintf(m, sizeof m, "%s: %.1f:1, %s", se_pairs[w[wi].pair].what, w[wi].ratio, w[wi].bad ? "hard to read" : "could be easier to read");
@@ -674,10 +714,11 @@ static bool create_scheme(const char *title, char *addr, size_t an, char *err, s
     const cv *res = cv_get(&m, "result");
     const char *a = res ? cv_text(res, "address") : NULL;
     if (!a || !*a) a = res ? cv_text(res, "path") : NULL;
-    if (a && *a) snprintf(addr, an, "%s", a);
+    bool made = a && *a;   /* (a is the reply's: read before it is freed) */
+    if (made) snprintf(addr, an, "%s", a);
     else { const char *e = cv_text(&m, "message"); snprintf(err, en, "%s", e ? e : "not made"); }
     cv_free(&m);
-    return a && *a;
+    return made;
 }
 
 /* ------------------------------------------------------------ opening, saving */
@@ -698,6 +739,8 @@ static void copy_title(const char *of, char *out, size_t n)
 static void open_scheme(int i)
 {
     scheme_ref *r = &E.schemes[i];
+    E.is_new = E.quick = false;
+    if (is_qs(E.sel)) E.sel = 0;
     se_values_free(&E.cur);
     se_values_free(&E.saved);
     se_values_read(&E.cur, r->values);
@@ -713,6 +756,53 @@ static void open_scheme(int i)
         say_info("Click a part (in the preview or the list), then press Enter or double-click it to change it");
     }
     set_title();
+}
+
+/* The scheme's values of the scheme titled t (NULL: none). */
+static const char *values_of(const char *t)
+{
+    for (int i = 0; i < E.nschemes; i++)
+        if (!strcasecmp(E.schemes[i].title, t)) return E.schemes[i].values;
+    return NULL;
+}
+
+/* A title no scheme has: "New scheme", "New scheme 2", ... */
+static void new_title(char *out, size_t n)
+{
+    snprintf(out, n, "New scheme");
+    for (int k = 2; scheme_find(out) >= 0 && k < 100; k++) snprintf(out, n, "New scheme %d", k);
+}
+
+/* A new scheme, from three colours (from < 0) or like a scheme. */
+static void new_scheme(int from)
+{
+    se_values_free(&E.cur);
+    se_values_free(&E.saved);
+    clear_history();
+    new_title(E.title, sizeof E.title);
+    E.address[0] = 0;
+    E.is_new = true;
+    E.quick = from < 0;
+    if (E.quick) {
+        snprintf(E.style_like, sizeof E.style_like, "%s", scheme_find("Classic") >= 0 ? "Classic" : E.nschemes ? E.schemes[0].title : "");
+        const char *sv = values_of(E.style_like);
+        se_values style = { 0 };
+        if (sv) se_values_read(&style, sv);
+        se_derive(&E.cur, "#d4d8de", "#1f6f8b", "#20344a", sv ? &style : NULL);   /* (the sheet's first) */
+        se_values_free(&style);
+        se_values_copy(&E.saved, &E.cur);
+        E.sel = QS_FACE;
+        say_info("Choose the three colours (Enter or a double click); the rest is worked out, then change any part");
+    } else {
+        se_values_read(&E.cur, E.schemes[from].values);
+        se_values_read(&E.saved, E.schemes[from].values);
+        E.sel = 0;
+        say_info("A new scheme like %s: change its parts, then Save", E.schemes[from].title);
+    }
+    E.scroll = 0;
+    show_row(E.sel);
+    set_title();
+    if (E.debug) fprintf(stderr, "schemeedit: new '%s'%s\n", E.title, E.quick ? " from three colours" : "");
 }
 
 static bool save(void)
@@ -736,9 +826,23 @@ static bool save(void)
     }
     se_values_copy(&E.saved, &E.cur);
     read_setup();
+    if (E.quick) {   /* (the quick start's rows gone: from here, part by part) */
+        E.quick = false;
+        if (is_qs(E.sel)) E.sel = (int)(se_prop_of(key_of(E.sel) ? key_of(E.sel) : "face") - se_props);
+        clamp_scroll();
+    }
+    E.is_new = false;
     set_title();
     say("Saved: %s%s", E.title, !strcasecmp(E.in_use, E.title) ? " (in use: every window follows)" : "");
     return true;
+}
+
+static void ask_name(void);
+/* Save (the button, the menu, Ctrl+S): a new scheme's first asks its name. */
+static void save_cmd(void)
+{
+    if (E.is_new) ask_name();
+    else save();
 }
 
 static void use_scheme(void)
@@ -766,8 +870,49 @@ static void log_warnings(void)
     if (strcmp(now, E.warned)) { fprintf(stderr, "schemeedit: warnings:%s\n", now); snprintf(E.warned, sizeof E.warned, "%s", now); }
 }
 
+/* What the scheme was, kept for undo (u: taken). */
+static void push_undo(se_values u)
+{
+    if (E.nundo == NUNDO) { se_values_free(&E.undo[0]); memmove(E.undo, E.undo + 1, sizeof E.undo[0] * (NUNDO - 1)); E.nundo--; }
+    E.undo[E.nundo++] = u;
+    for (int i = 0; i < E.nredo; i++) se_values_free(&E.redo[i]);
+    E.nredo = 0;
+}
+
+/* The quick start: the whole scheme worked out again from its three
+ * colours (one of them now `value`) and Style like's sizes. */
+static bool quick_derive(int qs, const char *value)
+{
+    char f[8], a[8], d[8];
+    snprintf(f, sizeof f, "%s", qs == QS_FACE ? value : se_get(&E.cur, "face"));
+    snprintf(a, sizeof a, "%s", qs == QS_ACCENT ? value : se_get(&E.cur, "title_active"));
+    snprintf(d, sizeof d, "%s", qs == QS_DESKTOP ? value : se_get(&E.cur, "desktop"));
+    se_values style = { 0 }, out = { 0 };
+    const char *sv = values_of(E.style_like);
+    if (sv) se_values_read(&style, sv);
+    bool ok = se_derive(&out, f, a, d, sv ? &style : NULL);
+    se_values_free(&style);
+    if (!ok) { se_values_free(&out); return false; }
+    if (se_values_equal(&out, &E.cur)) { se_values_free(&out); return true; }
+    se_values u = { 0 };
+    se_values_copy(&u, &E.cur);
+    push_undo(u);
+    se_values_copy(&E.cur, &out);
+    se_values_free(&out);
+    if (E.debug) fprintf(stderr, "schemeedit: worked out from %s %s %s like %s\n", f, a, d, E.style_like);
+    return true;
+}
+
 static void change(int prop, const char *value)
 {
+    if (is_qs(prop)) {
+        if (prop == QS_STYLE) snprintf(E.style_like, sizeof E.style_like, "%s", value);
+        if (!quick_derive(prop, value)) { say("Not a colour: %s", value); return; }
+        set_title();
+        say_info("%s: %s; the rest worked out from the three colours (Ctrl+Z: as it was)", label_of(prop), value);
+        log_warnings();
+        return;
+    }
     if (prop < 0 || (size_t)prop >= se_nprops) return;
     const char *was = E.cur.v[prop] ? E.cur.v[prop] : "";
     if (!strcmp(was, value)) return;
@@ -778,10 +923,7 @@ static void change(int prop, const char *value)
         say("Not a value for %s: %s", se_props[prop].label, value);
         return;
     }
-    if (E.nundo == NUNDO) { se_values_free(&E.undo[0]); memmove(E.undo, E.undo + 1, sizeof E.undo[0] * (NUNDO - 1)); E.nundo--; }
-    E.undo[E.nundo++] = u;
-    for (int i = 0; i < E.nredo; i++) se_values_free(&E.redo[i]);
-    E.nredo = 0;
+    push_undo(u);
     set_title();
     say_info("%s: %s", se_props[prop].label, *E.cur.v[prop] ? E.cur.v[prop] : "the default");
     log_warnings();
@@ -814,6 +956,13 @@ static void color_edited(void *ctx, const char *hex)
     damage();
 }
 
+static void style_chosen(void *arg, int64_t id)
+{
+    (void)arg;
+    if (id >= 1 && id <= E.nschemes) change(QS_STYLE, E.schemes[id - 1].title);
+    damage();
+}
+
 static void choice_chosen(void *arg, int64_t id)
 {
     int prop = (int)(intptr_t)arg;
@@ -830,6 +979,22 @@ static void choice_chosen(void *arg, int64_t id)
 static void edit_prop(int prop, uint32_t serial)
 {
     if (prop < 0 || E.dlg) return;
+    if (is_qs(prop)) {
+        char t[200];
+        if (prop != QS_STYLE) {
+            snprintf(t, sizeof t, "Edit Colour - %s", label_of(prop));
+            ui_color_edit(E.app, t, se_get(&E.cur, key_of(prop)), color_edited, (void *)(intptr_t)prop);
+            return;
+        }
+        ui_menu_item it[32];
+        int n = 0;
+        for (int i = 0; i < E.nschemes && n < 32; i++, n++)
+            it[n] = (ui_menu_item){ .id = i + 1, .label = E.schemes[i].title, .enabled = true,
+                                    .checked = !strcasecmp(E.schemes[i].title, E.style_like) };
+        ui_rect l = list_rect();
+        ui_menu_popup(E.win, it, (size_t)n, l.x + 52, l.y + 4 + row_y_of(prop) - E.scroll + row_h(), serial, style_chosen, NULL);
+        return;
+    }
     const se_prop *p = &se_props[prop];
     const char *v = E.cur.v[prop] ? E.cur.v[prop] : "";
     char t[200];
@@ -882,12 +1047,14 @@ static void after_saved_or_not(void)
     E.pending = 0;
     if (p == 1) ui_app_quit(E.app);
     else if (p == 2 && E.pending_open >= 0 && E.pending_open < E.nschemes) { open_scheme(E.pending_open); damage(); }
+    else if (p == 3) { new_scheme(-1); damage(); }
+    else if (p == 4 && E.pending_open >= 0 && E.pending_open < E.nschemes) { new_scheme(E.pending_open); damage(); }
 }
 
 static void unless_changed(int what)
 {
     E.pending = what;
-    bool changed = E.address[0] ? dirty() : E.nundo > 0;   /* (a copy not touched: nothing to keep) */
+    bool changed = E.address[0] ? dirty() : E.nundo > 0 || !se_values_equal(&E.cur, &E.saved);   /* (a copy not touched: nothing to keep) */
     if (!changed) { after_saved_or_not(); return; }
     if (E.dlg) return;
     const char *const buttons[] = { "~Save", "~Don't save", "Cancel" };
@@ -918,6 +1085,7 @@ static void dialog_done(void *ctx, int choice)
         if (choice == 0) change((int)(intptr_t)ctx, t);
         break;
     case D_SAVE_NEW:
+        if (choice == 0 && t[0] && E.is_new && !E.address[0] && !strcasecmp(t, E.title) && scheme_find(t) < 0) { save(); break; }
         if (choice == 0 && t[0]) {
             if (strchr(t, ';')) { say("A scheme's name cannot hold \";\""); break; }
             if (scheme_find(t) >= 0) { say("There is a scheme named %s already", t); break; }
@@ -945,21 +1113,31 @@ static void about(void)
     if (E.dlg) ui_dialog_set_kind(E.dlg, UI_DIALOG_INFO);
 }
 
+/* The name of a new scheme (title: the dialog's). */
+static void name_dialog(const char *title, const char *start)
+{
+    if (E.dlg) return;
+    const char *const b[] = { "Save", "Cancel" };
+    E.dlg_kind = D_SAVE_NEW;
+    E.dlg = ui_dialog_open_entry(E.app, title, "The new scheme's name:", false, b, 2, 0, dialog_done, NULL);
+    if (E.dlg) ui_dialog_set_text(E.dlg, start);
+}
+
+static void ask_name(void) { name_dialog("Save the new scheme", E.title); }
+
 static void menu_chosen(void *arg, int64_t id)
 {
     (void)arg;
     switch (id) {
-    case 101: save(); break;
+    case 101: save_cmd(); break;
     case 102: {
-        if (E.dlg) break;
-        const char *const b[] = { "Save", "Cancel" };
         char start[160];
-        copy_title(E.title, start, sizeof start);
-        E.dlg_kind = D_SAVE_NEW;
-        E.dlg = ui_dialog_open_entry(E.app, "Save as a new scheme", "The new scheme's name:", false, b, 2, 0, dialog_done, NULL);
-        if (E.dlg) ui_dialog_set_text(E.dlg, start);
+        if (E.is_new) snprintf(start, sizeof start, "%s", E.title);
+        else copy_title(E.title, start, sizeof start);
+        name_dialog("Save as a new scheme", start);
         break;
     }
+    case 105: unless_changed(3); break;
     case 103: use_scheme(); break;
     case 104: unless_changed(1); break;
     case 201: undo(true); break;
@@ -968,6 +1146,7 @@ static void menu_chosen(void *arg, int64_t id)
     case 301: about(); break;
     default:
         if (id >= 1000 && id < 1000 + E.nschemes) { E.pending_open = (int)id - 1000; unless_changed(2); }
+        else if (id >= 2000 && id < 2000 + E.nschemes) { E.pending_open = (int)id - 2000; unless_changed(4); }
         break;
     }
     damage();
@@ -976,12 +1155,19 @@ static void menu_chosen(void *arg, int64_t id)
 static void open_menu(int m, uint32_t serial)
 {
     ui_menu_item it[16];
-    ui_menu_item sub[32];
+    ui_menu_item sub[32], nsub[33];
+    char like[32][160];
     size_t n = 0;
 #define ADD(i, l, on) it[n++] = (ui_menu_item){ .id = (i), .label = (char *)(l), .enabled = (on) }
 #define SEP() it[n++] = (ui_menu_item){ .id = 0, .label = (char *)"-" }
     switch (m) {
     case 0:
+        nsub[0] = (ui_menu_item){ .id = 105, .label = (char *)"From three colours...", .enabled = true };
+        for (int i = 0; i < E.nschemes; i++) {
+            snprintf(like[i], sizeof like[i], "Like %s", E.schemes[i].title);
+            nsub[i + 1] = (ui_menu_item){ .id = 2000 + i, .label = like[i], .enabled = true };
+        }
+        it[n++] = (ui_menu_item){ .id = 0, .label = (char *)"New scheme", .enabled = true, .items = nsub, .nitems = (size_t)E.nschemes + 1 };
         for (int i = 0; i < E.nschemes; i++)
             sub[i] = (ui_menu_item){ .id = 1000 + i, .label = E.schemes[i].title, .enabled = true,
                                      .checked = !strcmp(E.schemes[i].address, E.address) };
@@ -1019,8 +1205,8 @@ static void choose(int prop)
     if (prop < 0) return;
     E.sel = prop;
     show_row(prop);
-    if (E.debug) fprintf(stderr, "schemeedit: chosen %s\n", se_props[prop].key);
-    say_info("%s: Enter or a double click changes it", se_props[prop].label);
+    if (E.debug) fprintf(stderr, "schemeedit: chosen %s\n", is_qs(prop) ? qs_labels[prop - QS_FACE] : se_props[prop].key);
+    say_info("%s: Enter or a double click changes it%s", label_of(prop), is_qs(prop) ? " (the rest worked out again)" : "");
 }
 
 static void e_pointer(ui_surface *s, const ui_pointer_event *e)
@@ -1046,7 +1232,7 @@ static void e_pointer(ui_surface *s, const ui_pointer_event *e)
         int b = E.pressed_btn;
         E.pressed_btn = 0;
         if (b && ui_rect_has(button_rect(b), e->x, e->y)) {
-            if (b == 1) save();
+            if (b == 1) save_cmd();
             else if (b == 2) use_scheme();
             else undo(true);
         }
@@ -1070,7 +1256,7 @@ static void e_pointer(ui_surface *s, const ui_pointer_event *e)
     if (prop >= 0) {
         choose(prop);
         if (e->button == UI_BTN1 && e->clicks == 2) edit_prop(prop, e->serial);
-        else if (e->button == UI_BTN2) {
+        else if (e->button == UI_BTN2 && !is_qs(prop)) {
             const se_prop *p = &se_props[prop];
             ui_menu_item it[2];
             size_t n = 0;
@@ -1089,7 +1275,7 @@ static void e_key(ui_surface *s, const ui_key_event *e)
     bool ctrl = e->mods & UI_MOD_CTRL, shift = e->mods & UI_MOD_SHIFT;
     uint32_t k = e->sym >= XKB_KEY_A && e->sym <= XKB_KEY_Z ? e->sym + 32 : e->sym;
     if (e->mods & UI_MOD_ALT) {
-        if (k == XKB_KEY_s) { save(); return; }
+        if (k == XKB_KEY_s) { save_cmd(); return; }
         if (k == XKB_KEY_u) { use_scheme(); return; }
         for (int m = 0; m < NMENUS; m++) if (k == (uint32_t)(menu_titles[m][0] | 32)) { open_menu(m, ui_app_input_serial(E.app)); return; }
         return;
@@ -1098,7 +1284,7 @@ static void e_key(ui_surface *s, const ui_key_event *e)
     if (ctrl) {
         if (k == XKB_KEY_z) undo(!shift);
         else if (k == XKB_KEY_y) undo(false);
-        else if (k == XKB_KEY_s) save();
+        else if (k == XKB_KEY_s) save_cmd();
         damage();
         return;
     }
@@ -1119,10 +1305,10 @@ static void e_key(ui_surface *s, const ui_key_event *e)
         choose(r[i].prop);
         return;
     }
-    if (k == XKB_KEY_Home) { choose(0); return; }
+    if (k == XKB_KEY_Home) { choose(E.quick ? QS_FACE : 0); return; }
     if (k == XKB_KEY_End) { choose((int)se_nprops - 1); return; }
     if (k == XKB_KEY_Return || k == XKB_KEY_KP_Enter || k == XKB_KEY_F2) { edit_prop(E.sel, ui_app_input_serial(E.app)); return; }
-    if (k == XKB_KEY_Delete && E.sel >= 0 && se_props[E.sel].kind == SE_COLOR_OPT) { change(E.sel, ""); damage(); }
+    if (k == XKB_KEY_Delete && E.sel >= 0 && !is_qs(E.sel) && se_props[E.sel].kind == SE_COLOR_OPT) { change(E.sel, ""); damage(); }
 }
 
 static void e_resized(ui_surface *s, double w, double h)
@@ -1144,7 +1330,7 @@ static uint32_t e_drag_motion(ui_surface *s, double x, double y, const char *con
 {
     (void)s; (void)src_actions; (void)mods;
     int prop = prop_at(x, y);
-    if (prop < 0 || (se_props[prop].kind != SE_COLOR && se_props[prop].kind != SE_COLOR_OPT)) return 0;
+    if (prop < 0 || prop == QS_STYLE || (!is_qs(prop) && se_props[prop].kind != SE_COLOR && se_props[prop].kind != SE_COLOR_OPT)) return 0;
     for (size_t i = 0; i < n; i++)
         if (!strcmp(mimes[i], UI_MIME_COLOR)) { *mime = mimes[i]; return UI_DND_COPY; }
     return 0;
@@ -1157,7 +1343,7 @@ static uint32_t e_drop(ui_surface *s, double x, double y, const char *mime, cons
     int prop = prop_at(x, y);
     char hex[8];
     snprintf(hex, sizeof hex, "%.*s", (int)(len < 7 ? len : 7), data);
-    if (prop < 0) return 0;
+    if (prop < 0 || prop == QS_STYLE) return 0;
     choose(prop);
     change(prop, hex);
     damage();
@@ -1183,11 +1369,13 @@ static void prefs_changed(void)
 int main(int argc, char **argv)
 {
     const char *want = NULL, *select = NULL;
+    bool new_one = false;
     for (int i = 1; i < argc; i++) {
         if (!strcmp(argv[i], "--version")) { printf("osd-schemeedit %s\n", OSD_VERSION); return 0; }
         if (!strcmp(argv[i], "--scheme") && i + 1 < argc) want = argv[++i];
         else if (!strcmp(argv[i], "--select") && i + 1 < argc) select = argv[++i];
-        else { fprintf(stderr, "usage: osd-schemeedit [--scheme TITLE-OR-ADDRESS] [--select KEY]\n"); return 2; }
+        else if (!strcmp(argv[i], "--new")) new_one = true;
+        else { fprintf(stderr, "usage: osd-schemeedit [--new | --scheme TITLE-OR-ADDRESS] [--select KEY]\n"); return 2; }
     }
     E.debug = getenv("OSD_DEBUG_SCHEMEEDIT") != NULL;
     E.hover = -1;
@@ -1205,6 +1393,8 @@ int main(int argc, char **argv)
         snprintf(E.title, sizeof E.title, "Classic (copy)");
         say("Objectspace's service is not running: nothing can be saved");
         set_title();
+    } else if (new_one || !want) {   /* (no scheme named: a new one, from three colours) */
+        new_scheme(-1);
     } else {
         int i = scheme_find(want ? want : E.in_use);
         if (i < 0) i = scheme_find("Classic");
@@ -1212,7 +1402,8 @@ int main(int argc, char **argv)
         if (want && scheme_find(want) < 0) say("No scheme %s: %s opened", want, E.schemes[i < 0 ? 0 : i].title);
     }
     const se_prop *sp = select ? se_prop_of(select) : NULL;
-    E.sel = sp ? (int)(sp - se_props) : 0;
+    if (sp) E.sel = (int)(sp - se_props);
+    else if (!E.quick) E.sel = 0;
     show_row(E.sel);
     term_setup_watch(E.app, &E.prefs, prefs_changed);
     ui_app_run(E.app);

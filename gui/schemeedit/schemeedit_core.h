@@ -72,4 +72,15 @@ size_t se_warnings(const se_values *s, se_warning *out, size_t max);
 /* The worst warning involving key (as text or background); -1: none. */
 int se_warning_of(const se_warning *w, size_t n, const char *key);
 
+/* The quick start (0.11 step 5, the owner's sheet of 2026-12-04): a
+ * whole scheme from three colours, every text readable on what it sits
+ * on. The 3D edges from the face; the window background lighter (or, for a
+ * dark face, darker) than it; text black or white, whichever reads better;
+ * the title bar, selection and highlights the accent; the inactive title
+ * the accent greyed towards the face; the tooltip a pale (or deep)
+ * accent; the urgent colours and the meters kept; sizes, frame style,
+ * title-bar buttons and the Dialogs font from `style` (NULL: Classic's).
+ * False if a colour is not "#rrggbb". */
+bool se_derive(se_values *out, const char *face, const char *accent, const char *desktop, const se_values *style);
+
 #endif

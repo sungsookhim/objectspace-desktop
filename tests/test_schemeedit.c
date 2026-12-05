@@ -139,6 +139,55 @@ TEST(warnings)
     se_values_free(&s);
 }
 
+/* The quick start: for faces and accents light, dark and saturated,
+ * every text pair at least its mark; the edges in order; the style's
+ * sizes kept. */
+TEST(quick_start)
+{
+    static const char *const faces[] = { "#cccccc", "#e4dccb", "#d4d8de", "#f0f0f0", "#eeeeee", "#808080", "#6a6a6a",
+                                         "#3c3e42", "#2e2433", "#24302a", "#000000", "#ffffff", "#ff0000", "#0000ff" };
+    static const char *const accents[] = { "#000080", "#a33b20", "#1f6f8b", "#ff9900", "#3d7bd9", "#c2408f", "#9ccc3c",
+                                           "#ffd60a", "#000000", "#ffffff", "#808080", "#00ff00" };
+    static const char *const desks[] = { "#008080", "#556b2f", "#20344a", "#3a6ea5", "#1b1d22", "#ffffff", "#808080", "#ffd60a" };
+    se_values style = { 0 }, s = { 0 };
+    se_values_read(&style, "font_px=15;title_h=26;frame_style=pipe;title_buttons=thin lines;font_dialogs=11.Sans;");
+    int bad = 0, total = 0;
+    for (size_t f = 0; f < sizeof faces / sizeof *faces; f++)
+        for (size_t a = 0; a < sizeof accents / sizeof *accents; a++)
+            for (size_t d = 0; d < sizeof desks / sizeof *desks; d++) {
+                CHECK(se_derive(&s, faces[f], accents[a], desks[d], &style));
+                se_warning w[24];
+                size_t n = se_warnings(&s, w, 24);
+                total++;
+                if (n) {
+                    if (bad++ < 5)
+                        printf("  %s %s %s: %s %.2f\n", faces[f], accents[a], desks[d], se_pairs[w[0].pair].what, w[0].ratio);
+                }
+                double l[4][3];
+                const char *e[4] = { "light", "face", "shadow", "dark" };
+                for (int i = 0; i < 4; i++) se_color(se_get(&s, e[i]), l[i]);
+                bool ordered = se_luminance(l[0]) >= se_luminance(l[1]) && se_luminance(l[1]) >= se_luminance(l[2]) &&
+                               se_luminance(l[2]) >= se_luminance(l[3]);
+                if (!ordered) bad++;
+            }
+    printf("  %d schemes worked out, %d with a warning or edges out of order\n", total, bad);
+    CHECK(bad == 0);
+    se_derive(&s, "#d4d8de", "#1f6f8b", "#20344a", &style);
+    CHECK_STR(se_get(&s, "title_active"), "#1f6f8b");
+    CHECK_STR(se_get(&s, "selection"), "#1f6f8b");
+    CHECK_STR(se_get(&s, "desktop"), "#20344a");
+    CHECK_STR(se_get(&s, "frame_style"), "pipe");
+    CHECK_STR(se_get(&s, "title_h"), "26");
+    CHECK_STR(se_get(&s, "font_dialogs"), "11.Sans");
+    CHECK_STR(se_get(&s, "bar"), "");
+    se_derive(&s, "#cccccc", "#000080", "#008080", NULL);   /* no style: Classic's sizes */
+    CHECK_STR(se_get(&s, "frame_style"), "raised");
+    CHECK_STR(se_get(&s, "title_h"), "22");
+    CHECK(!se_derive(&s, "grey", "#000080", "#008080", NULL));
+    se_values_free(&s);
+    se_values_free(&style);
+}
+
 int main(void)
 {
     RUN(same_as_the_class);
@@ -146,5 +195,6 @@ int main(void)
     RUN(read_written_changed);
     RUN(contrast);
     RUN(warnings);
+    RUN(quick_start);
     return CHECK_SUMMARY();
 }

@@ -253,6 +253,105 @@ int se_warning_of(const se_warning *w, size_t n, const char *key)
     return -1;
 }
 
+/* ---- the quick start */
+
+static void mixc(const double a[3], const double b[3], double t, double out[3])
+{
+    for (int i = 0; i < 3; i++) out[i] = a[i] + (b[i] - a[i]) * t;
+}
+
+static double ratio(const double a[3], const double b[3])
+{
+    double la = se_luminance(a), lb = se_luminance(b);
+    return la > lb ? (la + 0.05) / (lb + 0.05) : (lb + 0.05) / (la + 0.05);
+}
+
+static const double BLACK[3] = { 0, 0, 0 }, WHITE[3] = { 1, 1, 1 };
+
+/* Black or white: whichever reads better on every one of bg[0..n). */
+static const double *best_text(const double (*bg)[3], int n)
+{
+    double mb = 99, mw = 99;
+    for (int i = 0; i < n; i++) { mb = fmin(mb, ratio(BLACK, bg[i])); mw = fmin(mw, ratio(WHITE, bg[i])); }
+    return mb >= mw ? BLACK : WHITE;
+}
+
+/* c moved towards black or white (whichever helps) until it reads on bg. */
+static void ensure(const double c[3], const double bg[3], double want, double out[3])
+{
+    const double one[1][3] = { { bg[0], bg[1], bg[2] } };
+    const double *to = best_text(one, 1);
+    double t = 0;
+    mixc(c, to, t, out);
+    while (ratio(out, bg) < want && t < 1) { t = fmin(1, t + 0.05); mixc(c, to, t, out); }
+}
+
+static void grey_of(const double c[3], double out[3])
+{
+    double v = pow(se_luminance(c), 1 / 2.2);
+    out[0] = out[1] = out[2] = v;
+}
+
+static void put(se_values *s, const char *key, const double c[3])
+{
+    char h[8];
+    snprintf(h, sizeof h, "#%02x%02x%02x", (int)lround(fmin(1, fmax(0, c[0])) * 255), (int)lround(fmin(1, fmax(0, c[1])) * 255),
+             (int)lround(fmin(1, fmax(0, c[2])) * 255));
+    se_set(s, key, h);
+}
+
+bool se_derive(se_values *out, const char *face, const char *accent, const char *desktop, const se_values *style)
+{
+    double F[3], A[3], D[3];
+    if (!se_color(face, F) || !se_color(accent, A) || !se_color(desktop, D)) return false;
+    se_values_read(out, "");
+    /* from the style: sizes, frame style, buttons, the Dialogs font; Classic's if none */
+    static const char *const kept[] = { "font_px", "border", "title_h", "button_w", "button_h", "frame_style", "title_buttons", "font_dialogs" };
+    se_values_read(out, "font_px=13;border=4;title_h=22;button_w=18;button_h=16;frame_style=raised;title_buttons=warp 4;font_dialogs=;");
+    for (size_t i = 0; style && i < sizeof kept / sizeof *kept; i++) se_set(out, kept[i], se_get(style, kept[i]));
+    /* the urgent colours and the meters (Classic's and Dark's are the same) */
+    se_values_read(out, "urgent_bg=#ffedd9;urgent_text=#b30000;meter_cpu=#33b34d;meter_memory=#4073d9;meter_disk=#d98c26;meter_network=#9959cc;bar=;bar_text=;");
+    bool dk = se_luminance(F) < 0.18;
+    double c[3], bg[3], tx[3], t2[3];
+    put(out, "face", F);
+    mixc(F, WHITE, dk ? 0.25 : 0.6, c); put(out, "light", c);
+    mixc(F, BLACK, dk ? 0.45 : 0.4, c); put(out, "shadow", c);
+    mixc(F, BLACK, dk ? 0.75 : 0.7, c); put(out, "dark", c);
+    if (dk) mixc(F, BLACK, 0.35, bg); else mixc(F, WHITE, 0.85, bg);
+    put(out, "client_bg", bg);
+    mixc(bg, F, 0.25, c); put(out, "alt_row", c);
+    double both[2][3] = { { F[0], F[1], F[2] }, { bg[0], bg[1], bg[2] } };
+    memcpy(tx, best_text(both, 2), sizeof tx);
+    put(out, "text", tx);
+    put(out, "cursor", tx);
+    put(out, "menu_text", tx);
+    mixc(tx, F, 0.5, c); put(out, "disabled_text", c);
+    mixc(bg, F, 0.5, c); put(out, "placeholder", c);
+    put(out, "menu_bg", F);
+    const double *on_a = best_text((const double (*)[3])A, 1);
+    put(out, "selection", A); put(out, "selection_text", on_a);
+    put(out, "title_active", A); put(out, "title_text", on_a);
+    put(out, "menu_hilite", A); put(out, "menu_hilite_text", on_a);
+    double ti[3];
+    grey_of(A, c);
+    mixc(c, F, 0.5, ti);
+    put(out, "title_inactive", ti);
+    mixc(best_text((const double (*)[3])ti, 1), ti, 0.3, c);
+    ensure(c, ti, 3, t2);
+    put(out, "title_text_inactive", t2);
+    ensure(A, bg, 4.5, c); put(out, "shadow_text", c);
+    put(out, "desktop", D);
+    const double *on_d = best_text((const double (*)[3])D, 1);
+    put(out, "desktop_title", on_d);
+    mixc(A, on_d, 0.6, c);
+    ensure(c, D, 4.5, t2);
+    put(out, "desktop_shadow_title", t2);
+    if (dk) mixc(A, BLACK, 0.7, c); else mixc(A, WHITE, 0.88, c);
+    put(out, "tooltip_bg", c);
+    put(out, "tooltip_text", best_text((const double (*)[3])c, 1));
+    return true;
+}
+
 void se_values_copy(se_values *to, const se_values *from)
 {
     for (size_t i = 0; i < se_nprops; i++) {
