@@ -257,6 +257,20 @@ static pid_t spawn(char **argv, const char *cwd, const char *display, const char
      * osdd. systemd-run --scope becomes the program (the same process). */
     char *sargv[80], unit[96];
     char **run = argv;
+    /* (a build's own programs, osd-*, by their names: the build's, as the
+     * PATH given them says; posix_spawnp looks in ours) */
+    char own[PATH_MAX + 64], *argv_own[80];
+    if (*tp && !strchr(argv[0], '/') && !strncmp(argv[0], "osd-", 4)) {
+        size_t dl = strcspn(tp + 5, ":");   /* (PATH=BUILD:...) */
+        snprintf(own, sizeof own, "%.*s/%s", (int)dl, tp + 5, argv[0]);
+        if (access(own, X_OK) == 0) {
+            int i = 0;
+            argv_own[i++] = own;
+            for (; argv[i] && i < 79; i++) argv_own[i] = argv[i];
+            argv_own[i] = NULL;
+            argv = run = argv_own;
+        }
+    }
     static unsigned serial;
     last_unit[0] = 0;
     if (getenv("INVOCATION_ID") && access("/usr/bin/systemd-run", X_OK) == 0) {

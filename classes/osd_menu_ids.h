@@ -49,6 +49,8 @@
 #define OSD_MI_SET_PASSWORD   79    /* the Remote Desktop object's (0.10; the shell's: a dialog) */
 #define OSD_MI_EDIT_SCHEME    80    /* a scheme's: the Scheme Editor on it (0.11; the shell's) */
 #define OSD_MI_EXPORT_SCHEME  81    /* a scheme's: written to a .osdscheme file (0.11; the shell's: the Scheme Editor asks where) */
+#define OSD_MI_NEW_SCHEME     82    /* added by the GUI to the Schemes folder's menu: the Scheme Editor, a new scheme (0.11) */
+#define OSD_MI_EDIT_IN_USE    83    /* added by the GUI to the Scheme Palette's menu: the Scheme Editor on the scheme in use (0.11) */
 #define OSD_MI_UNDO           77    /* a folder's and the desktop's menu: the user's last job undone (0.8; the shell's) */
 /* Added by the GUI to the desktop's own menu (v0.3-design 2). */
 #define OSD_MI_SYSTEM_SETUP   69    /* opens the System Setup folder */

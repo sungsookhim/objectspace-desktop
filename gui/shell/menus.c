@@ -167,6 +167,12 @@ void menu_chosen(void *arg, int64_t id)
         case OSD_MI_SHUTDOWN: session_ask_end(app, "desktop"); break;
         case OSD_MI_MINIMIZED: winlist_open(true); break;
         case OSD_MI_SET_PASSWORD: remote_set_password(); break;   /* (the Remote Desktop's) */
+        case OSD_MI_NEW_SCHEME:
+            if (!scheme_editor_run("--new", NULL, NULL)) set_status(f->id, "The Scheme Editor could not be started");
+            break;
+        case OSD_MI_EDIT_IN_USE:
+            if (!scheme_editor_run("--scheme", scheme_in_use(), NULL)) set_status(f->id, "The Scheme Editor could not be started");
+            break;
         case OSD_MI_EDIT_SCHEME:
         case OSD_MI_EXPORT_SCHEME:
             if (!scheme_editor_run("--scheme", t, id == OSD_MI_EXPORT_SCHEME ? "--export" : NULL))
@@ -306,6 +312,14 @@ static void startup_dir(char *out, size_t n)
     const char *xc = getenv("XDG_CONFIG_HOME"), *home = getenv("HOME");
     if (xc && *xc) snprintf(out, n, "%s/autostart", xc);
     else snprintf(out, n, "%s/.config/autostart", home ? home : "");
+}
+
+bool is_schemes_dir(const char *p)
+{
+    char d[PATH_MAX + 16], a[PATH_MAX], b[PATH_MAX];
+    if (!setup_folder[0] || !p) return false;
+    snprintf(d, sizeof d, "%s/Schemes", setup_folder);
+    return realpath(d, a) && realpath(p, b) && !strcmp(a, b);
 }
 
 bool is_startup_dir(const char *p)
@@ -459,6 +473,24 @@ static void got_menu(void *arg, const cv *reply)
         if (rw && rw->shadow && rw->target && is_trash_dir(rw->target)) {
             items = realloc(items, (n + 1) * sizeof *items);
             items[n++] = (ui_menu_item){ OSD_MI_EMPTY_TRASH, "Empty trash", true, false, NULL, 0 };
+        }
+    }
+    {
+        /* (0.11) the Schemes folder (its window's menu, or its icon's):
+         * New scheme...; the Scheme Palette's icon: Edit scheme... */
+        char t[PATH_MAX] = "";
+        if (m->item != SIZE_MAX) target_of(f, m->item, t, sizeof t);
+        struct row *rw = m->item != SIZE_MAX ? row_at(f, m->item) : NULL;
+        const char *tt = rw && rw->shadow && rw->target ? rw->target : t;
+        const char *pal = setup_addr("OsdSchemePalette");
+        if (m->item == SIZE_MAX ? is_schemes_dir(f->path) : is_schemes_dir(tt)) {
+            items = realloc(items, (n + 2) * sizeof *items);
+            items[n++] = (ui_menu_item){ -1, "-", false, false, NULL, 0 };
+            items[n++] = (ui_menu_item){ OSD_MI_NEW_SCHEME, "New scheme...", true, false, NULL, 0 };
+        } else if (m->item != SIZE_MAX && pal && *pal && !strcmp(tt, pal)) {
+            items = realloc(items, (n + 2) * sizeof *items);
+            items[n++] = (ui_menu_item){ -1, "-", false, false, NULL, 0 };
+            items[n++] = (ui_menu_item){ OSD_MI_EDIT_IN_USE, "Edit scheme...", true, false, NULL, 0 };
         }
     }
     if (m->item != SIZE_MAX && !is_tree(f) && ui_container_view(f->cont) == UI_VIEW_ICON && !f->filter[0]) {

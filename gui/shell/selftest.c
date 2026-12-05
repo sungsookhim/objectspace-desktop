@@ -212,6 +212,30 @@ static void selftest_new_menu(struct menu_ctx *m, const ui_menu_item *items, siz
     menu_chosen(m, folder_id);
 }
 
+/* OSD_SHELL_SELFTEST=schemeentries: the menu's item printed, then chosen. */
+/* (chained: the next asked from each menu's answer; a window the editor
+ * covers gets no frames) */
+static int64_t selftest_want;
+static struct folder *se_f;
+static size_t se_pal = SIZE_MAX, se_prog = SIZE_MAX;
+static void selftest_scheme_item(struct menu_ctx *m, const ui_menu_item *items, size_t n)
+{
+    const char *label = NULL;
+    for (size_t i = 0; i < n; i++) if (items[i].id == selftest_want) label = items[i].label;
+    fprintf(stderr, "selftest: schemeentries: menu item %lld: %s\n", (long long)selftest_want, label ? label : "(none)");
+    menu_hook = NULL;
+    int64_t was = selftest_want;
+    menu_chosen(m, label ? was : -1);
+    if (was == OSD_MI_NEW_SCHEME && se_f && se_pal != SIZE_MAX) {
+        selftest_want = OSD_MI_EDIT_IN_USE;
+        menu_hook = selftest_scheme_item;
+        src_menu(se_f, se_pal, 100, 100, 0);
+    } else if (was == OSD_MI_EDIT_IN_USE && se_f) {
+        if (se_prog != SIZE_MAX) open_item(se_f, se_prog, VIEW_LAST);
+        fprintf(stderr, "selftest: schemeentries: the program object opened %d\n", se_prog != SIZE_MAX);
+    }
+}
+
 static bool selftest_pos(struct folder *f, const char *name, double *x, double *y)
 {
     for (size_t i = 0; i < f->m.total; i++)
@@ -1666,6 +1690,43 @@ void win_frame(ui_surface *s, double now)
             ui_app_quit(app);
             step++;
         }
+        return;
+    }
+    if (st && !strcmp(st, "schemeentries")) {
+        /* (0.11 step 7) Where the Scheme Editor opens from
+         * (tests/comp/scheme-entries.sh): the desktop opens System Setup;
+         * there, the Schemes folder's icon's menu: New scheme... (chosen:
+         * the editor, a new scheme); the Scheme Palette's: Edit scheme...
+         * (chosen: the editor on the scheme in use); the Scheme Editor
+         * program object, opened. */
+        static bool opened, asked;
+        if (f->desktop && !opened && setup_folder[0] && f->m.complete) {
+            opened = true;
+            open_folder(setup_folder, VIEW_LAST);
+            return;
+        }
+        if (f->desktop || strcmp(f->path, setup_folder) || !f->m.complete) return;
+        size_t sch = SIZE_MAX, pal = SIZE_MAX, prog = SIZE_MAX;
+        for (size_t i = 0; i < f->m.total; i++) {
+            struct row *rw = row_at(f, i);
+            const char *nm = model_name(&f->m, i);
+            const char *ti = rw && rw->title ? rw->title : nm;
+            if (!ti) continue;
+            if (!strcmp(ti, "Schemes")) sch = i;
+            else if (!strcmp(ti, "Scheme Palette")) pal = i;
+            else if (!strcmp(ti, "Scheme Editor") || (nm && !strcmp(nm, "Scheme Editor.desktop"))) prog = i;
+        }
+        if (asked || sch == SIZE_MAX || pal == SIZE_MAX) return;
+        asked = true;
+        fprintf(stderr, "selftest: schemeentries: in System Setup: Schemes %d, Scheme Palette %d, Scheme Editor %d\n", sch != SIZE_MAX,
+                pal != SIZE_MAX, prog != SIZE_MAX);
+        se_f = f;
+        se_pal = pal;
+        se_prog = prog;
+        selftest_want = OSD_MI_NEW_SCHEME;
+        menu_hook = selftest_scheme_item;
+        src_menu(f, sch, 100, 100, 0);
+        (void)now;
         return;
     }
     if (st && !strcmp(st, "schemedrop")) {

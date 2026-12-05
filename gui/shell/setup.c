@@ -79,7 +79,8 @@ bool restore_windows = true;   /* System: "Restore open windows at login" */
 /* The Launcher's and TheBar's "Show at start" (automatic, yes, no). */
 static char lp_show[16] = "automatic", wc_show[16] = "automatic";
 
-static char scheme_name[32] = "classic";
+static char scheme_name[128] = "classic";
+const char *scheme_in_use(void) { return scheme_name; }
 
 void lp_props(const char *addr) { open_properties(addr); }   /* (the Launcher's Properties) */
 

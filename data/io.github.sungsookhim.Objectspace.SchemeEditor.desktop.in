@@ -1,0 +1,14 @@
+# SPDX-License-Identifier: MIT
+# SPDX-FileCopyrightText: 2026 Sungsoo Khim
+[Desktop Entry]
+Type=Application
+Name=Scheme Editor
+Comment=Make and change Objectspace's schemes: colours, sizes and frame style
+Exec=@BINDIR@/osd-schemeedit %f
+TryExec=@BINDIR@/osd-schemeedit
+Icon=io.github.sungsookhim.Objectspace.SchemeEditor
+Terminal=false
+Categories=Settings;DesktopSettings;
+Keywords=scheme;theme;colours;colors;appearance;
+MimeType=application/x-osdscheme;
+StartupWMClass=io.github.sungsookhim.Objectspace.SchemeEditor

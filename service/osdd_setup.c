@@ -540,6 +540,24 @@ static void schemes_work(void)
         osd_db_key(key, sizeof key, sloc, "Objectspace", "title_buttons_given");
         osd_db_put(db, fl.vol, key, 'i', one, 8);
     }
+    int64_t ed = 0;
+    if (!(osd_props_int(&known, "scheme_editor_made", &ed) && ed)) {
+        /* (0.11) the Scheme Editor as a program object in System Setup,
+         * made once (deleted by the user: not again) */
+        char pf[PATH_MAX + 32], key[512];
+        snprintf(pf, sizeof pf, "%s/Scheme Editor.desktop", sd);
+        int fd = open(pf, O_WRONLY | O_CREAT | O_EXCL | O_CLOEXEC, 0644);
+        if (fd >= 0) {
+            dprintf(fd, "[Desktop Entry]\nType=Application\nName=Scheme Editor\n"
+                        "Comment=Make and change schemes: colours, sizes and frame style\n"
+                        "Exec=osd-schemeedit\nIcon=io.github.sungsookhim.Objectspace.SchemeEditor\n"
+                        "StartupWMClass=io.github.sungsookhim.Objectspace.SchemeEditor\n");
+            close(fd);
+        }
+        unsigned char one[8] = { 1 };
+        osd_db_key(key, sizeof key, sloc, "Objectspace", "scheme_editor_made");
+        osd_db_put(db, fl.vol, key, 'i', one, 8);
+    }
     snprintf(schemes_vol, sizeof schemes_vol, "%s", fl.vol);
     snprintf(schemes_fid, sizeof schemes_fid, "%s", fl.id);
     osd_props_free(&known);

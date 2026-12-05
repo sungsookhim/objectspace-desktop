@@ -1,0 +1,79 @@
+.\" SPDX-License-Identifier: MIT
+.\" SPDX-FileCopyrightText: 2026 Sungsoo Khim
+.TH OSD-SCHEMEEDIT 1 "@DATE@" "Objectspace @VERSION@" "User Commands"
+.SH NAME
+osd-schemeedit \- Objectspace's Scheme Editor: schemes' colours, sizes and style
+.SH SYNOPSIS
+.B osd-schemeedit
+.RB [ \-\-new ]
+.br
+.B osd-schemeedit
+.B \-\-scheme
+.I TITLE
+.RB [ \-\-export ]
+.RB [ \-\-select
+.IR KEY ]
+.br
+.B osd-schemeedit
+.I FILE.osdscheme
+.SH DESCRIPTION
+.B osd-schemeedit
+makes and changes Objectspace's schemes: the colours, sizes, frame style,
+title-bar buttons and Dialogs font every window follows. On the left a
+preview, drawn with the scheme being edited, of a piece of desktop, two
+windows, a menu, a tooltip, a notification and TheBar; on the right the
+scheme's parts.
+.PP
+A part is chosen in the list or by a click on it in the preview (the part
+under the pointer is outlined and named); Enter or a double click changes
+it: a colour in the Edit Colour dialog, a size or the font typed, a frame
+style or set of buttons from a menu. A colour dropped from the Colour
+Palette on a part sets it. A text hard to read on what it sits on is
+marked in the list (orange: under 4.5:1; red: under 3:1), and the chosen
+part's contrast is told in the status line.
+.PP
+.B Save
+keeps the changes;
+.B Use this scheme
+makes it the one in use. The four built-in schemes (Classic, Dark, High
+contrast, Modern) open as copies, saved as new schemes. Ctrl+Z undoes and
+Ctrl+Y redoes; Ctrl+S saves.
+.PP
+With no scheme named, or
+.BR \-\-new ,
+a new scheme starts from three colours (Face, Accent, Desktop) and a
+scheme to take its sizes and style from (Style like): the rest is worked
+out, every text readable, then changed part by part.
+.SH OPTIONS
+.TP
+.BI \-\-scheme " TITLE"
+Open the scheme of that title (or object address).
+.TP
+.B \-\-export
+With
+.BR \-\-scheme :
+ask at once where to write it as a file.
+.TP
+.BI \-\-select " KEY"
+Choose that part at the start (a property's key, such as
+.BR desktop ).
+.TP
+.I FILE.osdscheme
+Open a scheme file as a new scheme, not saved yet.
+.SH FILES
+.TP
+.I NAME.osdscheme
+A scheme as text: a first line
+.BR "# Objectspace scheme 1" ,
+then
+.BR title= ,
+.B base=
+(the built-in scheme for what the file leaves out) and one
+.I key=value
+a line. Lines starting with # are passed over; unknown keys and values
+that do not fit are skipped and named. See the README's Schemes section.
+.SH SEE ALSO
+.BR osd (1),
+.BR osd-shell (1),
+.BR osd-iconedit (1),
+.BR osd-textedit (1)

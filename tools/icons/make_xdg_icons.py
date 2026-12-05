@@ -32,9 +32,10 @@ MAP = {
     "apps": {   # (Objectspace's own programs)
         "io.github.sungsookhim.Objectspace.IconEditor": "icon-editor",
         "io.github.sungsookhim.Objectspace.TextEditor": "text-editor",
+        "io.github.sungsookhim.Objectspace.SchemeEditor": "scheme-editor",   # (0.11)
     },
     "mimetypes": {
-        "application-x-objectspace-icon": "file-image",
+        "application-x-objectspace-icon": "file-image", "application-x-osdscheme": "file-text",
         "inode-directory": "folder", "text-x-generic": "file-text", "text-plain": "file-text",
         "text-x-script": "file-script", "application-x-shellscript": "file-script",
         "text-x-csrc": "file-code", "text-x-chdr": "file-code", "text-x-python": "file-code", "text-html": "file-code",

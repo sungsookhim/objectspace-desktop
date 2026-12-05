@@ -496,7 +496,7 @@ gui-test: gui
 	$(TV)/test_md5
 
 # The headless compositor tests (tests/comp), one after another.
-COMP_TESTS := background clipboard colour-palette desktop-menu details hatching icon-sizes icons launcher launcher-close menu-emphasis folder-window search-place desktop-status arrange-offer rename-ext activation notify pointer restore schemes search session sounds system-menu themes terminal terminal-programs tray work-area osd-command trays menubar columns column-details pictures suspend screens desktop-screens x11-scale screens-object libadwaita gtk3-theme cursors qt-icons undo drag-chord disk-full find-kinds terminal-settings terminal-colour-drop net-templates frame-styles dialogs look share-hang iconedit textedit preview shredder input-per-window ibus-candidates ime-terminal remote-desktop title-buttons scheme-editor scheme-parts scheme-quick scheme-files
+COMP_TESTS := background clipboard colour-palette desktop-menu details hatching icon-sizes icons launcher launcher-close menu-emphasis folder-window search-place desktop-status arrange-offer rename-ext activation notify pointer restore schemes search session sounds system-menu themes terminal terminal-programs tray work-area osd-command trays menubar columns column-details pictures suspend screens desktop-screens x11-scale screens-object libadwaita gtk3-theme cursors qt-icons undo drag-chord disk-full find-kinds terminal-settings terminal-colour-drop net-templates frame-styles dialogs look share-hang iconedit textedit preview shredder input-per-window ibus-candidates ime-terminal remote-desktop title-buttons scheme-editor scheme-parts scheme-quick scheme-files scheme-entries
 comp-test: session gui compositor
 	@fails=; for t in $(COMP_TESTS); do echo "== $$t"; tests/comp/$$t.sh > $(TV)/comp-$$t.log 2>&1 || fails="$$fails $$t"; \
 	  grep -E "^(ok|FAIL)" $(TV)/comp-$$t.log; done; \
@@ -517,15 +517,15 @@ visual-check: session gui compositor
 # GNOME Shell extension (which then starts osd-shell from the PATH).
 # The commands' long names, links to the short ones (the owner's: osd for
 # ObjectSpaceDesktop): short=long.
-LONGNAMES := osd=objectspace osdctl=objectspace-ctl osd-shell=objectspace-shell osd-terminal=objectspace-terminal osd-iconedit=objectspace-iconedit osd-textedit=objectspace-textedit osd-session=objectspace-session
+LONGNAMES := osd=objectspace osdctl=objectspace-ctl osd-shell=objectspace-shell osd-terminal=objectspace-terminal osd-iconedit=objectspace-iconedit osd-textedit=objectspace-textedit osd-schemeedit=objectspace-schemeedit osd-session=objectspace-session
 LONGS := $(foreach p,$(LONGNAMES),$(lastword $(subst =, ,$(p))))
-INSTALLED := $(B)/osdd $(B)/osdctl $(B)/osd $(B)/osd-watchd $(B)/osd-plughost $(B)/osd-shell $(B)/osd-terminal $(B)/osd-iconedit $(B)/osd-textedit $(B)/osd-compositor $(B)/preview/osd-gstreamer.so $(B)/preview/osd-gstreamer.preview
+INSTALLED := $(B)/osdd $(B)/osdctl $(B)/osd $(B)/osd-watchd $(B)/osd-plughost $(B)/osd-shell $(B)/osd-terminal $(B)/osd-iconedit $(B)/osd-textedit $(B)/osd-schemeedit $(B)/osd-compositor $(B)/preview/osd-gstreamer.so $(B)/preview/osd-gstreamer.preview
 EXT := gnome-extension/objectspace@sungsookhim.github.io
 EXTDIR = $(DATADIR)/gnome-shell/extensions/objectspace@sungsookhim.github.io
 subst = sed -e 's|@BINDIR@|$(BINDIR)|g' -e 's|@LIBEXECDIR@|$(LIBEXECDIR)|g'
 install: $(INSTALLED) icons install-sdk
 	install -d $(DESTDIR)$(BINDIR) $(DESTDIR)$(LIBEXECDIR) $(DESTDIR)$(LIBDIR)/objectspace/plugins
-	install -m 755 $(B)/osd $(B)/osdctl $(B)/osd-shell $(B)/osd-terminal $(B)/osd-iconedit $(B)/osd-textedit $(DESTDIR)$(BINDIR)/
+	install -m 755 $(B)/osd $(B)/osdctl $(B)/osd-shell $(B)/osd-terminal $(B)/osd-iconedit $(B)/osd-textedit $(B)/osd-schemeedit $(DESTDIR)$(BINDIR)/
 	install -m 755 $(B)/osdd $(B)/osd-watchd $(B)/osd-plughost $(B)/osd-compositor $(DESTDIR)$(LIBEXECDIR)/
 	install -d $(DESTDIR)$(LIBDIR)/objectspace/plugins/preview
 	install -m 755 $(B)/preview/osd-gstreamer.so $(DESTDIR)$(LIBDIR)/objectspace/plugins/preview/
@@ -539,6 +539,7 @@ install: $(INSTALLED) icons install-sdk
 	$(subst) data/io.github.sungsookhim.Objectspace.Terminal.desktop.in > $(DESTDIR)$(DATADIR)/applications/io.github.sungsookhim.Objectspace.Terminal.desktop
 	$(subst) data/io.github.sungsookhim.Objectspace.IconEditor.desktop.in > $(DESTDIR)$(DATADIR)/applications/io.github.sungsookhim.Objectspace.IconEditor.desktop
 	$(subst) data/io.github.sungsookhim.Objectspace.TextEditor.desktop.in > $(DESTDIR)$(DATADIR)/applications/io.github.sungsookhim.Objectspace.TextEditor.desktop
+	$(subst) data/io.github.sungsookhim.Objectspace.SchemeEditor.desktop.in > $(DESTDIR)$(DATADIR)/applications/io.github.sungsookhim.Objectspace.SchemeEditor.desktop
 	install -d $(DESTDIR)$(DATADIR)/mime/packages
 	install -m 644 data/objectspace-mime.xml $(DESTDIR)$(DATADIR)/mime/packages/objectspace.xml
 	install -m 644 data/osd-lock.pam $(DESTDIR)$(SYSCONFDIR)/pam.d/osd-lock
@@ -577,14 +578,15 @@ install-check: $(INSTALLED)
 	tests/install/check.sh
 
 uninstall:
-	rm -f $(addprefix $(DESTDIR)$(BINDIR)/,osd osdctl osd-shell osd-terminal osd-iconedit osd-textedit osd-session $(LONGS))
+	rm -f $(addprefix $(DESTDIR)$(BINDIR)/,osd osdctl osd-shell osd-terminal osd-iconedit osd-textedit osd-schemeedit osd-session $(LONGS))
 	rm -f $(addprefix $(DESTDIR)$(LIBEXECDIR)/,osdd osd-watchd osd-plughost osd-compositor)
 	rm -f $(DESTDIR)$(USERUNITDIR)/osdd.service $(DESTDIR)$(SYSTEMUNITDIR)/osd-watchd.service
 	rm -f $(DESTDIR)$(DATADIR)/wayland-sessions/objectspace.desktop $(DESTDIR)$(SYSCONFDIR)/pam.d/osd-lock $(DESTDIR)$(DATADIR)/applications/io.github.sungsookhim.Objectspace.Terminal.desktop
 	rm -f $(DESTDIR)$(DATADIR)/applications/io.github.sungsookhim.Objectspace.IconEditor.desktop $(DESTDIR)$(DATADIR)/applications/io.github.sungsookhim.Objectspace.TextEditor.desktop $(DESTDIR)$(DATADIR)/mime/packages/objectspace.xml
+	rm -f $(DESTDIR)$(DATADIR)/applications/io.github.sungsookhim.Objectspace.SchemeEditor.desktop
 	rm -rf $(DESTDIR)$(EXTDIR) $(DESTDIR)$(DATADIR)/objectspace/icons $(DESTDIR)$(DATADIR)/objectspace/icon-themes
 	rm -rf $(DESTDIR)$(DATADIR)/objectspace/sdk $(DESTDIR)$(INCLUDEDIR)/objectspace
-	rm -f $(addprefix $(DESTDIR)$(MANDIR)/man1/,osd.1 osdctl.1 osd-shell.1 osd-session.1 osd-terminal.1 osd-iconedit.1 osd-textedit.1 $(addsuffix .1,$(LONGS)))
+	rm -f $(addprefix $(DESTDIR)$(MANDIR)/man1/,osd.1 osdctl.1 osd-shell.1 osd-session.1 osd-terminal.1 osd-iconedit.1 osd-textedit.1 osd-schemeedit.1 $(addsuffix .1,$(LONGS)))
 	-rmdir $(DESTDIR)$(DATADIR)/objectspace 2>/dev/null
 	rm -f $(addprefix $(DESTDIR)$(LIBDIR)/objectspace/plugins/preview/,osd-gstreamer.so osd-gstreamer.preview)
 	-rmdir $(DESTDIR)$(LIBEXECDIR) $(DESTDIR)$(LIBDIR)/objectspace/plugins/preview $(DESTDIR)$(LIBDIR)/objectspace/plugins $(DESTDIR)$(LIBDIR)/objectspace 2>/dev/null
