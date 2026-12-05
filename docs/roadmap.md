@@ -63,7 +63,7 @@ The look (six new frame styles beside Raised: Etched, Ridge, Double, Flat, Pipe 
 
 The running session shared by VNC (wayvnc, started by the compositor and offered its protocols alone; the Remote Desktop object in System Setup: password in the keyring or a private file, TLS, view only, port, listen on, screen; TheBar's icon and Messages while someone is connected), input sources per window (the System's Keyboard page and GNOME's `per-window` key), IBus's candidate window placed at the text (`ibus-panel` the user's choice), OS/2's Shredder on the desktop (asking once; Before shredding), and a button's box over TheBar's tray icons; the steps of [v0.10-plan.md](v0.10-plan.md), each checked by the owner. Tagged `v0.10.0`, the RPMs attached to its GitHub release, aarch64 experimental; what it holds is in the [release notes](release-notes-0.10.md).
 
-**Next:** see **Proposed order**. To do (the owner's): title-bar button designs per scheme.
+**Next:** see **Proposed order**.
 
 ## Version 0.11 (released 2026-12-05)
 
@@ -74,28 +74,31 @@ The **Scheme Editor** (the owner's, 2026-12-04): a program for making schemes of
 
 ## Open and deferred work
 
-Everything still open after 0.4, by area; the version each goes into is in **Proposed order** below. Done items moved to the release notes. **D** marks something the owner deferred; **?** a choice still to make.
+Still open after 0.11 (updated 2026-12-05), by area; the version each goes into is in **Proposed order** below. Smaller known problems are in [open-issues.md](open-issues.md). **D** marks something the owner deferred; **?** a choice still to make.
+
+**Done since 0.4** (and taken off this list): pictures in place of their icons, the menu bar, the Column and Gallery views, suspend after idle (0.6); more than one screen, sharp X11 programs (0.7); file types from `user.mime_type`, network shares as objects, undo, disk full and quota, central objects' clean-up, Find by title, kind and setting with an index, the Terminal's own settings (0.8); window borders and frame styles, the title bar's own icon, the selection rectangle, TheBar re-spaced, preview plug-ins for sound and video (0.9); the session shared by VNC, input sources per window, the candidate window at the text, the Shredder (0.10); title-bar buttons per scheme, the Scheme Editor (0.11).
+
+### Choices for the owner
+
+- **?** **The next version:** a 0.12 (for example: more preview plug-ins, the small items below) or straight to 1.0.
+- **?** **Objectspace's own programs in My System:** Text Editor, Icon Editor (and the Scheme Editor) as program objects beside Command Prompt; today they are in the Programs folder (and the Scheme Editor in System Setup).
+- **?** **Hatching an open object whose notebook opens:** now it keeps its open icon, unhatched.
 
 ### Icons
 
-- **A Preview view** (the owner's, for 0.4 if there was room; not done): pictures (images, `.wpsicon` packages) shown in place of their type's icon, thumbnails made off the UI thread and cached.
-- **?** **Hatching an open object whose notebook opens:** now it keeps its open icon, unhatched; the owner's to decide.
-- Left from 0.4 step 3: the title bars' icon (a drawn glyph), the LaunchPad drawers' rows (24), desktop entries' icons (their 64 PNG), an object's own open icon kept as the path chosen (not copied).
-- An object's icon is a copy: a changed source image does not follow; icons no object uses stay in `wps/icons`; templates copy their icon's PNG.
+- An object's icon is a copy: a changed source image does not follow; icons no object uses stay in the icon library; templates copy their icon's PNG.
 - No drop on the icon picker to add an image to the library.
+- Left from 0.4 step 3: the LaunchPad drawers' rows (24), an object's own open icon kept as the path chosen (not copied).
 
 ### Folder windows
 
-- **A menu bar in folder windows** (the owner's, 2026-11-24; Warp 4's folders had one): the folder's menus (File, Edit, View, Selected, Help) across the top of its window; on or off per folder, or for all folders through the class (a View page setting), and shown while Alt is held when off, as other systems do, then gone again.
-- **A Gallery view** (the owner's, 2026-11-24): large previews of pictures and documents, one selected shown big with the others in a strip; it takes the Preview view's thumbnails (below), made off the UI thread and cached.
-- **A Column view** (the owner's, 2026-11-24; NeXTSTEP's browser): the folder and its subfolders side by side in columns, a click on a folder opening its contents in the next column, the path along the top; a fourth view beside Icon, Tree and Details.
 - **Sort by size:** folders and shadows sort by their own stored size (folders first would be tidier).
 - **Big folders:** a batch of changes costs time in proportion to the folder; the selection survives a change by name only up to 256 items.
 
-### Objects: safety and types
+### Objects and programs
 
-- **File types from metadata, as OS/2's .TYPE EA:** WPS honours `user.mime_type` when a file has one; a data file's **Type page** sets it. **After 0.4** (the owner's, 2026-11-22).
 - **Programs that hand the file to a running instance** (most GNOME apps, Firefox, Ptyxis) show it in use only for a moment, and do not join a work area's group.
+- **More preview plug-ins:** fonts, documents' pages, 3D models (sound and video are there since 0.9).
 
 ### Palettes and fonts
 
@@ -105,63 +108,40 @@ Everything still open after 0.4, by area; the version each goes into is in **Pro
 
 ### Windows, session and the compositor
 
-- **D** **More than one monitor:** the desktop covers the first screen only, in both modes.
-- **GTK 4 / libadwaita programs keep their own title bars** (decided with the above: their header bars hold their buttons and menus).
-- **D** **Sharp X11 programs on scaled screens** (the compositor's own scaling of X11 windows).
-- **WPS over RDP:** replaced by VNC (the owner's, 2026-12-03): the running session shared through wayvnc in 0.10; a headless session for a login from afar still **D**.
-- **Suspend after idle** (GNOME's power settings) is not followed.
-- **Inside GNOME:** float on top and Super for the WPS menu are the WPS session's only; without the extension the desktop is an ordinary window; a second `wps-shell` does not hand over to the first; Mutter holds frame callbacks for a scroll layer that covers a surface.
-
-### Objectspace's own look: design updates (the owner's, 2026-11-26; in 0.9: [v0.9-design.md](v0.9-design.md) 1–4)
-
-Drawings the owner approves before they are wired in, as the icons and the cursors; with the owner's of 2026-11-29 (frame styles, the Pipe, dialogs tuned up).
-
-- **Window borders:** the frame's border drawn anew.
-- **The title bar's icon** (top left: the system menu's button): the window's own icon (0.9 step 4).
-- **The minimize, maximize and close buttons:** Flat's and the Pipes' drawn in 0.9; the beveled styles keep theirs. Later (the owner's, 2026-11-30): **button designs per scheme** (a scheme choosing its title-bar buttons' glyphs), not in 0.9.
-- **The dotted selection square** (the rubber band, and the dotted outline of a menu's source).
-- **TheBar's icon placement:** how its buttons, icons and parts sit and are spaced.
-
-### Objectspace Terminal: its own settings (the owner's, 2026-11-27; in 0.8: [v0.8-design.md](v0.8-design.md) 8)
-
-The built-in terminal has only a font (the System's Fonts page, `font_terminal`). Settings to change, as OS/2's command window's (where: the System's or a Terminal settings object; a slot to be chosen):
-
-- **Background and text colours** (the Colour Palette's samples dropped on them too).
-- **Font and font size.**
-- **The window's size at start** (columns and rows).
-- **Scrollback:** how many lines are kept to scroll back to.
+- **D** **A headless session** for a login from afar (0.10 shares the running session only); the VNC limits are in [open-issues.md](open-issues.md).
+- **GTK 4 / libadwaita programs keep their own title bars** (decided: their header bars hold their buttons and menus).
+- **Inside GNOME:** float on top and Super for the menu are the Objectspace session's only; without the extension the desktop is an ordinary window; a second `osd-shell` does not hand over to the first; Mutter holds frame callbacks for a scroll layer that covers a surface.
 
 ### Look of other programs (not designed)
 
-- **Contents following the WPS scheme:** controls, menus, scroll bars, icons, cursors, fonts and colours: a GTK 3 theme, a Qt style, a WPS icon and cursor theme, all driven by the scheme objects.
-- **libadwaita (GTK 4) programs keep their own look** (decided, the owner's, 2026-11-22): no stylesheet over them; their skin is honoured. **Changed (the owner's, 2026-11-25):** they follow the scheme through what libadwaita supports, always: light or dark, the nearest accent colour, high contrast, fonts and text size ([v0.6-design.md](v0.6-design.md) 9); colours beyond those (a stylesheet over libadwaita's) dropped, perhaps later as an experiment.
+- **Contents following the scheme:** controls, menus, scroll bars, icons, cursors, fonts and colours in GTK 3 and Qt programs, driven by the scheme objects.
+- **libadwaita (GTK 4) programs** follow the scheme through what libadwaita supports (light or dark, the nearest accent colour, high contrast, fonts and text size; [v0.6-design.md](v0.6-design.md) 9); colours beyond those (a stylesheet over libadwaita's) dropped, perhaps later as an experiment.
+- **Themes beyond a scheme** (not in 0.11, the owner's: separate, as in OS/2): the desktop's picture, sounds, icons and cursors together; sharing schemes online.
 
-### Object core (deferred in its design)
+### Object core
 
-- **Network file systems (NFS, SMB):** extended attributes vary, remote changes are not reported; the Network object.
-- **Undo for jobs;** disk full and quota errors during jobs.
-- **Central objects:** deduplication against local `.wpobj` files; cleanup after their folder is deleted outside WPS; becoming `.osdobj` files when moved into a folder that keeps files.
-- **Find:** titles, classes and settings are not searched; nothing is indexed.
+- **Network file systems:** no network browsing (a share is reached by its address); extended attributes vary by server.
 - **Scale:** a per-folder index beyond about a million entries; the watch helper with many thousands of folders.
 - **Opt-in shared layouts** for team folders.
-- **Plug-ins:** calls between objects inside a plug-in; classes for abstract objects; one host for several packages; a real third-party plug-in.
+- **Plug-ins:** calls between objects inside a plug-in; classes for abstract objects; one host for several packages; a real third-party plug-in (1.0).
 - **Editors not yet tested** for identity across saves: Kate, VS Code.
 
-### Input methods and accessibility
+### Input methods and accessibility (1.0)
 
-- The candidate window (e.g. Hanja) is not placed at the text; text being composed is dropped when focus moves; no bidirectional text; no on-screen keyboard; not tried with a real CJK engine headless.
-- Screen readers follow the focus only (no exposed contents, no Action interface); not tried with Orca itself. Alt+Space inside GNOME is GNOME's window menu (WPS's: Shift+Esc).
+- Text being composed is dropped when focus moves; no bidirectional text; no on-screen keyboard; tried with ibus-hangul only (not ibus-anthy or others).
+- Screen readers follow the focus only (no exposed contents, no Action interface); not tried with Orca itself. Alt+Space inside GNOME is GNOME's window menu (Objectspace's: Shift+Esc).
 
-### Tests and quality
+### Tests and quality (1.0)
 
-- **The visual check** (`make visual-check`) differs from run to run in where the first start's desktop icons land (found in 0.4 step 8): the first start's placement races.
-- **Unchecked or flaky:** M4 scenario 38 (a job resumed after logout) timed out once; the two-window drag self-test was not rerun; one headless run in ten once missed an X11 window; under headless GNOME the real pointer can hide a LaunchPad tooltip (tested in the WPS session instead).
+- **The visual check** (`make visual-check`) differs from run to run in where the first start's desktop icons land: the first start's placement races.
+- **Unchecked or flaky:** M4 scenario 38 (a job resumed after logout) timed out once; the two-window drag self-test was not rerun; one headless run in ten once missed an X11 window; under headless GNOME the real pointer can hide a LaunchPad tooltip.
 - **Not automated:** the session from the login screen (by hand); fingerprint and smart-card logins through PAM (not tried).
-- **Speed:** Open With's list and New's templates are read when the menu opens (on wpsd's loop and in the window, a few files each): fine so far, worth watching.
+- **Speed:** Open With's list and New's templates are read when the menu opens: fine so far, worth watching.
 
-### Packaging
+### Packaging (1.0)
 
 - A COPR repository, so `dnf upgrade` finds new versions (skipped so far, the owner's choice); publishing beyond Fedora.
+- A first-run tour.
 
 ## Objectives for 0.2 (the owner's, 2026-11-21; done)
 
