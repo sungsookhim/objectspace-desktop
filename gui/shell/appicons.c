@@ -49,20 +49,42 @@ static bool theme_file(const char *name, char *png, size_t n, char *svg, size_t 
         return exists(name);
     }
     static const char *const sizes[] = { "64x64", "48x48", "128x128", "96x96", "256x256", "32x32", "24x24", "22x22" };
-    static const char *const themes[] = { "hicolor", "Adwaita", "AdwaitaLegacy" };
+    /* (Objectspace's own theme first, for its programs' icons only: they
+     * are there alone; its other pictures are for other programs) */
+    static const char *const themes[] = { "Objectspace", "hicolor", "Adwaita", "AdwaitaLegacy" };
     const char *x = getenv("XDG_DATA_HOME"), *home = getenv("HOME");
-    char user[PATH_MAX], fp[PATH_MAX];
+    char user[PATH_MAX], fp[PATH_MAX], built[PATH_MAX], data[3][PATH_MAX];
     if (x && *x) snprintf(user, sizeof user, "%s/icons", x);
     else snprintf(user, sizeof user, "%s/.local/share/icons", home ? home : "/nonexistent");
     snprintf(fp, sizeof fp, "%s/.local/share/flatpak/exports/share/icons", home ? home : "/nonexistent");
-    const char *roots[] = { user, "/usr/share/icons", "/usr/local/share/icons", "/var/lib/flatpak/exports/share/icons", fp };
+    /* a build's share/icons (beside this program), and XDG_DATA_DIRS' first ones */
+    char exe[PATH_MAX];
+    ssize_t xl = readlink("/proc/self/exe", exe, sizeof exe - 1);
+    exe[xl > 0 ? xl : 0] = 0;
+    char *sl = strrchr(exe, '/');
+    if (sl) *sl = 0;
+    snprintf(built, sizeof built, "%s/share/icons", sl ? exe : "/nonexistent");
+    const char *roots[10] = { user, built, "/usr/share/icons", "/usr/local/share/icons", "/var/lib/flatpak/exports/share/icons", fp };
+    size_t nroots = 6;
+    const char *dd = getenv("XDG_DATA_DIRS");
+    char dbuf[4096];
+    snprintf(dbuf, sizeof dbuf, "%s", dd ? dd : "");
+    char *save = NULL;
+    for (char *t = strtok_r(dbuf, ":", &save); t && nroots < 9; t = strtok_r(NULL, ":", &save)) {
+        char *d = data[nroots - 6];
+        snprintf(d, PATH_MAX, "%s/icons", t);
+        bool dup = false;
+        for (size_t r = 0; r < nroots; r++) dup |= !strcmp(roots[r], d);
+        if (!dup) roots[nroots++] = d;
+    }
     char p[PATH_MAX];
     /* (programs' icons are "apps"; notifications and tray icons name
      * "status" ones too, some only in AdwaitaLegacy's "legacy") */
     static const char *const cats[] = { "apps", "status", "devices", "categories", "legacy" };
     for (size_t c = 0; c < sizeof cats / sizeof *cats; c++)
-    for (size_t t = 0; t < 3; t++)
-        for (size_t r = 0; r < 5; r++) {
+    for (size_t t = 0; t < 4; t++)
+        for (size_t r = 0; r < nroots; r++) {
+            if (t == 0 && c != 0) continue;   /* (Objectspace's: its programs' only) */
             for (size_t z = 0; z < sizeof sizes / sizeof *sizes; z++) {
                 snprintf(p, sizeof p, "%s/%s/%s/%s/%s.png", roots[r], themes[t], sizes[z], cats[c], name);
                 if (exists(p)) { snprintf(png, n, "%s", p); return true; }
@@ -74,7 +96,7 @@ static bool theme_file(const char *name, char *png, size_t n, char *svg, size_t 
     /* symbolic ones last (Adwaita's status icons, many tray icons'):
      * NAME-symbolic, or NAME if it is one */
     for (size_t c = 0; c < sizeof cats / sizeof *cats; c++)
-        for (size_t r = 0; r < 5; r++) {
+        for (size_t r = 0; r < nroots; r++) {
             snprintf(p, sizeof p, "%s/Adwaita/symbolic/%s/%s%s.svg", roots[r], cats[c], name,
                      strstr(name, "-symbolic") ? "" : "-symbolic");
             if (exists(p)) { snprintf(svg, m, "%s", p); return true; }

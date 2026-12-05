@@ -182,6 +182,18 @@ static size_t app_dirs(char dirs[][PATH_MAX], size_t max)
     const char *dh = getenv("XDG_DATA_HOME"), *home = getenv("HOME");
     if (dh && *dh) snprintf(dirs[n++], PATH_MAX, "%s/applications", dh);
     else snprintf(dirs[n++], PATH_MAX, "%s/.local/share/applications", home ? home : "");
+    /* (a build's osdd: the build's share/applications, Objectspace's own
+     * programs there - make session writes them - before the system's) */
+    char exe[PATH_MAX];
+    ssize_t xl = readlink("/proc/self/exe", exe, sizeof exe - 1);
+    exe[xl > 0 ? xl : 0] = 0;
+    char *sl = strrchr(exe, '/');
+    if (sl && n < max) {
+        *sl = 0;
+        char bd[PATH_MAX + 32];
+        snprintf(bd, sizeof bd, "%s/share/applications", exe);
+        if (access(bd, F_OK) == 0) snprintf(dirs[n++], PATH_MAX, "%s", bd);
+    }
     const char *dd = getenv("XDG_DATA_DIRS");
     char buf[4096];
     snprintf(buf, sizeof buf, "%s", dd && *dd ? dd : "/usr/local/share:/usr/share");

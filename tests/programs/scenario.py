@@ -61,7 +61,12 @@ def tree():
     for cat in items(PROGS):
         if cat.get("type") != "folder":
             continue
-        out[cat["name"]] = sorted(os.path.basename(x.get("target_path") or x["name"]) for x in items(PROGS + "/" + cat["name"]))
+        # (a build's osdd also lists the build's own entries, Objectspace's
+        # programs, from build/share/applications: not this test's)
+        names = [os.path.basename(x.get("target_path") or x["name"]) for x in items(PROGS + "/" + cat["name"])]
+        theirs = sorted(n for n in names if not n.startswith("io.github.sungsookhim.Objectspace."))
+        if theirs or len(names) == len(theirs):   # (a folder for ours alone: left out)
+            out[cat["name"]] = theirs
     return out
 
 

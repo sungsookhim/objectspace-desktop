@@ -486,6 +486,52 @@ static const struct { const char *title, *values; } builtin_schemes[] = {
 };
 static char schemes_vol[OSD_VOLID_MAX], schemes_fid[OSD_ID_LEN + 1];   /* set once, by the worker */
 
+/* (0.11) The Scheme Editor's desktop entry: a build's (beside osdd), else
+ * the first in XDG_DATA_DIRS'. "" if none. */
+#define EDITOR_ENTRY "io.github.sungsookhim.Objectspace.SchemeEditor.desktop"
+static char editor_entry[PATH_MAX], editor_folder[PATH_MAX], editor_vol[OSD_VOLID_MAX], editor_loc[OSD_ID_LEN + 16];
+
+static void editor_entry_find(char *out, size_t n)
+{
+    out[0] = 0;
+    char exe[PATH_MAX];
+    ssize_t xl = readlink("/proc/self/exe", exe, sizeof exe - 1);
+    exe[xl > 0 ? xl : 0] = 0;
+    char *sl = strrchr(exe, '/');
+    if (sl) {
+        *sl = 0;
+        snprintf(out, n, "%s/share/applications/%s", exe, EDITOR_ENTRY);
+        if (access(out, R_OK) == 0) return;
+    }
+    const char *dd = getenv("XDG_DATA_DIRS");
+    char buf[4096];
+    snprintf(buf, sizeof buf, "%s", dd && *dd ? dd : "/usr/local/share:/usr/share");
+    char *save = NULL;
+    for (char *t = strtok_r(buf, ":", &save); t; t = strtok_r(NULL, ":", &save)) {
+        snprintf(out, n, "%s/applications/%s", t, EDITOR_ENTRY);
+        if (access(out, R_OK) == 0) return;
+    }
+    out[0] = 0;
+}
+
+static void editor_shadow_made(void *arg, const char *link, const char *error)
+{
+    (void)arg;
+    if (!link) { fprintf(stderr, "osdd: no shadow of the Scheme Editor: %s\n", error ? error : "?"); return; }
+    char key[512];
+    unsigned char one[8] = { 1 };
+    osd_db_key(key, sizeof key, editor_loc, "Objectspace", "scheme_editor_shadow");
+    osd_db_put(db, editor_vol, key, 'i', one, 8);
+}
+
+/* (loop thread, once the settings objects are made) */
+static void editor_shadow_make(void)
+{
+    if (!editor_entry[0] || !editor_folder[0]) return;
+    osd_shadow_create(editor_entry, editor_folder, editor_shadow_made, NULL);
+    editor_entry[0] = 0;
+}
+
 static void schemes_work(void)
 {
     char sd[PATH_MAX], sf[PATH_MAX + 16];
@@ -541,22 +587,28 @@ static void schemes_work(void)
         osd_db_put(db, fl.vol, key, 'i', one, 8);
     }
     int64_t ed = 0;
-    if (!(osd_props_int(&known, "scheme_editor_made", &ed) && ed)) {
-        /* (0.11) the Scheme Editor as a program object in System Setup,
-         * made once (deleted by the user: not again) */
-        char pf[PATH_MAX + 32], key[512];
-        snprintf(pf, sizeof pf, "%s/Scheme Editor.desktop", sd);
-        int fd = open(pf, O_WRONLY | O_CREAT | O_EXCL | O_CLOEXEC, 0644);
-        if (fd >= 0) {
-            dprintf(fd, "[Desktop Entry]\nType=Application\nName=Scheme Editor\n"
-                        "Comment=Make and change schemes: colours, sizes and frame style\n"
-                        "Exec=osd-schemeedit\nIcon=io.github.sungsookhim.Objectspace.SchemeEditor\n"
-                        "StartupWMClass=io.github.sungsookhim.Objectspace.SchemeEditor\n");
-            close(fd);
+    if (!(osd_props_int(&known, "scheme_editor_shadow", &ed) && ed)) {
+        /* (0.11) the Scheme Editor in System Setup: a shadow of its desktop
+         * entry (titled and drawn as in the Programs folder), made once on
+         * the loop thread (editor_shadow_make); deleted by the user, not
+         * again. Not installed (and not a build's): asked again next start. */
+        editor_entry_find(editor_entry, sizeof editor_entry);
+        snprintf(editor_folder, sizeof editor_folder, "%s", sd);
+        snprintf(editor_vol, sizeof editor_vol, "%s", fl.vol);
+        snprintf(editor_loc, sizeof editor_loc, "%s", sloc);
+        /* (the first 0.11 builds wrote a program file of their own: gone,
+         * if it is still that one, unchanged) */
+        char old[PATH_MAX + 32];
+        snprintf(old, sizeof old, "%s/Scheme Editor.desktop", sd);
+        FILE *of = fopen(old, "r");
+        if (of) {
+            char buf[1024];
+            size_t n = fread(buf, 1, sizeof buf - 1, of);
+            buf[n] = 0;
+            fclose(of);
+            if (strstr(buf, "Exec=osd-schemeedit\n") && strstr(buf, "Comment=Make and change schemes: colours, sizes and frame style\n"))
+                unlink(old);
         }
-        unsigned char one[8] = { 1 };
-        osd_db_key(key, sizeof key, sloc, "Objectspace", "scheme_editor_made");
-        osd_db_put(db, fl.vol, key, 'i', one, 8);
     }
     snprintf(schemes_vol, sizeof schemes_vol, "%s", fl.vol);
     snprintf(schemes_fid, sizeof schemes_fid, "%s", fl.id);
@@ -704,6 +756,7 @@ static void system_loaded(void *arg)
 static void system_load_done(void *arg)
 {
     (void)arg;
+    editor_shadow_make();
     if (!system_obj) osdo_defer(loop, "the System object", system_load_work, system_loaded, NULL);
 }
 

@@ -379,8 +379,16 @@ $(G0)/xdg-output-unstable-v1-protocol.c: $(XOUTXML)
 	wayland-scanner private-code $< $@
 
 # Everything the Objectspace session runs (tools/osd-session): after a pull, make session.
-session: all $(B)/osd-shell $(B)/osd-terminal $(B)/osd-iconedit $(B)/osd-textedit $(B)/osd-schemeedit $(B)/osd-compositor icons previews
+session: all $(B)/osd-shell $(B)/osd-terminal $(B)/osd-iconedit $(B)/osd-textedit $(B)/osd-schemeedit $(B)/osd-compositor icons previews $(B)/share/applications/.stamp
 .PHONY: session
+# Objectspace's own programs' desktop entries for a session run from the
+# build tree (its osdd's Programs folder reads them; installed, they are
+# in DATADIR/applications), running the build's programs.
+APPENTRIES := $(wildcard data/io.github.sungsookhim.Objectspace.*.desktop.in)
+$(B)/share/applications/.stamp: $(APPENTRIES)
+	@mkdir -p $(B)/share/applications
+	for f in $(APPENTRIES); do sed -e 's|@BINDIR@|$(abspath $(B))|g' "$$f" > $(B)/share/applications/$$(basename "$$f" .in) || exit 1; done
+	@touch $@
 
 compositor: $(B)/osd-compositor $(TV)/ssd-client $(TV)/x11-client
 # An X11 test client (XWayland).
