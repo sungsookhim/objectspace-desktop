@@ -139,6 +139,7 @@ make visual-baseline && make visual-check   # screenshots in each scheme, compar
 | [docs/v0.9-design.md](docs/v0.9-design.md), [docs/v0.9-plan.md](docs/v0.9-plan.md) | 0.9's design and plan, step by step |
 | [docs/v0.10-design.md](docs/v0.10-design.md), [docs/v0.10-plan.md](docs/v0.10-plan.md) | 0.10's design and plan, step by step |
 | [docs/v0.11-design.md](docs/v0.11-design.md), [docs/v0.11-plan.md](docs/v0.11-plan.md) | 0.11's design and plan, step by step |
+| [docs/v0.12-design.md](docs/v0.12-design.md), [docs/v0.12-plan.md](docs/v0.12-plan.md) | 0.12 in the works: the input method's mode shown, the helper programs in My System, font and document previews |
 | [docs/HISTORY.md](docs/HISTORY.md) | The project's history, its old name, and the old names next to today's |
 | `docs/v0.*-design.md`, `docs/v0.*-plan.md`, `docs/release-notes-*.md` | Each version's design, plan and release notes |
 | [sdk/README.md](sdk/README.md) | Writing plug-ins |

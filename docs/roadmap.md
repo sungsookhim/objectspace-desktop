@@ -72,6 +72,10 @@ The **Scheme Editor** (the owner's, 2026-12-04): a program for making schemes of
 - **Done** (2026-12-04, a0df204; the owner checked it on the VM): the Hangul syllable being composed is shown in Objectspace Terminal (ㄱ, 가, 간 as typed). The toolkit drew again only the cursor's cell, and a syllable is two cells wide. `tests/comp/ime-terminal.sh`.
 - **Title-bar buttons per scheme** (the owner's to-do of 2026-11-30; VERIFIED by the owner 2026-12-04). Five glyph sets, drawn as a sheet and chosen by the owner: **Warp 4** (today's: a dot, a window, an X), **little windows**, **arrows**, **thin lines**, **heavy**. Each scheme has **Title-bar buttons** on its Sizes page, beside its frame style; the button round the glyph stays the frame style's (a beveled square, a round one in the Pipes). The defaults, the owner's: Classic and Dark Warp 4, High contrast heavy, Modern thin lines. Existing High contrast and Modern schemes get theirs once at the first start after the upgrade, and a choice made after that is kept. Other programs' frames (drawn by the compositor) follow. `tests/comp/title-buttons.sh`.
 
+## Version 0.12 (in progress)
+
+Started 2026-12-06 ([v0.12-design.md](v0.12-design.md), [v0.12-plan.md](v0.12-plan.md)), the owner's four parts: the input method's own mode shown (ibus-hangul's Hangul or English: TheBar's button, and a tag at the text when it changes), the Text Editor and the Icon Editor in My System beside Command Prompt, preview plug-ins for fonts and documents' pages (PDF), and three small fixes (sort by size, a notebook's Dialogs font, free rows' height).
+
 ## Open and deferred work
 
 Still open after 0.11 (updated 2026-12-05), by area; the version each goes into is in **Proposed order** below. Smaller known problems are in [open-issues.md](open-issues.md). **D** marks something the owner deferred; **?** a choice still to make.
@@ -80,8 +84,7 @@ Still open after 0.11 (updated 2026-12-05), by area; the version each goes into 
 
 ### Choices for the owner
 
-- **?** **The next version:** a 0.12 (for example: more preview plug-ins, the small items below) or straight to 1.0.
-- **?** **Objectspace's own programs in My System:** Text Editor, Icon Editor (and the Scheme Editor) as program objects beside Command Prompt; today they are in the Programs folder (and the Scheme Editor in System Setup).
+- **?** **Run** (the owner's, 2026-12-06; to think over): in TheBar's Desktop menu (Super), above Lockup and Log off: typing shows a cascading list of programs whose names hold what is typed (executables on the PATH, desktop entries' names and descriptions, program objects); a click on **Run** opens a small Run dialog, as Windows' Win+R. Waits because typing in a menu would break the menus' consistency (a menu's letters choose its items).
 - **?** **Hatching an open object whose notebook opens:** now it keeps its open icon, unhatched.
 
 ### Icons
@@ -92,19 +95,19 @@ Still open after 0.11 (updated 2026-12-05), by area; the version each goes into 
 
 ### Folder windows
 
-- **Sort by size:** folders and shadows sort by their own stored size (folders first would be tidier).
+- **Sort by size** (0.12): folders and shadows sort by their own stored size (folders first would be tidier).
 - **Big folders:** a batch of changes costs time in proportion to the folder; the selection survives a change by name only up to 256 items.
 
 ### Objects and programs
 
 - **Programs that hand the file to a running instance** (most GNOME apps, Firefox, Ptyxis) show it in use only for a moment, and do not join a work area's group.
-- **More preview plug-ins:** fonts, documents' pages, 3D models (sound and video are there since 0.9).
+- **More preview plug-ins:** fonts and documents' pages in 0.12; 3D models and Office documents later (sound and video are there since 0.9).
 
 ### Palettes and fonts
 
 - Other programs' title bars take only the font for all title bars, not a folder's (by design: they are not folders).
-- A notebook open while the Dialogs font changes keeps its size until opened again.
-- Free rows keep a two-line title's room (rows of one-line titles could be shorter).
+- A notebook open while the Dialogs font changes keeps its size until opened again (0.12).
+- Free rows keep a two-line title's room (rows of one-line titles could be shorter) (0.12).
 
 ### Windows, session and the compositor
 
@@ -365,4 +368,5 @@ A to do, after 0.2 (with network file systems below).
    - **To-do (the owner's, 2026-12-02):** TheBar's tray icons: under the pointer, a box over the icon like the one over the Desktop button and the tray's name button.
 9. **0.10 Remote, input and the Shredder** (released 2026-12-04; started 2026-12-03, [v0.10-design.md](v0.10-design.md), [v0.10-plan.md](v0.10-plan.md)): the session shared by VNC; TheBar's tray icons' box; input sources per window, the candidate window at the text; the Shredder.
 10. **0.11 The Scheme Editor** (released 2026-12-05; started 2026-12-04, [v0.11-design.md](v0.11-design.md), [v0.11-plan.md](v0.11-plan.md)): schemes of one's own from three colours, a live preview, contrast warnings, `.osdscheme` files; title-bar buttons per scheme.
-11. **1.0 Release:** accessibility beyond focus (exposed contents, the Action interface, tried with Orca); input methods (the candidate window at the text, composing kept across focus, bidirectional text); a first-run tour; the deferred tests; COPR and publishing beyond Fedora; plug-ins proven by a third-party one.
+11. **0.12 Input modes, helper programs, previews** (started 2026-12-06, [v0.12-design.md](v0.12-design.md), [v0.12-plan.md](v0.12-plan.md)): the input method's own mode shown; the Text Editor and the Icon Editor in My System; font and document previews; sort by size and two font fixes.
+12. **1.0 Release:** accessibility beyond focus (exposed contents, the Action interface, tried with Orca); input methods (the candidate window at the text, composing kept across focus, bidirectional text); a first-run tour; the deferred tests; COPR and publishing beyond Fedora; plug-ins proven by a third-party one.
