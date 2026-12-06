@@ -513,7 +513,8 @@ const char *thebar_keyboard_label(void) { return wc.key_label; }
 void thebar_input_mode(const char *sym, const char *label)
 {
     if (!sym[0] || !wc.mode_sym[0]) {   /* (another engine, or none: its halves anew) */
-        snprintf(wc.mode_native, sizeof wc.mode_native, "%s", wc.key_label);
+        /* (the engine's own script's half: its label (한), till its mode says) */
+        snprintf(wc.mode_native, sizeof wc.mode_native, "%s", latin_sym(wc.key_label) ? "-" : wc.key_label);
         snprintf(wc.mode_latin, sizeof wc.mode_latin, "EN");
     }
     snprintf(wc.mode_sym, sizeof wc.mode_sym, "%s", sym);

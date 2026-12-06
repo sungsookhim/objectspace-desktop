@@ -81,7 +81,7 @@ static void properties_heard(sd_bus_message *m, bool all)
     char key[64], label[128], sym[32];
     if (!all) {   /* UpdateProperty: one */
         if (read_ibus_prop(m, key, sizeof key, label, sizeof label, sym, sizeof sym) && !strcmp(key, "InputMode"))
-            comp_im_mode(sym, label);
+            comp_im_mode(sym, label, true);
         return;
     }
     /* RegisterProperties: the engine's list (a new engine, or another input context) */
@@ -91,8 +91,8 @@ static void properties_heard(sd_bus_message *m, bool all)
         while (!found && read_ibus_prop(m, key, sizeof key, label, sizeof label, sym, sizeof sym))
             if (!strcmp(key, "InputMode")) found = true;
     }
-    if (found) comp_im_mode(sym, label);
-    else comp_im_mode("", "");
+    if (found) comp_im_mode(sym, label, false);
+    else comp_im_mode("", "", false);
 }
 
 /* Every message comes here first: the panel's calls are read, and every

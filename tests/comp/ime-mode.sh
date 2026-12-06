@@ -43,7 +43,8 @@ fails=0
 check() { if eval "$2"; then echo "ok   $1"; else echo "FAIL $1"; fails=$((fails + 1)); fi; }
 modes=$(grep -o "the engine's mode: '[^']*'" "$S/out.txt" | sed "s/.*: //" | tr -d "'" | tr '\n' ' ')
 echo "modes: $modes"
-check "the engine's mode heard: 한, then EN, 한, EN" "echo '$modes' | grep -q '한 EN 한 EN'"
+# (its first, 한, told when the engine was chosen: not heard where IBus was up before the compositor reached it)
+check "the engine's mode heard: (한,) then EN, 한, EN" "echo '$modes' | grep -qE '^(한 )?EN 한 EN \$'"
 check "TheBar told: its halves 한 | EN, the mode in use" "grep -q \"TheBar: the mode 'EN' (한 | EN)\" '$T/shell.log' && grep -q \"TheBar: the mode '한' (한 | EN)\" '$T/shell.log'"
 check "a tag at each change while on (EN, 한), none when the engine was chosen" "[ \$(grep -c \"mode's tag .* at\" '$S/out.txt') = 2 ] && grep \"mode's tag\" '$S/out.txt' | head -1 | grep -q 'tag EN'"
 # the tag: just below the text (the text's rectangle last heard before it)
@@ -59,7 +60,7 @@ if [ $# = 2 ]; then
     echo "the tag's pixel: $t1 shown, $t2 after its time"
 fi
 check "... in the tooltip's colours (ffffe0), gone after its time" "[ '$t1' = ffffe0 ] && [ '$t2' != ffffe0 ]"
-check "the Keyboard page's tag off (after the second): the mode still changes, no third tag" "grep -A3 \"mode's tag 한 at\" '$S/out.txt' | grep -q \"mode's tag off\" && [ \$(grep -c \"mode's tag [^o].* at\" '$S/out.txt') = 2 ] && echo '$modes' | grep -q 'EN 한 EN'"
+check "the Keyboard page's tag off (after the second): the mode still changes, no third tag" "grep -A3 \"mode's tag 한 at\" '$S/out.txt' | grep -q \"mode's tag off\" && [ \$(grep -c \"mode's tag [^o].* at\" '$S/out.txt') = 2 ] && echo '$modes' | grep -q 'EN 한 EN \$'"
 check "no sanitizer errors" "! grep -qE 'ERROR: AddressSanitizer|runtime error' '$T/shell.log' '$T/comp.log' 2> /dev/null"
 echo "$fails failed ($S, logs: $T)"
 [ $fails = 0 ]

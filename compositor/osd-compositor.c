@@ -1943,10 +1943,13 @@ static void imtag_show(const char *sym)
             (int)x, (int)y, at.x, at.y, at.width, at.height);
 }
 
-void comp_im_mode(const char *sym, const char *label)
+void comp_im_mode(const char *sym, const char *label, bool changed)
 {
     if (!strcmp(sym, imtag.sym)) return;
-    bool toggled = imtag.sym[0] && sym[0];   /* (from one mode to another: not an engine with modes chosen or left) */
+    /* (a change: the engine's (its mode switched; heard even if its first
+     * was missed, IBus up before this), or one window's mode after
+     * another's; not an engine with modes chosen or left) */
+    bool toggled = sym[0] && (changed || imtag.sym[0]);
     snprintf(imtag.sym, sizeof imtag.sym, "%s", sym);
     fprintf(stderr, "osd-compositor: %.1f IBus: the engine's mode: '%s' (%s)\n", comp_uptime(), sym, label);
     desktop_input_mode(sym, label);
