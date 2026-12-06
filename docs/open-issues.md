@@ -118,7 +118,8 @@ G2's planned items are all built. What remains are the issues above.
 ## Input methods and text (G4)
 
 - Tried with ibus-hangul in a real session (0.10, the owner's, Hanja included); the headless tests use a fake engine of their own (`tests/ibus/fake-engine.py`). Not yet tried with ibus-anthy or other engines.
-- Candidate lists need IBus's panel (`ibus-panel`), which the RPM does not pull in (the owner's: the user's choice); without it they are not shown.
+- Candidate lists need IBus's panel (`ibus-panel`), which the RPM does not pull in (the owner's: the user's choice); without it they are not shown. So does the engine's own mode (0.12: TheBar's two halves and the tag at the text): IBus tells an engine's properties to its panel only.
+- The mode's halves are switched by the engine's keys (ibus-hangul's Hangul key or Shift+Space); a click on TheBar's button still goes to the next input source.
 - Text is laid out left to right: right-to-left scripts are shaped within a run, but there is no bidirectional reordering of mixed text, and the caret moves by bytes in visual order.
 - The input method's text being composed is dropped (not committed) when focus moves to another field.
 

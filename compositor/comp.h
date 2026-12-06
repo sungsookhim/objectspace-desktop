@@ -198,6 +198,8 @@ void imwatch_start(void);                 /* (0.10) where the text is, for IBus'
 bool imwatch_text(struct wlr_box *out);   /* the text's rectangle on the screen; false: none known */
 bool imwatch_logging(void);               /* (OSD_DEBUG_IM, and the tests) */
 void comp_im_text_moved(void);            /* the text moved: IBus's candidate window follows */
+void comp_im_mode(const char *sym, const char *label);   /* (0.12) the engine's own mode ("" none): TheBar, the tag at the text */
+void comp_im_mode_tag(bool on);           /* (0.12) the tag at the text when the mode changes (the System's Keyboard page) */
 struct toplevel *comp_keyboard_window(void);   /* the window that has the keyboard, or NULL */
 void keymap_per_window(bool on); /* (0.10) each window its own input source (GNOME's per-window) */
 void keymap_focus(struct toplevel *to);   /* the keyboard moves to it: the last one's source kept, its own back */
@@ -229,6 +231,7 @@ void desktop_window(struct toplevel *t, const char *change);   /* "add", "change
 void desktop_event(struct toplevel *t, const char *name);     /* window.open, .close, ... */
 bool desktop_key(const char *what);                 /* "window-list" (Ctrl+Esc) */
 void desktop_input_source(int index, int count, bool ibus, const char *name);   /* I line */
+void desktop_input_mode(const char *sym, const char *label);   /* J line (0.12) */
 void desktop_stop(void);
 
 #endif

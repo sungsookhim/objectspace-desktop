@@ -1883,6 +1883,85 @@ void comp_im_text_moved(void)
         if (t->kind == KIND_IM && t->mapped) place_im(t);
 }
 
+/* (0.12) The input method's own mode (ibus-hangul's 한 or EN): told to
+ * TheBar; when it changes from one mode to another, a tag with the new
+ * mode's symbol just below the text, in the tooltip's colours, for a
+ * second. It takes no input (a scene buffer, not a window). */
+static struct {
+    char sym[32];
+    bool off;                      /* the System's Keyboard page: no tag */
+    struct wlr_scene_buffer *buf;
+    struct wl_event_source *timer;
+} imtag;
+
+static int imtag_hide(void *data)
+{
+    (void)data;
+    if (imtag.buf) wlr_scene_node_set_enabled(&imtag.buf->node, false);
+    return 0;
+}
+
+static void imtag_show(const char *sym)
+{
+    struct wlr_box at;
+    if (!imwatch_text(&at)) return;   /* (where the text is not known: TheBar only) */
+    ui_font f = UI_FONT_REGULAR;
+    double w = ceil(ui_text_width(f, sym)) + 14, h = ceil(ui_font_line_h(f)) + 8;
+    double x = at.x, y = at.y + at.height + 3;
+    struct wlr_box lb;
+    wlr_output_layout_get_box(server.output_layout, NULL, &lb);
+    if (y + h > lb.y + lb.height) y = at.y - h - 3;   /* (near the screen's bottom: above the text) */
+    if (x + w > lb.x + lb.width) x = lb.x + lb.width - w;
+    if (!imtag.buf) {
+        imtag.buf = wlr_scene_buffer_create(server.layer_drag, NULL);
+        imtag.timer = wl_event_loop_add_timer(server.loop, imtag_hide, NULL);
+    }
+    double sc = comp_scale_at(x + w / 2, y + h / 2);
+    cairo_surface_t *s = cairo_image_surface_create(CAIRO_FORMAT_ARGB32, (int)ceil(w * sc), (int)ceil(h * sc));
+    cairo_t *cr = cairo_create(s);
+    cairo_scale(cr, sc, sc);
+    ui_set_color(cr, ui_scheme_now.tooltip_bg);
+    cairo_paint(cr);
+    ui_set_color(cr, ui_scheme_now.tooltip_text);
+    cairo_set_line_width(cr, 1);
+    cairo_rectangle(cr, 0.5, 0.5, w - 1, h - 1);
+    cairo_stroke(cr);
+    ui_text_draw(cr, f, 7, (h + ui_font_ascent(f)) / 2 - 1, sym, w);
+    cairo_destroy(cr);
+    cairo_surface_flush(s);
+    struct cairo_buffer *cb = calloc(1, sizeof *cb);
+    wlr_buffer_init(&cb->base, &cairo_buffer_impl, cairo_image_surface_get_width(s), cairo_image_surface_get_height(s));
+    cb->surface = s;
+    wlr_scene_buffer_set_buffer(imtag.buf, &cb->base);
+    wlr_scene_buffer_set_dest_size(imtag.buf, (int)w, (int)h);
+    wlr_buffer_drop(&cb->base);
+    wlr_scene_node_set_position(&imtag.buf->node, (int)x, (int)y);
+    wlr_scene_node_raise_to_top(&imtag.buf->node);
+    wlr_scene_node_set_enabled(&imtag.buf->node, true);
+    wl_event_source_timer_update(imtag.timer, getenv("OSD_IMTAG_MS") ? atoi(getenv("OSD_IMTAG_MS")) : 1000);
+    fprintf(stderr, "osd-compositor: %.1f IBus: the mode's tag %s at %d,%d (the text at %d,%d %dx%d)\n", comp_uptime(), sym,
+            (int)x, (int)y, at.x, at.y, at.width, at.height);
+}
+
+void comp_im_mode(const char *sym, const char *label)
+{
+    if (!strcmp(sym, imtag.sym)) return;
+    bool toggled = imtag.sym[0] && sym[0];   /* (from one mode to another: not an engine with modes chosen or left) */
+    snprintf(imtag.sym, sizeof imtag.sym, "%s", sym);
+    fprintf(stderr, "osd-compositor: %.1f IBus: the engine's mode: '%s' (%s)\n", comp_uptime(), sym, label);
+    desktop_input_mode(sym, label);
+    if (toggled && !imtag.off) imtag_show(sym);
+    else if (!sym[0]) imtag_hide(NULL);
+}
+
+void comp_im_mode_tag(bool on)
+{
+    if (imtag.off == !on) return;
+    imtag.off = !on;
+    if (!on) imtag_hide(NULL);
+    fprintf(stderr, "osd-compositor: %.1f IBus: the mode's tag %s\n", comp_uptime(), on ? "on" : "off");
+}
+
 struct toplevel *comp_keyboard_window(void)
 {
     struct wlr_surface *f = server.seat->keyboard_state.focused_surface;

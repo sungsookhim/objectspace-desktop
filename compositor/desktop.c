@@ -13,6 +13,7 @@
  *         TAB <focused> TAB <icon PNG> TAB <maximized>
  *     K TAB window-list
  *     I TAB <index> TAB <count> TAB xkb|ibus TAB <name>   the input source now
+ *     J TAB <symbol> TAB <label>   the input method's own mode (0.12; "" none)
  *     S TAB <x,y,w,h> ...   the screens' usable areas in the desktop's window, the primary first
  *     X TAB <scale> TAB <GDK_SCALE>   the scale X11 programs draw at (xscale.c); GDK_SCALE for programs (0: none)
  * and reads commands from its standard output, one a line:
@@ -21,6 +22,7 @@
  *     keyboard TAB next|prev|<index>   panel TAB top|bottom (TheBar's edge)
  *     x11-scale TAB on|off   X11 programs drawn at the screens' scale (sharp)
  *     input-per-window TAB on|off   each window its own input source (0.10)
+ *     input-mode-tag TAB on|off   the mode's tag at the text when it changes (0.12)
  * If it ends, it is started again after a delay that grows while it
  * keeps failing (from a second up to half a minute).
  *
@@ -423,6 +425,15 @@ void desktop_input_source(int index, int count, bool ibus, const char *name)
     send_line(line);
 }
 
+void desktop_input_mode(const char *sym, const char *label)
+{
+    if (d.in_fd < 0) return;
+    char line[256];
+    snprintf(line, sizeof line, "J\t%s\t%s\n", sym, label);
+    for (char *c = line + 2; *c && c[1]; c++) if (*c == '\n') *c = ' ';
+    send_line(line);
+}
+
 /* ------------------------------------------------------------ commands */
 
 static struct toplevel *by_id(const char *id)
@@ -470,6 +481,7 @@ static void command(char *line)
         else share_stop();
         return;
     }
+    if (!strcmp(line, "input-mode-tag")) { comp_im_mode_tag(strcmp(arg, "off") != 0); return; }   /* the System's Keyboard page (0.12) */
     if (!strcmp(line, "input-per-window")) { keymap_per_window(strcmp(arg, "off") != 0); return; }   /* the System's Keyboard page (0.10) */
     if (!strcmp(line, "x11-scale")) { xscale_set_enabled(strcmp(arg, "off") != 0); return; }   /* the System's "Scale X11 programs themselves" */
     if (!strcmp(line, "cursor-theme")) { comp_cursor_theme(arg); return; }   /* the System's pointers: "Objectspace", "" the system's */

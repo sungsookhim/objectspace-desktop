@@ -184,6 +184,8 @@ static void apply_setup_object(const char *cls, const cv *settings)
                 winlist_ext("input-per-window", each ? "on" : "off");
                 gnome_set_bool("org.gnome.desktop.input-sources", "per-window", each);
             }
+            else if (!strcmp(key, "input_mode_tag") && shell_desktop)   /* (0.12: the compositor's) */
+                winlist_ext("input-mode-tag", strcmp(val, "0") ? "on" : "off");
             else if (!strcmp(key, "restore_windows")) restore_windows = !strcmp(val, "1");
             else if (!strcmp(key, "keyring")) net_keyring = strcmp(val, "0") != 0;
             else if (!strcmp(key, "x11_scale")) winlist_ext("x11-scale", strcmp(val, "0") ? "on" : "off");   /* (the compositor's; xscale.c) */

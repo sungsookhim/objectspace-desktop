@@ -12,6 +12,10 @@
  * (a match rule with eavesdrop, as dbus-monitor's): the calls still go to
  * the panel, and are never answered from here.
  *
+ * (0.12) It hears the engine's properties too (RegisterProperties,
+ * UpdateProperty): an engine's own mode, its "InputMode" property's
+ * symbol (ibus-hangul: 한 or EN), for TheBar and the tag at the text.
+ *
  * IBus starts after the compositor (the session starts it, or a program
  * does): until it is there, and again when it goes, a look every 2
  * seconds for its address.
@@ -44,6 +48,53 @@ static void disconnect(void)
     if (iw.timer) wl_event_source_timer_update(iw.timer, 2000);   /* look for it again */
 }
 
+/* An IBusText (in a variant, read at it): its text. */
+static bool read_ibus_text(sd_bus_message *m, char *out, size_t n)
+{
+    const char *t = NULL;
+    out[0] = 0;
+    if (sd_bus_message_enter_container(m, 'v', "(sa{sv}sv)") <= 0) return false;
+    bool ok = sd_bus_message_enter_container(m, 'r', "sa{sv}sv") > 0
+              && sd_bus_message_skip(m, "sa{sv}") >= 0 && sd_bus_message_read(m, "s", &t) >= 0
+              && sd_bus_message_skip(m, "v") >= 0 && sd_bus_message_exit_container(m) >= 0;
+    if (ok && t) snprintf(out, n, "%s", t);
+    return sd_bus_message_exit_container(m) >= 0 && ok;
+}
+
+/* An IBusProperty (in a variant, read at it): its key, label and symbol. */
+static bool read_ibus_prop(sd_bus_message *m, char *key, size_t kn, char *label, size_t ln, char *sym, size_t sn)
+{
+    const char *k = NULL;
+    if (sd_bus_message_enter_container(m, 'v', "(sa{sv}suvsvbbuvv)") <= 0) return false;
+    bool ok = sd_bus_message_enter_container(m, 'r', "sa{sv}suvsvbbuvv") > 0
+              && sd_bus_message_skip(m, "sa{sv}") >= 0 && sd_bus_message_read(m, "s", &k) >= 0
+              && sd_bus_message_skip(m, "u") >= 0 && read_ibus_text(m, label, ln)
+              && sd_bus_message_skip(m, "svbbuv") >= 0 && read_ibus_text(m, sym, sn)
+              && sd_bus_message_exit_container(m) >= 0;
+    snprintf(key, kn, "%s", ok && k ? k : "");
+    return sd_bus_message_exit_container(m) >= 0 && ok;
+}
+
+/* The engine's mode: its InputMode property's symbol and label ("" none). */
+static void properties_heard(sd_bus_message *m, bool all)
+{
+    char key[64], label[128], sym[32];
+    if (!all) {   /* UpdateProperty: one */
+        if (read_ibus_prop(m, key, sizeof key, label, sizeof label, sym, sizeof sym) && !strcmp(key, "InputMode"))
+            comp_im_mode(sym, label);
+        return;
+    }
+    /* RegisterProperties: the engine's list (a new engine, or another input context) */
+    bool found = false;
+    if (sd_bus_message_enter_container(m, 'v', "(sa{sv}av)") > 0 && sd_bus_message_enter_container(m, 'r', "sa{sv}av") > 0
+        && sd_bus_message_skip(m, "sa{sv}") >= 0 && sd_bus_message_enter_container(m, 'a', "v") > 0) {
+        while (!found && read_ibus_prop(m, key, sizeof key, label, sizeof label, sym, sizeof sym))
+            if (!strcmp(key, "InputMode")) found = true;
+    }
+    if (found) comp_im_mode(sym, label);
+    else comp_im_mode("", "");
+}
+
 /* Every message comes here first: the panel's calls are read, and every
  * call not to us is taken here, so sd-bus never answers it. */
 static int on_message(sd_bus_message *m, void *data, sd_bus_error *err)
@@ -53,7 +104,10 @@ static int on_message(sd_bus_message *m, void *data, sd_bus_error *err)
     sd_bus_message_get_type(m, &type);
     if (type != SD_BUS_MESSAGE_METHOD_CALL) return 0;
     const char *ifc = sd_bus_message_get_interface(m), *member = sd_bus_message_get_member(m);
-    if (ifc && member && !strcmp(ifc, "org.freedesktop.IBus.Panel")) {
+    if (ifc && member && !strcmp(ifc, "org.freedesktop.IBus.Panel")
+        && (!strcmp(member, "RegisterProperties") || !strcmp(member, "UpdateProperty"))) {
+        properties_heard(m, member[0] == 'R');
+    } else if (ifc && member && !strcmp(ifc, "org.freedesktop.IBus.Panel")) {
         bool rel = !strcmp(member, "SetCursorLocationRelative");
         int32_t x, y, w, h;
         if ((rel || !strcmp(member, "SetCursorLocation")) && sd_bus_message_read(m, "iiii", &x, &y, &w, &h) >= 0) {
@@ -109,6 +163,8 @@ static bool try_connect(void)
     static const char *const rules[] = {
         "eavesdrop=true,type='method_call',interface='org.freedesktop.IBus.Panel',member='SetCursorLocation'",
         "eavesdrop=true,type='method_call',interface='org.freedesktop.IBus.Panel',member='SetCursorLocationRelative'",
+        "eavesdrop=true,type='method_call',interface='org.freedesktop.IBus.Panel',member='RegisterProperties'",
+        "eavesdrop=true,type='method_call',interface='org.freedesktop.IBus.Panel',member='UpdateProperty'",
     };
     for (size_t i = 0; i < sizeof rules / sizeof *rules; i++)
         if ((r = sd_bus_call_method(iw.bus, "org.freedesktop.DBus", "/org/freedesktop/DBus", "org.freedesktop.DBus", "AddMatch",

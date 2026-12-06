@@ -48,6 +48,10 @@ void thebar_source_label(bool ibus, const char *name, char *out, size_t n);
 bool thebar_press(const char *part);
 size_t thebar_menu_labels(char *out, size_t n);
 const char *thebar_keyboard_label(void);
+/* (0.12) The input method's own mode (the compositor's J line): its symbol
+ * ("" none) and label; the button shows the engine's two modes. */
+void thebar_input_mode(const char *sym, const char *label);
+const char *thebar_input_mode_now(void);
 const char *thebar_clock_text(void);
 /* A part's place on the bar; false when it is not shown. */
 bool thebar_part_rect(const char *part, double *x, double *y, double *w, double *h);

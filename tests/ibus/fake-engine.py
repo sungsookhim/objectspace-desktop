@@ -5,7 +5,10 @@
 (the preedit "h") and shows three candidates, as Hangul's Hanja list does;
 1, 2 or 3 (or Return: the first) commits one; Escape cancels; other keys
 pass. "g" composes a Hangul syllable, two cells wide in a terminal (the
-preedit "가", no candidates); Return commits it, Escape cancels. Run by ibus-daemon through tests/ibus/osd-fake.xml (made by the
+preedit "가", no candidates); Return commits it, Escape cancels. (0.12) It has a mode, as ibus-hangul's: the
+property InputMode, its symbol 한 (or EN after "m"; "m" again: 한), told
+at focus in (RegisterProperties) and when it changes (UpdateProperty).
+Run by ibus-daemon through tests/ibus/osd-fake.xml (made by the
 test, IBUS_COMPONENT_PATH) with --ibus."""
 import sys
 
@@ -26,6 +29,19 @@ class FakeEngine(IBus.Engine):
         self.table = IBus.LookupTable.new(9, 0, True, True)
         for c in CANDIDATES:
             self.table.append_candidate(IBus.Text.new_from_string(c))
+        self.hangul = True
+        self.mode = self.mode_prop()
+        self.props = IBus.PropList()
+        self.props.append(self.mode)
+
+    def mode_prop(self):
+        sym, label = ("한", "Hangul") if self.hangul else ("EN", "English")
+        return IBus.Property(key="InputMode", prop_type=IBus.PropType.NORMAL, label=IBus.Text.new_from_string(label),
+                             symbol=IBus.Text.new_from_string(sym), tooltip=IBus.Text.new_from_string("Switch the mode"),
+                             sensitive=True, visible=True, state=IBus.PropState.UNCHECKED)
+
+    def do_focus_in(self):
+        self.register_properties(self.props)
 
     def show(self):
         self.update_preedit_text(IBus.Text.new_from_string("h"), 1, True)
@@ -42,6 +58,13 @@ class FakeEngine(IBus.Engine):
         if state & IBus.ModifierType.RELEASE_MASK:
             return False
         if not self.composing:
+            if keyval == IBus.KEY_m and not state & (IBus.ModifierType.CONTROL_MASK | IBus.ModifierType.MOD1_MASK):
+                self.hangul = not self.hangul
+                self.mode.set_symbol(IBus.Text.new_from_string("한" if self.hangul else "EN"))
+                self.mode.set_label(IBus.Text.new_from_string("Hangul" if self.hangul else "English"))
+                self.update_property(self.mode)
+                print("fake-engine: mode %s" % ("한" if self.hangul else "EN"), file=sys.stderr, flush=True)
+                return True
             if keyval == IBus.KEY_h and not state & (IBus.ModifierType.CONTROL_MASK | IBus.ModifierType.MOD1_MASK):
                 self.composing = True
                 self.show()

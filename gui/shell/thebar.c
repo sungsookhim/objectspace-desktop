@@ -62,6 +62,10 @@ static struct {
     /* keyboard */
     char key_label[16];
     int key_index, key_count;
+    /* (0.12) the engine's own mode (ibus-hangul's 한 or EN): its symbol and
+     * label; the last native one (its script's: 한, あ) and Latin one (EN, A)
+     * seen, the button's two halves */
+    char mode_sym[32], mode_label[128], mode_native[32], mode_latin[32];
     /* clock: 0 24 hours, 1 12 hours, 2 off */
     char clock[64];
     int clock_mode;
@@ -157,6 +161,16 @@ static void glyph_logoff(cairo_t *cr)
     cairo_fill(cr);
 }
 
+/* (0.12) A mode's symbol in Latin letters (EN, A): the engine's Latin mode. */
+static bool latin_sym(const char *s)
+{
+    for (; *s; s++) if ((unsigned char)*s >= 0x80) return false;
+    return true;
+}
+
+/* (0.12) An engine with modes: the button in two parts. */
+static bool two_part(void) { return wc.mode_sym[0] != 0; }   /* (only an IBus engine with modes has one: a layout chosen clears it) */
+
 static ui_rect part_rect(int p)
 {
     double h = wc.h - 2 * PAD;
@@ -179,7 +193,7 @@ static ui_rect part_rect(int p)
     for (size_t i = 0; i < sizeof order / sizeof *order; i++) {
         int q = order[i];
         if (!part_shown(q)) { if (q == p) return (ui_rect){ 0, 0, 0, 0 }; continue; }
-        double w = q == P_CLOCK ? clock_w() : q == P_KEYBOARD ? KEY_W : q == P_MESSAGES ? msg_w()
+        double w = q == P_CLOCK ? clock_w() : q == P_KEYBOARD ? (two_part() ? 2 * KEY_W : KEY_W) : q == P_MESSAGES ? msg_w()
                  : q == P_TRAY ? (double)tray_count() * tray_cell() + 4 : NMETERS * (METER_W + 3) + 7;
         x -= w;
         if (q == p) return (ui_rect){ x, PAD, w, h };
@@ -375,6 +389,20 @@ static void wc_draw_in(ui_surface *s, cairo_t *cr, ui_rect clip)
                 cairo_rectangle(cr, r.x + 1 + (double)wc.drop_at * c, r.y + 2, 2, r.h - 4);
                 cairo_fill(cr);
             }
+        } else if (p == P_KEYBOARD && two_part()) {
+            /* (0.12, the owner's A3) the engine's own and its other mode, the
+             * one in use pressed in, its text bold */
+            bool native = !latin_sym(wc.mode_sym);
+            const char *t[2] = { wc.mode_native, wc.mode_latin };
+            for (int i = 0; i < 2; i++) {
+                ui_rect h = { r.x + i * r.w / 2, r.y, r.w / 2, r.h };
+                bool on = (i == 0) == native;
+                text_well(cr, h, on);
+                ui_font f = on ? wc_bold : wc_font;
+                double tw = ui_text_width(f, t[i]), o = on ? 1 : 0;
+                ui_set_color(cr, ui_scheme_now.text);
+                ui_text_draw(cr, f, h.x + (h.w - tw) / 2 + o, h.y + (h.h + ui_font_ascent(wc_font)) / 2 - 1 + o, t[i], h.w);
+            }
         } else if (p == P_KEYBOARD) {
             text_well(cr, r, down);
             centred_text(cr, r, wc.key_label[0] ? wc.key_label : "--", d);
@@ -475,11 +503,30 @@ void thebar_input_source(int index, int count, bool ibus, const char *name)
 {
     wc.key_index = index;
     wc.key_count = count;
+    if (!ibus) wc.mode_sym[0] = 0;   /* (a layout: no engine's mode) */
     thebar_source_label(ibus, name, wc.key_label, sizeof wc.key_label);
     damage();
 }
 
 const char *thebar_keyboard_label(void) { return wc.key_label; }
+
+void thebar_input_mode(const char *sym, const char *label)
+{
+    if (!sym[0] || !wc.mode_sym[0]) {   /* (another engine, or none: its halves anew) */
+        snprintf(wc.mode_native, sizeof wc.mode_native, "%s", wc.key_label);
+        snprintf(wc.mode_latin, sizeof wc.mode_latin, "EN");
+    }
+    snprintf(wc.mode_sym, sizeof wc.mode_sym, "%s", sym);
+    snprintf(wc.mode_label, sizeof wc.mode_label, "%s", label);
+    if (sym[0]) {
+        if (latin_sym(sym)) snprintf(wc.mode_latin, sizeof wc.mode_latin, "%s", sym);
+        else snprintf(wc.mode_native, sizeof wc.mode_native, "%s", sym);
+    }
+    if (getenv("OSD_DEBUG_IM")) fprintf(stderr, "osd-shell: TheBar: the mode '%s' (%s | %s)\n", sym, wc.mode_native, wc.mode_latin);
+    damage();
+}
+
+const char *thebar_input_mode_now(void) { return wc.mode_sym; }
 
 /* ------------------------------------------------------- clock, meters */
 
@@ -824,7 +871,10 @@ static void part_tip(int p, double x, char *out, size_t n)
                  wc.meter[2] * 100, wc.meter[3] * 100);
         break;
     case P_MESSAGES: snprintf(out, n, wc.unread ? "Messages: %zu unread" : "Messages", wc.unread); break;
-    case P_KEYBOARD: snprintf(out, n, "Input source: %s (click: the next)", wc.key_label); break;
+    case P_KEYBOARD:
+        if (two_part()) snprintf(out, n, "Input source: %s, in its %s mode (click: the next source)", wc.key_label, wc.mode_label[0] ? wc.mode_label : wc.mode_sym);
+        else snprintf(out, n, "Input source: %s (click: the next)", wc.key_label);
+        break;
     case P_CLOCK: {
         time_t t = time(NULL);
         struct tm tm;
