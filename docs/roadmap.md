@@ -140,7 +140,7 @@ Still open after 0.11 (updated 2026-12-05), by area; the version each goes into 
 
 ### Packaging (1.0)
 
-- A COPR repository, so `dnf upgrade` finds new versions (skipped so far, the owner's choice); publishing beyond Fedora.
+- Publishing beyond Fedora. (Done 2026-12-06: the COPR repository [calmssea/objectspace](https://copr.fedorainfracloud.org/coprs/calmssea/objectspace/), releases only, Fedora 45 x86_64 and aarch64, 0.11.0 the first build.)
 - A first-run tour.
 
 ## Objectives for 0.2 (the owner's, 2026-11-21; done)

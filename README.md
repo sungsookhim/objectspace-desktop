@@ -64,11 +64,14 @@ Version **0.11** is the current version (0.5 was the first public one). It runs 
 
 ## Installing
 
-On Fedora 45, download the RPMs from the [latest release](https://github.com/sungsookhim/objectspace-desktop/releases/latest), then:
+On Fedora 45, from the [COPR repository](https://copr.fedorainfracloud.org/coprs/calmssea/objectspace/) (x86_64, and aarch64 as experimental), so that `dnf upgrade` brings new versions:
 
 ```
-sudo dnf install ./objectspace-*.rpm
+sudo dnf copr enable calmssea/objectspace
+sudo dnf install objectspace objectspace-gnome-shell-extension
 ```
+
+Or download the RPMs from the [latest release](https://github.com/sungsookhim/objectspace-desktop/releases/latest), then `sudo dnf install ./objectspace-*.rpm` (these are not upgraded by dnf). Add `objectspace-devel` to write plug-ins.
 
 Reboot (the login screen reads its list of sessions at start), then choose **Objectspace** on the login screen. Or, to have the desktop inside GNOME, log in to GNOME and run `gnome-extensions enable objectspace@sungsookhim.github.io`, then log out and in.
 
