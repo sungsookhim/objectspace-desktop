@@ -34,6 +34,11 @@ bool preview_picture(struct folder *f, cairo_t *cr, ui_rect pic, ui_rect *drawn)
 void preview_bar(struct folder *f, cairo_t *cr, ui_rect bar);
 /* What the plug-in said of its length ("3:15, 1920 x 1080"), or NULL. */
 const char *preview_length(struct folder *f);
+/* (0.12) Room for its bar: not for one still page (a font). */
+bool preview_has_bar(struct folder *f);
+/* (0.12) Its other facts for the details ("font", "glyphs"...): the keys
+ * and values, max at most; how many. */
+int preview_facts(struct folder *f, const char *keys[], const char *values[], int max);
 /* A click on its picture, its button or its position bar. */
 bool preview_pointer(struct folder *f, const ui_pointer_event *e);
 /* Space: play or pause (not while a name is typed or edited). */

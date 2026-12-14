@@ -16,6 +16,7 @@ char *osd_concat(const char *a, const char *b);   /* a + b, newly allocated */
 /* File types from shared-mime-info (call osd_mime_init once at start-up). */
 void osd_mime_init(const char *globs2);
 const char *osd_mime_for_name(const char *name);
+int osd_mime_for_name_all(const char *name, const char *out[], int max);
 /* A file's type (0.8): the one set on it (its user.mime_type attribute,
  * freedesktop.org's, as OS/2's .TYPE; on a file system without attributes
  * Objectspace's database through the hooks below), else its name's, else

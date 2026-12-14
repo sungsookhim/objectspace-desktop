@@ -131,6 +131,25 @@ const char *preview_length(struct folder *f)
     return s && s->takes && s->p.length[0] ? s->p.length : NULL;
 }
 
+bool preview_has_bar(struct folder *f)
+{
+    struct pvs *s = of(f);
+    return s && s->takes && (s->p.failed || s->p.pages != 1);
+}
+
+int preview_facts(struct folder *f, const char *keys[], const char *values[], int max)
+{
+    struct pvs *s = of(f);
+    int n = 0;
+    if (!s || !s->takes || s->p.failed) return 0;
+    for (int i = 0; i < s->p.nfacts && n < max; i++) {
+        if (!strcmp(s->p.facts[i][0], "probe") || !s->p.facts[i][1][0]) continue;   /* (the tests' plug-in's own) */
+        keys[n] = s->p.facts[i][0];
+        values[n++] = s->p.facts[i][1];
+    }
+    return n;
+}
+
 bool preview_picture(struct folder *f, cairo_t *cr, ui_rect pic, ui_rect *drawn)
 {
     struct pvs *s = of(f);
@@ -140,9 +159,9 @@ bool preview_picture(struct folder *f, cairo_t *cr, ui_rect pic, ui_rect *drawn)
     double iw = cairo_image_surface_get_width(s->img), ih = cairo_image_surface_get_height(s->img);
     double sc = fmin(pic.w / iw, pic.h / ih);
     if (sc > 2.5) sc = 2.5;
-    double w = iw * sc, h = ih * sc, x = pic.x + (pic.w - w) / 2;
+    double w = iw * sc, h = ih * sc, x = floor(pic.x + (pic.w - w) / 2);   /* (on whole pixels: a page's letters sharp) */
     cairo_save(cr);
-    cairo_translate(cr, x, pic.y);
+    cairo_translate(cr, x, floor(pic.y));
     cairo_scale(cr, sc, sc);
     cairo_set_source_surface(cr, s->img, 0, 0);
     cairo_pattern_set_filter(cairo_get_source(cr), CAIRO_FILTER_GOOD);
@@ -153,7 +172,7 @@ bool preview_picture(struct folder *f, cairo_t *cr, ui_rect pic, ui_rect *drawn)
     cairo_set_line_width(cr, 1);
     cairo_rectangle(cr, floor(x) - 0.5, floor(pic.y) - 0.5, ceil(w) + 1, ceil(h) + 1);
     cairo_stroke(cr);
-    if (!s->p.playing) {   /* not playing: the play mark on it */
+    if (!s->p.playing && !s->p.pages) {   /* not playing: the play mark on it (pages: none) */
         double r = fmin(28, fmin(w, h) / 4), cx = x + w / 2, cy = pic.y + h / 2;
         cairo_new_path(cr);
         cairo_arc(cr, cx, cy, r, 0, 2 * M_PI);
@@ -190,13 +209,14 @@ void preview_bar(struct folder *f, cairo_t *cr, ui_rect bar)
     if (s->pic.w <= 0) s->pic = (ui_rect){ bar.x, bar.y, bar.w, 0 };
     if (s->p.failed) {
         char m[300];
-        snprintf(m, sizeof m, "Not played: %s.", s->p.why[0] ? s->p.why : "the preview plug-in stopped");
+        snprintf(m, sizeof m, "%s: %s.", s->p.pages ? "Not shown" : "Not played", s->p.why[0] ? s->p.why : "the preview plug-in stopped");
         ui_set_color(cr, k->shadow);
         double tw = ui_text_width(UI_FONT_REGULAR, m);
         ui_text_draw(cr, UI_FONT_REGULAR, bar.x + fmax(0, (bar.w - tw) / 2), bar.y + (bar.h - ui_font_line_h(UI_FONT_REGULAR)) / 2 + ui_text_ascent(), m, bar.w);
         s->btn = s->track = (ui_rect){ 0 };
         return;
     }
+    if (s->p.pages) { s->btn = s->track = (ui_rect){ 0 }; return; }   /* (0.12: pages; one page: no bar) */
     /* play or pause */
     double bh = bar.h - 4, bw = bh + 6;
     s->btn = (ui_rect){ bar.x, bar.y + 2, bw, bh };
@@ -246,7 +266,7 @@ static int64_t pos_at(struct pvs *s, double x)
 
 static void toggle(struct pvs *s)
 {
-    if (s->p.failed || s->p.fd < 0) return;
+    if (s->p.failed || s->p.fd < 0 || s->p.pages) return;
     bool play = !s->p.playing;
     if (play)   /* one playing at a time */
         for (int i = 0; i < MAX_PV; i++)

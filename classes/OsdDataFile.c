@@ -43,6 +43,33 @@ void osd_mime_init(const char *globs2)
     if (f) fclose(f);
 }
 
+/* (0.12) The types a name's ending may be, where shared-mime-info gives
+ * the ending to more than one with the same weight (".otf": an OpenType
+ * font, or an OpenDocument formula template): the first is
+ * osd_mime_for_name's; how many (0, 1, or more: its contents decide). */
+int osd_mime_for_name_all(const char *name, const char *out[], int max)
+{
+    size_t ln = strlen(name);
+    for (int pass = 0; pass < 2; pass++) {
+        size_t bestlen = 0;
+        int bestw = -1, n = 0;
+        for (size_t i = 0; i < nglobs; i++) {
+            size_t lg = strlen(globs[i].glob);
+            if (lg > ln) continue;
+            if (pass == 0 ? strcmp(name + ln - lg, globs[i].glob) != 0
+                          : globs[i].cs || strcasecmp(name + ln - lg, globs[i].glob) != 0) continue;
+            if (lg > bestlen || (lg == bestlen && globs[i].weight > bestw)) {
+                n = 0;
+                bestlen = lg;
+                bestw = globs[i].weight;
+            } else if (lg != bestlen || globs[i].weight != bestw) continue;
+            if (n < max) out[n++] = globs[i].type;
+        }
+        if (n) return n;
+    }
+    return 0;
+}
+
 const char *osd_mime_for_name(const char *name)
 {
     /* As the spec says: a match of the name's own case first (".c" is C,
@@ -109,8 +136,14 @@ const char *osd_file_mime(const char *path, const char **source)
     if (!path) return NULL;
     if (osd_file_mime_set(path, set, sizeof set)) { if (source) *source = "set"; return set; }
     const char *slash = strrchr(path, '/');
-    const char *t = osd_mime_for_name(slash ? slash + 1 : path);
-    if (t) { if (source) *source = "name"; return t; }
+    const char *both[4], *t;
+    int nt = osd_mime_for_name_all(slash ? slash + 1 : path, both, 4);
+    if (nt > 1) {   /* (0.12) an ending of more than one type: the one its contents are */
+        const char *in = osd_mime_sniff(path);
+        for (int i = 0; in && i < nt; i++)
+            if (!strcmp(both[i], in)) { if (source) *source = "contents"; return both[i]; }
+    }
+    if (nt) { if (source) *source = "name"; return both[0]; }
     t = osd_mime_sniff(path);   /* the name says nothing: its contents (an empty Data File is text) */
     if (source) *source = t ? "contents" : NULL;
     return t;

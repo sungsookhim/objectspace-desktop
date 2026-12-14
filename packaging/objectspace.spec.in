@@ -178,6 +178,8 @@ echo "enable osdd.service" > %{buildroot}%{_userpresetdir}/80-objectspace.preset
 %dir %{_libdir}/objectspace/plugins/preview
 %{_libdir}/objectspace/plugins/preview/osd-gstreamer.so
 %{_libdir}/objectspace/plugins/preview/osd-gstreamer.preview
+%{_libdir}/objectspace/plugins/preview/osd-fonts.so
+%{_libdir}/objectspace/plugins/preview/osd-fonts.preview
 %{_userunitdir}/osdd.service
 %{_userpresetdir}/80-objectspace.preset
 %{_unitdir}/osd-watchd.service

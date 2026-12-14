@@ -21,6 +21,9 @@ typedef struct {
     int64_t pos, len;        /* ms; len -1: not known */
     char length[128];        /* its "length" info */
     char info[256];          /* the last info of another key: "KEY VALUE" */
+    int pages;               /* (0.12) its "pages" info: it shows pages, not moments (0: it plays) */
+    char facts[4][2][128];   /* (0.12) its other infos, as they came: key, value */
+    int nfacts;
     char why[256];
     bool failed;             /* it said it cannot go on, or its process ended */
 } pvproc;

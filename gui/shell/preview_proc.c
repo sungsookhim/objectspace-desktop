@@ -129,8 +129,20 @@ int pvproc_read(pvproc *p)
         } else if (!strncmp(buf, "info length ", 12)) {
             snprintf(p->length, sizeof p->length, "%s", buf + 12);
             got |= PV_INFO;
+        } else if (!strncmp(buf, "info pages ", 11)) {
+            p->pages = atoi(buf + 11) > 0 ? atoi(buf + 11) : 1;
+            got |= PV_INFO | PV_STATE;
         } else if (!strncmp(buf, "info ", 5)) {
             snprintf(p->info, sizeof p->info, "%s", buf + 5);
+            /* kept by key, a later one in an earlier one's place */
+            size_t kl = strcspn(buf + 5, " ");
+            int at = -1;
+            for (int i = 0; i < p->nfacts; i++) if (strlen(p->facts[i][0]) == kl && !strncmp(p->facts[i][0], buf + 5, kl)) at = i;
+            if (at < 0 && p->nfacts < 4) at = p->nfacts++;
+            if (at >= 0 && kl > 0 && kl < sizeof p->facts[0][0]) {
+                snprintf(p->facts[at][0], sizeof p->facts[0][0], "%.*s", (int)kl, buf + 5);
+                snprintf(p->facts[at][1], sizeof p->facts[0][1], "%s", buf[5 + kl] ? buf + 5 + kl + 1 : "");
+            }
             got |= PV_INFO;
         } else if (!strncmp(buf, "failed ", 7)) {
             snprintf(p->why, sizeof p->why, "%s", buf + 7);

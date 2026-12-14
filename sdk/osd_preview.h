@@ -49,7 +49,12 @@ typedef struct {
 void osd_preview_frame(osd_preview_host *host, int w, int h, int stride, const void *pixels);
 /* Where it is: playing or not, the position and the length (ms; -1: not known). */
 void osd_preview_state(osd_preview_host *host, int playing, int64_t pos_ms, int64_t len_ms);
-/* A fact shown with the file's details: key "length" ("3:15, 1920 x 1080"). */
+/* A fact shown with the file's details: key "length" ("3:15, 1920 x 1080");
+ * (0.12) any other key is shown as a line of its own, the key its label
+ * with a capital ("font", "glyphs": four at most).
+ * (0.12) Key "pages": the plug-in shows pages, not moments ("1": one still
+ * picture, as a font's sample): no play mark is drawn on its picture, no
+ * bar beneath, and play() is not called. Say it before the first picture. */
 void osd_preview_info(osd_preview_host *host, const char *key, const char *value);
 /* It cannot go on: the file's picture shown again, with why. */
 void osd_preview_failed(osd_preview_host *host, const char *why);

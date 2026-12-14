@@ -33,6 +33,8 @@ want='./etc/pam.d/osd-lock
 ./usr/libexec/objectspace/osdd
 ./usr/libexec/objectspace/osd-plughost
 ./usr/libexec/objectspace/osd-watchd
+./usr/lib64/objectspace/plugins/preview/osd-fonts.preview
+./usr/lib64/objectspace/plugins/preview/osd-fonts.so
 ./usr/lib64/objectspace/plugins/preview/osd-gstreamer.preview
 ./usr/lib64/objectspace/plugins/preview/osd-gstreamer.so
 ./usr/share/gnome-shell/extensions/objectspace@sungsookhim.github.io/extension.js

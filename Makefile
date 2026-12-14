@@ -468,12 +468,20 @@ gui: previews $(TV)/test_preview $(B)/osd-shell $(B)/osd-shell-asan $(B)/osd-ter
 # GStreamer, beside the programs (build/preview: a build's own, found as the
 # installed ones are), and the tests' plug-in.
 GSTPKG := gstreamer-1.0 gstreamer-app-1.0 gstreamer-video-1.0 gstreamer-pbutils-1.0
-previews: $(B)/preview/osd-gstreamer.so $(B)/preview/osd-gstreamer.preview $(TV)/preview/tpreview.so $(TV)/preview/tpreview.preview
+previews: $(B)/preview/osd-gstreamer.so $(B)/preview/osd-gstreamer.preview $(B)/preview/osd-fonts.so $(B)/preview/osd-fonts.preview $(TV)/preview/tpreview.so $(TV)/preview/tpreview.preview
 .PHONY: previews
 $(B)/preview/osd-gstreamer.so: plugins/preview/osd-gstreamer.c sdk/osd_preview.h
 	@mkdir -p $(B)/preview
 	$(CC) $(G0FLAGS) -fPIC -shared -Isdk $$(pkg-config --cflags $(GSTPKG)) -o $@ plugins/preview/osd-gstreamer.c $$(pkg-config --libs $(GSTPKG)) -lpthread
 $(B)/preview/osd-gstreamer.preview: plugins/preview/osd-gstreamer.preview
+	@mkdir -p $(B)/preview
+	cp $< $@
+# (0.12) fonts: FreeType and HarfBuzz, drawn with cairo
+FONTPKG := cairo-ft freetype2 harfbuzz
+$(B)/preview/osd-fonts.so: plugins/preview/osd-fonts.c sdk/osd_preview.h
+	@mkdir -p $(B)/preview
+	$(CC) $(G0FLAGS) -fPIC -shared -Isdk $$(pkg-config --cflags $(FONTPKG)) -o $@ plugins/preview/osd-fonts.c $$(pkg-config --libs $(FONTPKG))
+$(B)/preview/osd-fonts.preview: plugins/preview/osd-fonts.preview
 	@mkdir -p $(B)/preview
 	cp $< $@
 $(TV)/preview/tpreview.so: tests/plugins/tpreview.c sdk/osd_preview.h
@@ -500,11 +508,11 @@ gui-test: gui
 	$(TV)/test_iconedit
 	$(TV)/test_textedit
 	$(TV)/test_schemeedit
-	$(TV)/test_preview $(B)/osd-plughost $(TV)/preview/tpreview.so $(B)/preview/osd-gstreamer.so
+	$(TV)/test_preview $(B)/osd-plughost $(TV)/preview/tpreview.so $(B)/preview/osd-gstreamer.so $(B)/preview/osd-fonts.so
 	$(TV)/test_md5
 
 # The headless compositor tests (tests/comp), one after another.
-COMP_TESTS := background clipboard colour-palette desktop-menu details hatching icon-sizes icons launcher launcher-close menu-emphasis folder-window search-place desktop-status arrange-offer rename-ext activation notify pointer restore schemes search session sounds system-menu themes terminal terminal-programs tray work-area osd-command trays menubar columns column-details pictures suspend screens desktop-screens x11-scale screens-object libadwaita gtk3-theme cursors qt-icons undo drag-chord disk-full find-kinds terminal-settings terminal-colour-drop net-templates frame-styles dialogs look share-hang iconedit textedit preview shredder input-per-window ibus-candidates ime-terminal remote-desktop title-buttons scheme-editor scheme-parts scheme-quick scheme-files scheme-entries ime-mode
+COMP_TESTS := background clipboard colour-palette desktop-menu details hatching icon-sizes icons launcher launcher-close menu-emphasis folder-window search-place desktop-status arrange-offer rename-ext activation notify pointer restore schemes search session sounds system-menu themes terminal terminal-programs tray work-area osd-command trays menubar columns column-details pictures suspend screens desktop-screens x11-scale screens-object libadwaita gtk3-theme cursors qt-icons undo drag-chord disk-full find-kinds terminal-settings terminal-colour-drop net-templates frame-styles dialogs look share-hang iconedit textedit preview shredder input-per-window ibus-candidates ime-terminal remote-desktop title-buttons scheme-editor scheme-parts scheme-quick scheme-files scheme-entries ime-mode preview-fonts
 comp-test: session gui compositor
 	@fails=; for t in $(COMP_TESTS); do echo "== $$t"; tests/comp/$$t.sh > $(TV)/comp-$$t.log 2>&1 || fails="$$fails $$t"; \
 	  grep -E "^(ok|FAIL)" $(TV)/comp-$$t.log; done; \
@@ -527,7 +535,7 @@ visual-check: session gui compositor
 # ObjectSpaceDesktop): short=long.
 LONGNAMES := osd=objectspace osdctl=objectspace-ctl osd-shell=objectspace-shell osd-terminal=objectspace-terminal osd-iconedit=objectspace-iconedit osd-textedit=objectspace-textedit osd-schemeedit=objectspace-schemeedit osd-session=objectspace-session
 LONGS := $(foreach p,$(LONGNAMES),$(lastword $(subst =, ,$(p))))
-INSTALLED := $(B)/osdd $(B)/osdctl $(B)/osd $(B)/osd-watchd $(B)/osd-plughost $(B)/osd-shell $(B)/osd-terminal $(B)/osd-iconedit $(B)/osd-textedit $(B)/osd-schemeedit $(B)/osd-compositor $(B)/preview/osd-gstreamer.so $(B)/preview/osd-gstreamer.preview
+INSTALLED := $(B)/osdd $(B)/osdctl $(B)/osd $(B)/osd-watchd $(B)/osd-plughost $(B)/osd-shell $(B)/osd-terminal $(B)/osd-iconedit $(B)/osd-textedit $(B)/osd-schemeedit $(B)/osd-compositor $(B)/preview/osd-gstreamer.so $(B)/preview/osd-gstreamer.preview $(B)/preview/osd-fonts.so $(B)/preview/osd-fonts.preview
 EXT := gnome-extension/objectspace@sungsookhim.github.io
 EXTDIR = $(DATADIR)/gnome-shell/extensions/objectspace@sungsookhim.github.io
 subst = sed -e 's|@BINDIR@|$(BINDIR)|g' -e 's|@LIBEXECDIR@|$(LIBEXECDIR)|g'
@@ -538,6 +546,8 @@ install: $(INSTALLED) icons install-sdk
 	install -d $(DESTDIR)$(LIBDIR)/objectspace/plugins/preview
 	install -m 755 $(B)/preview/osd-gstreamer.so $(DESTDIR)$(LIBDIR)/objectspace/plugins/preview/
 	install -m 644 $(B)/preview/osd-gstreamer.preview $(DESTDIR)$(LIBDIR)/objectspace/plugins/preview/
+	install -m 755 $(B)/preview/osd-fonts.so $(DESTDIR)$(LIBDIR)/objectspace/plugins/preview/
+	install -m 644 $(B)/preview/osd-fonts.preview $(DESTDIR)$(LIBDIR)/objectspace/plugins/preview/
 	$(subst) tools/osd-session > $(DESTDIR)$(BINDIR)/osd-session && chmod 755 $(DESTDIR)$(BINDIR)/osd-session
 	install -d $(DESTDIR)$(USERUNITDIR) $(DESTDIR)$(SYSTEMUNITDIR) $(DESTDIR)$(DATADIR)/wayland-sessions $(DESTDIR)$(SYSCONFDIR)/pam.d
 	$(subst) data/osdd.service.in > $(DESTDIR)$(USERUNITDIR)/osdd.service
@@ -596,7 +606,7 @@ uninstall:
 	rm -rf $(DESTDIR)$(DATADIR)/objectspace/sdk $(DESTDIR)$(INCLUDEDIR)/objectspace
 	rm -f $(addprefix $(DESTDIR)$(MANDIR)/man1/,osd.1 osdctl.1 osd-shell.1 osd-session.1 osd-terminal.1 osd-iconedit.1 osd-textedit.1 osd-schemeedit.1 $(addsuffix .1,$(LONGS)))
 	-rmdir $(DESTDIR)$(DATADIR)/objectspace 2>/dev/null
-	rm -f $(addprefix $(DESTDIR)$(LIBDIR)/objectspace/plugins/preview/,osd-gstreamer.so osd-gstreamer.preview)
+	rm -f $(addprefix $(DESTDIR)$(LIBDIR)/objectspace/plugins/preview/,osd-gstreamer.so osd-gstreamer.preview osd-fonts.so osd-fonts.preview)
 	-rmdir $(DESTDIR)$(LIBEXECDIR) $(DESTDIR)$(LIBDIR)/objectspace/plugins/preview $(DESTDIR)$(LIBDIR)/objectspace/plugins $(DESTDIR)$(LIBDIR)/objectspace 2>/dev/null
 
 clean:

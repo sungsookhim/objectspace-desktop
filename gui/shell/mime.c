@@ -67,8 +67,11 @@ static void load(void)
 }
 
 
+static bool name_tied;   /* mime_of_name's last: another type has the ending with the same weight */
+
 const char *mime_of_name(const char *name)
 {
+    name_tied = false;
     load();
     const char *best = NULL;
     size_t bestlen = 0, ln = strlen(name);
@@ -76,7 +79,8 @@ const char *mime_of_name(const char *name)
     for (size_t i = 0; i < nglobs; i++) {
         size_t lg = strlen(globs[i].suffix);
         if (lg > ln || strcasecmp(name + ln - lg, globs[i].suffix) != 0) continue;
-        if (lg > bestlen || (lg == bestlen && globs[i].weight > bestw)) { best = globs[i].type; bestlen = lg; bestw = globs[i].weight; }
+        if (lg > bestlen || (lg == bestlen && globs[i].weight > bestw)) { best = globs[i].type; bestlen = lg; bestw = globs[i].weight; name_tied = false; }
+        else if (lg == bestlen && globs[i].weight == bestw && strcmp(globs[i].type, best)) name_tied = true;
     }
     return best;
 }
@@ -87,6 +91,19 @@ const char *mime_of_file(const char *path)
     if (stat(path, &st) == 0 && S_ISDIR(st.st_mode)) return "inode/directory";
     const char *name = strrchr(path, '/');
     const char *best = mime_of_name(name ? name + 1 : path);
+    if (best && name_tied) {   /* (0.12) an ending of more than one type (".otf"): the one its contents are, as the service has it */
+        const char *in = osd_mime_sniff(path), *bn = name ? name + 1 : path;
+        size_t ln = strlen(bn), bl = 0;
+        int bw = -1;
+        for (size_t i = 0; i < nglobs; i++) {   /* (the best ending's length and weight again) */
+            size_t lg = strlen(globs[i].suffix);
+            if (lg > ln || strcasecmp(bn + ln - lg, globs[i].suffix) != 0) continue;
+            if (lg > bl || (lg == bl && globs[i].weight > bw)) { bl = lg; bw = globs[i].weight; }
+        }
+        for (size_t i = 0; in && i < nglobs; i++)
+            if (strlen(globs[i].suffix) == bl && globs[i].weight == bw && !strcasecmp(bn + ln - bl, globs[i].suffix) && !strcmp(globs[i].type, in))
+                return globs[i].type;
+    }
     if (best) return best;
     const char *sniffed = osd_mime_sniff(path);   /* as the service does (classes/osd_magic.c) */
     return sniffed ? sniffed : "application/octet-stream";

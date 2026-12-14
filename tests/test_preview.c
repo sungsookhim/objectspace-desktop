@@ -24,7 +24,7 @@
 #include "osd_previews.h"
 #include "preview_proc.h"
 
-static char dir[256], host[512], tso[512], gso[512];
+static char dir[256], host[512], tso[512], gso[512], fso[512];
 
 static double now(void)
 {
@@ -191,6 +191,76 @@ TEST(gstreamer_video_and_sound)
     pvproc_stop(&p);
 }
 
+/* a font file of the system's with this ending, copied into the test's
+ * folder as name (the sandbox shows the one file): false if there is none */
+static bool a_font(const char *ending, const char *name, char *path, size_t n)
+{
+    char cmd[256], src[512] = "";
+    snprintf(cmd, sizeof cmd, "fc-list : file 2>/dev/null | grep -m1 -i '\\.%s: *$' | sed 's/: *$//'", ending);
+    FILE *f = popen(cmd, "r");
+    if (f) { if (fgets(src, sizeof src, f)) src[strcspn(src, "\n")] = 0; pclose(f); }
+    if (!src[0]) return false;
+    snprintf(path, n, "%s/%s", dir, name);
+    char cp[1200];
+    snprintf(cp, sizeof cp, "cp -- '%s' '%s'", src, path);
+    return system(cp) == 0;
+}
+
+static const char *fact(pvproc *p, const char *key)
+{
+    for (int i = 0; i < p->nfacts; i++) if (!strcmp(p->facts[i][0], key)) return p->facts[i][1];
+    return "";
+}
+
+/* (0.12 step 5) the fonts plug-in: a page black on white, as wide as the
+ * room; the font's name, its glyphs and scripts; one still page */
+static void font_shown(const char *path)
+{
+    char data[600];
+    snprintf(data, sizeof data, "%s/data/osd-fonts", dir);
+    pvproc p;
+    CHECK(pvproc_start(&p, host, fso, path, data, 400, 400));
+    CHECK(wait_for(&p, PV_FRAME, 10) & PV_FRAME);
+    CHECK(p.frame && p.w == 400 && p.h > 100 && p.h <= 400);
+    int white = 0, dark = 0;
+    if (p.frame)
+        for (int y = 0; y < p.h; y++)
+            for (int x = 0; x < p.w; x++) {
+                unsigned c = pixel(&p, x, y);
+                if (c == 0xffffff) white++;
+                else if ((c & 0xff) < 0x60) dark++;
+            }
+    CHECK(white > p.w * p.h / 2);            /* the page */
+    CHECK(dark > 1500 && dark < white);       /* its lines of letters */
+    CHECK(p.frame && pixel(&p, 2, 2) == 0xffffff);
+    wait_for(&p, PV_STATE, 1);
+    CHECK(p.pages == 1 && !p.playing && !p.failed);
+    CHECK(fact(&p, "font")[0] != 0);
+    CHECK(atoi(fact(&p, "glyphs")) > 20);
+    CHECK(strstr(fact(&p, "scripts"), "Latin") != NULL);
+    CHECK(!p.length[0]);
+    pvproc_stop(&p);
+}
+
+TEST(fonts)
+{
+    if (access(fso, R_OK) != 0) { printf("  (skipped: no fonts plug-in)\n"); return; }
+    char f[512], data[600];
+    bool ttf = a_font("ttf", "a.ttf", f, sizeof f);
+    if (ttf) font_shown(f); else printf("  (no TrueType font on this machine)\n");
+    bool otf = a_font("otf", "b.otf", f, sizeof f);
+    if (otf) font_shown(f); else printf("  (no OpenType font on this machine)\n");
+    CHECK(ttf || otf);
+    /* not a font: told, no picture */
+    touch("broken.ttf", f, sizeof f);
+    snprintf(data, sizeof data, "%s/data/osd-fonts", dir);
+    pvproc p;
+    CHECK(pvproc_start(&p, host, fso, f, data, 400, 400));
+    CHECK(wait_for(&p, PV_FAILED, 10) & PV_FAILED);
+    CHECK(p.failed && !p.frame && strstr(p.why, "not a font") != NULL);
+    pvproc_stop(&p);
+}
+
 TEST(chosen_per_type)
 {
     char cfg[512];
@@ -218,11 +288,12 @@ TEST(chosen_per_type)
 
 int main(int argc, char **argv)
 {
-    /* argv: osd-plughost, the test plug-in, the GStreamer plug-in */
-    if (argc != 4) { fprintf(stderr, "usage: test_preview HOST TPREVIEW.so GST.so\n"); return 2; }
+    /* argv: osd-plughost, the test plug-in, the GStreamer plug-in, the fonts plug-in */
+    if (argc != 5) { fprintf(stderr, "usage: test_preview HOST TPREVIEW.so GST.so FONTS.so\n"); return 2; }
     snprintf(host, sizeof host, "%s", argv[1]);
     snprintf(tso, sizeof tso, "%s", argv[2]);
     snprintf(gso, sizeof gso, "%s", argv[3]);
+    snprintf(fso, sizeof fso, "%s", argv[4]);
     snprintf(dir, sizeof dir, "/tmp/osd-test-preview-%d", (int)getpid());
     mkdir(dir, 0755);
     char dirs[1200];
@@ -233,6 +304,7 @@ int main(int argc, char **argv)
     RUN(sandboxed);
     RUN(crash_told);
     RUN(gstreamer_video_and_sound);
+    RUN(fonts);
     RUN(chosen_per_type);
     char cmd[400];
     snprintf(cmd, sizeof cmd, "rm -r -- '%s'", dir);

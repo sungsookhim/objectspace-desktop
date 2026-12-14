@@ -319,8 +319,8 @@ static void draw_details(struct folder *f, cairo_t *cr, ui_rect r)
     if (!rw) return;
     const char *path = f->col_file;
     /* the lines beneath: their labels and values */
-    char size[64], date[64], type[64], vals[4 + NMORE][PATH_MAX];
-    const char *labels[4 + NMORE];
+    char size[64], date[64], type[64], vals[8 + NMORE][PATH_MAX], fact_labels[4][64];
+    const char *labels[8 + NMORE];
     /* a sound or a video: its preview plug-in's (0.9), its length among the lines */
     double sc = ui_surface_scale(f->win);
     bool pv = rw->kind == UI_KIND_FILE && path[0] == '/' && preview_begin(f, path, rw->mtime, (int)((r.w - 24) * sc), (int)((r.w - 24) * sc));
@@ -335,6 +335,17 @@ static void draw_details(struct folder *f, cairo_t *cr, ui_rect r)
     labels[nl] = "Size"; snprintf(vals[nl++], PATH_MAX, "%s", size);
     labels[nl] = "Type"; snprintf(vals[nl++], PATH_MAX, "%s", type);
     if (length) { labels[nl] = "Length"; snprintf(vals[nl++], PATH_MAX, "%s", length); }
+    if (pv) {   /* (0.12) what else its plug-in tells of it (a font's name, glyphs, scripts): the key, with a capital */
+        const char *fk[4], *fv[4];
+        int nf = preview_facts(f, fk, fv, 4);
+        for (int j = 0; j < nf; j++) {
+            snprintf(fact_labels[j], sizeof fact_labels[j], "%s", fk[j]);
+            if (fact_labels[j][0] >= 'a' && fact_labels[j][0] <= 'z') fact_labels[j][0] -= 32;
+            labels[nl] = fact_labels[j];
+            snprintf(vals[nl++], PATH_MAX, "%s", fv[j]);
+        }
+    }
+    bool bar = pv && preview_has_bar(f);
     labels[nl] = "Last write"; snprintf(vals[nl++], PATH_MAX, "%s", date);
     if (f->col_details) {
         struct statx sx = { 0 };
@@ -342,7 +353,7 @@ static void draw_details(struct folder *f, cairo_t *cr, ui_rect r)
         for (int j = 0; j < NMORE; j++)
             if ((f->col_details & (1u << j)) && more_value(j, path, rw, &sx, have, vals[nl], PATH_MAX)) labels[nl++] = more[j].label;
     }
-    double lh = ui_font_line_h(UI_FONT_REGULAR) + 2, text_h = lh + 6 + nl * lh + 16 + (pv ? PREVIEW_BAR_H + 8 : 0);
+    double lh = ui_font_line_h(UI_FONT_REGULAR) + 2, text_h = lh + 6 + nl * lh + 16 + (bar ? PREVIEW_BAR_H + 8 : 0);
     /* the picture or icon: the room above them, the column's width */
     ui_rect pic = { r.x + 12, r.y + 16, r.w - 24, r.h - 16 - 14 - text_h };
     if (pic.h > pic.w) pic.h = pic.w;   /* (a square at most: the text close beneath) */
@@ -374,7 +385,7 @@ static void draw_details(struct folder *f, cairo_t *cr, ui_rect r)
         ui_draw_item_icon(cr, &it, pic.x + (pic.w - big) / 2, pic.y, big);
     }
     double y = pic.y + drawn + 14;
-    if (pv) {   /* the player's bar */
+    if (bar) {   /* the player's bar */
         preview_bar(f, cr, (ui_rect){ pic.x, y - 6, pic.w, PREVIEW_BAR_H });
         y += PREVIEW_BAR_H + 8;
     }
