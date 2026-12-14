@@ -246,6 +246,28 @@ TEST(free_packing_by_width)
     layout_free(l);
 }
 
+/* (0.12) a row of one-line titles is as tall as they are, less than a
+ * cell (80 here); one two-line title in a row: that row a cell's */
+TEST(free_rows_of_one_line_titles_are_shorter)
+{
+    static const char *all[] = { "a", "b", "c", "d", "e", "f" };
+    static const double w[] = { 100, 100, 100, 100, 100, 100 }, h[] = { 64, 64, 64, 80, 64, 64 };
+    fnames = all; widths = w; fheights = h;
+    names = all;
+    icon_layout *l = free_layout(200);
+    layout_update(l, 6, name_at, NULL, true, NULL);
+    double x, y;
+    layout_pos(l, 2, &x, &y);
+    CHECK(x == 0 && y == 64);                    /* the first row: one line's */
+    layout_pos(l, 4, &x, &y);
+    CHECK(x == 0 && y == 64 + 80);               /* the second: its two-line title's */
+    CHECK(layout_item_h(l, 0) == 64 && layout_item_h(l, 3) == 80);
+    double cw, ch;
+    layout_size(l, &cw, &ch);
+    CHECK(ch == 64 + 80 + 64);
+    layout_free(l);
+}
+
 TEST(free_flows_around_placed_icons)
 {
     static const char *all[] = { "p", "a", "b" };
@@ -275,6 +297,7 @@ int main(void)
     RUN(rows_as_tall_as_their_tallest_title);
     RUN(locked_icons_stay_when_arranged);
     RUN(free_packing_by_width);
+    RUN(free_rows_of_one_line_titles_are_shorter);
     RUN(free_flows_around_placed_icons);
     return CHECK_SUMMARY();
 }

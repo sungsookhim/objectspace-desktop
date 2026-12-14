@@ -339,6 +339,7 @@ static void grow_items(icon_layout *l, size_t n)
 static double item_h(icon_layout *l, size_t i)
 {
     double h = l->hfn ? l->hfn(l->hctx, i) : l->ch;
+    if (l->free) return h > 0 ? h : l->ch;   /* (0.12) free: as tall as it says (a one-line title's less than a cell) */
     return h > l->ch ? h : l->ch;
 }
 

@@ -193,6 +193,10 @@ static double cell_w(ui_container *c, size_t i)
 
 static double cell_h(ui_container *c, size_t i)
 {
+    if (free_icons(c) && c->src->item_h) {   /* (0.12) the free layout: as its title needs, a one-line title's shorter */
+        double fh = c->src->item_h(c->ctx, i);
+        return fh > 0 ? fh : CELL_H;
+    }
     if (!c->whole_titles || !c->src->item_h) return CELL_H;
     double h = c->src->item_h(c->ctx, i);
     return h > CELL_H ? h : CELL_H;
@@ -1155,6 +1159,18 @@ double ui_icon_cell_height_w(ui_font font, const ui_icon_set *set, const char *t
     double lh = ui_font_is_interface(font) ? 16 : fmax(16, ceil(ui_font_line_h(font)));
     double h = set->large + 8 + n * lh + fmax(8, ui_icon_gap(set) / 2);   /* (down: a quarter icon below its title) */
     return h > set->cell_h ? h : set->cell_h;
+}
+
+/* (0.12) In the free layout: as tall as the title's lines need (maxl of
+ * them at most), a one-line title's cell a line shorter than a cell of the
+ * grid, which keeps room for two. */
+double ui_icon_cell_height_free(ui_font font, const ui_icon_set *set, const char *title, double width, int maxl)
+{
+    char lines[LABEL_MAX][256];
+    bool all;
+    int n = wrap_title(font, title ? title : "", width - ui_icon_gap(set), lines, maxl < 1 ? 1 : maxl > LABEL_MAX ? LABEL_MAX : maxl, &all);
+    double lh = ui_font_is_interface(font) ? 16 : fmax(16, ceil(ui_font_line_h(font)));
+    return set->large + 8 + (n < 1 ? 1 : n) * lh + fmax(8, ui_icon_gap(set) / 2);
 }
 
 double ui_icon_cell_height_font(ui_font font, const char *title) { return ui_icon_cell_height_set(font, ui_icons(), title); }

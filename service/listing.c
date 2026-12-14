@@ -648,6 +648,10 @@ static int sort_cmp(const void *a, const void *b, void *arg)
     const struct sort_ctx *cx = arg;
     if (x->dir != y->dir) return x->dir ? -1 : 1;   /* folders first, either way */
     int r = 0;
+    if (cx->key == 2 && x->dir) {   /* (0.12) by size: folders have none of their own: by name, either way */
+        r = strcasecmp(x->key, y->key);
+        return r ? r : strcmp(x->key, y->key);
+    }
     switch (cx->key) {
     case 1: r = strcasecmp(ext_of(x->key), ext_of(y->key)); break;
     case 2: r = x->size < y->size ? -1 : x->size > y->size; break;
@@ -683,6 +687,14 @@ static void sort_chunk(struct chunk *c, const char *folder, int key, bool desc)
                 osd_load(tl, false, &tg);
                 const osd_props *tp = tg.err ? NULL : props_of(&tg, "OsdObject");
                 t = NULL;
+                /* (0.12) by size or last write: its original's (a folder's
+                 * shadow with the folders when by size) */
+                struct stat ts;
+                if ((key == 2 || key == 3) && !tg.err && tg.path[0] == '/' && stat(tg.path, &ts) == 0) {
+                    e->mtime = ts.st_mtim.tv_sec;
+                    if (S_ISDIR(ts.st_mode)) e->dir = key == 2;
+                    else e->size = ts.st_size;
+                }
                 if (tp && osd_props_str(tp, "title", &t) && t) e->key = t;
                 else {
                     free(t);
@@ -696,7 +708,7 @@ static void sort_chunk(struct chunk *c, const char *folder, int key, bool desc)
             struct stat st;
             bool need = key == 2 || key == 3 || e->type == DT_UNKNOWN || e->type == DT_LNK;
             if (need && stat(p, &st) == 0) {
-                e->size = st.st_size;
+                e->size = S_ISDIR(st.st_mode) ? 0 : st.st_size;   /* (a folder's own size says nothing) */
                 e->mtime = st.st_mtim.tv_sec;
                 if (e->type != DT_LNK) e->type = S_ISDIR(st.st_mode) ? DT_DIR : DT_REG;
                 e->dir = S_ISDIR(st.st_mode);

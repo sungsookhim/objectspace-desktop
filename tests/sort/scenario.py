@@ -52,6 +52,30 @@ check("by name", sort(1) and names() == ["m", "z", "a.png", "b.txt", "c.md"], na
 check("by name, descending (folders still first)", sort(1, True) and names() == ["z", "m", "c.md", "b.txt", "a.png"], names())
 check("by type (extension)", sort(2) and names() == ["m", "z", "c.md", "a.png", "b.txt"], names())
 check("by size", sort(3) and names() == ["m", "z", "a.png", "c.md", "b.txt"], names())
+# (0.12) by size: folders by name whichever way (their own stored size says
+# nothing: z is given more entries than m, so a larger one on most file
+# systems); a file's shadow by its original's size, a folder's with the folders
+for i in range(40):
+    open(F + "/z/f%02d" % i, "w").close()
+check("by size, descending: folders still by name", sort(3, True) and names() == ["m", "z", "b.txt", "c.md", "a.png"], names())
+os.makedirs(F + "/../elsewhere/deep", exist_ok=True)
+with open(F + "/../elsewhere/big.bin", "wb") as f:
+    f.write(b"x" * 250)
+s1 = c.request(op="shadow", target=os.path.realpath(F + "/../elsewhere/big.bin"), folder=F).get("result")
+s2 = c.request(op="shadow", target=os.path.realpath(F + "/../elsewhere/deep"), folder=F).get("result")
+time.sleep(0.5)
+
+
+def titles():
+    return [it.get("title") or it["name"] for it in (c.request(op="list", target=F, offset=0, count=50, details=True).get("result") or {}).get("items", [])]
+
+
+check("by size: a file's shadow by its original's size (250), a folder's among the folders",
+      s1 and s2 and sort(3) and titles() == ["deep", "m", "z", "a.png", "c.md", "big.bin", "b.txt"], titles())
+for s in (s1, s2):
+    if s:
+        c.request(op="vdelete", target=s)
+time.sleep(0.3)
 check("by last write", sort(4) and names() == ["m", "z", "b.txt", "a.png", "c.md"], names())
 sort(1)
 names()

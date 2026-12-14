@@ -267,14 +267,21 @@ static void measure(struct folder *f, struct row *r)
     const char *t = row_shown(f, r);
     r->cellw = (float)(f->free_layout == 1 ? ui_icon_cell_width(f->font, set, t) : set->cell_w);
     r->cellh = (float)ui_icon_cell_height_w(f->font, set, t, r->cellw);
+    /* (0.12) the free layout: as tall as its lines need, whole and of two lines at most */
+    r->freeh = (float)ui_icon_cell_height_free(f->font, set, t, r->cellw, 12);
+    r->freeh2 = (float)ui_icon_cell_height_free(f->font, set, t, r->cellw, 2);
 }
 
 double lay_h(void *ctx, size_t i)
 {
     struct folder *f = ctx;
     const ui_icon_set *set = folder_icons(f);
-    if (!f->whole_titles) return set->cell_h;
     struct row *r = row_at(f, i);
+    if (f->free_layout == 1 && r && r->name) {   /* (0.12) a row of one-line titles is a line shorter */
+        measure(f, r);
+        return f->whole_titles ? r->freeh : r->freeh2;
+    }
+    if (!f->whole_titles) return set->cell_h;
     if (!r || !r->name) return set->cell_h;
     measure(f, r);
     return r->cellh;

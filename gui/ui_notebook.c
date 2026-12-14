@@ -66,6 +66,7 @@ struct ui_notebook {
     struct page *pages;
     size_t npages;
     size_t page;             /* shown */
+    double sized_px, sized_lh;   /* (0.12) the Dialogs font its window was sized for */
     int focus;               /* field on the page; -1: none; npages-relative buttons below */
     int pressed_button;      /* 0 Undo, 1 Default, 2 Help; -1 none */
     struct field *icon_field;   /* an icon field's button held down (icon_pressed 0, 1), or NULL */
@@ -250,7 +251,7 @@ static ui_rect page_rect(ui_notebook *nb)
     return (ui_rect){ c.x + MARGIN - 4, c.y + 8 + tabs, c.w - 2 * (MARGIN - 4), c.h - 8 - tabs - BUTTON_H - 22 - STATUS_H };
 }
 
-#define ICON_BOX 76           /* an icon field's picture */
+#define ICON_BOX (76 + floor(3 * GROW))   /* an icon field's picture; (0.12) taller with a bigger Dialogs font: two rows of buttons and the hint beneath */
 #define ICON_ROW (ICON_BOX + 12)
 #define ICON_HINT "or drop an image on the picture"
 /* an icon field's width: the picture, its buttons and the hint under them */
@@ -1508,9 +1509,23 @@ static void nb_key(ui_surface *s, const ui_key_event *e)
     }
 }
 
+static void ideal_size(ui_notebook *nb, double *ow, double *oh);
+
 static void nb_resized(ui_surface *s, double w, double h)
 {
     (void)w; (void)h;
+    /* (0.12) the Dialogs font changed while it is open (ui_app_restyle):
+     * the window's size for its pages again, at once (it kept its size
+     * until opened again: the controls grew out of it) */
+    ui_notebook *nb = ui_surface_data(s);
+    double px = ui_font_px(UI_FONT_DIALOG), lh = ui_font_line_h(UI_FONT_DIALOG);
+    if (nb && nb->win == s && nb->sized_px > 0 && (px != nb->sized_px || lh != nb->sized_lh)) {
+        nb->sized_px = px;
+        nb->sized_lh = lh;
+        double iw, ih;
+        ideal_size(nb, &iw, &ih);
+        ui_window_set_size(s, iw, ih, false);
+    }
     ui_surface_damage_all(s);
 }
 
@@ -1546,18 +1561,11 @@ static const ui_surface_ops nb_ops = {
     .drag_motion = nb_drag_motion, .drag_leave = nb_drag_leave, .drop = nb_drop,
 };
 
-ui_notebook *ui_notebook_open(ui_app *a, const char *title, const ui_page_desc *pages, size_t n,
-                              ui_notebook_set_fn set, ui_notebook_close_fn closed, void *ctx)
+/* The window's size for its pages in the Dialogs font: wide enough for the
+ * tabs and the widest page, as tall as the tallest. */
+static void ideal_size(ui_notebook *nb, double *ow, double *oh)
 {
-    ui_notebook *nb = calloc(1, sizeof *nb);
-    snprintf(nb->title, sizeof nb->title, "%s", title);
-    nb->pages = copy_pages(pages, n);
-    nb->npages = n;
-    nb->focus = -1;
-    nb->pressed_button = -1;
-    nb->set = set;
-    nb->closed = closed;
-    nb->ctx = ctx;
+    size_t n = nb->npages;
     /* wide enough for the tabs (up to 720: more go on further rows), and
      * for every label and control in full (labels past LABEL_MAX wrap) */
     double w = 2 * ui_scheme_now.border + 2 * MARGIN + 8, least = ceil(520 * ui_dialog_wider());
@@ -1589,7 +1597,27 @@ ui_notebook *ui_notebook_open(ui_app *a, const char *title, const ui_page_desc *
     }
     double h = ui_scheme_now.title_h + 2 * ui_scheme_now.border + 8 + tab_rows_in(nb, w - 2 * ui_scheme_now.border - 2 * MARGIN) * TAB_H + 2 * MARGIN + most +
                BUTTON_H + 22 + STATUS_H + 20;
-    nb->win = ui_window_new(a, &nb_ops, nb, "io.github.sungsookhim.Objectspace.notebook", w > least ? ceil(w) : least, h < 280 ? 280 : h);
+    *ow = w > least ? ceil(w) : least;
+    *oh = h < 280 ? 280 : h;
+}
+
+ui_notebook *ui_notebook_open(ui_app *a, const char *title, const ui_page_desc *pages, size_t n,
+                              ui_notebook_set_fn set, ui_notebook_close_fn closed, void *ctx)
+{
+    ui_notebook *nb = calloc(1, sizeof *nb);
+    snprintf(nb->title, sizeof nb->title, "%s", title);
+    nb->pages = copy_pages(pages, n);
+    nb->npages = n;
+    nb->focus = -1;
+    nb->pressed_button = -1;
+    nb->set = set;
+    nb->closed = closed;
+    nb->ctx = ctx;
+    double w, h;
+    ideal_size(nb, &w, &h);
+    nb->sized_px = ui_font_px(UI_FONT_DIALOG);
+    nb->sized_lh = ui_font_line_h(UI_FONT_DIALOG);
+    nb->win = ui_window_new(a, &nb_ops, nb, "io.github.sungsookhim.Objectspace.notebook", w, h);
     ui_window_set_title(nb->win, title);
     return nb;
 }

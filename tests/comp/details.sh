@@ -37,7 +37,7 @@ fails=0
 check() { if eval "$2"; then echo "ok   $1"; else echo "FAIL $1"; fails=$((fails + 1)); fi; }
 line() { sed -n "${1}p" "$T/order.log"; }
 check "Size clicked: by size, folders first" "[ \"\$(line 1)\" = 'm z a.png c.md b.txt' ]"
-check "Size again: reversed (folders still first)" "[ \"\$(line 2)\" = 'z m b.txt c.md a.png' ]"
+check "Size again: reversed (folders still first, by name: 0.12)" "[ \"\$(line 2)\" = 'm z b.txt c.md a.png' ]"
 check "Title clicked: by name" "[ \"\$(line 3)\" = 'm z a.png b.txt c.md' ]"
 check "the Title column's width kept (dragged wider)" "python3 -c \"
 import json; f = {x['key']: x.get('value') for p in json.load(open('$T/settings.log'))['result'] for x in p['fields']}

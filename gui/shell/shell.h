@@ -61,6 +61,7 @@ struct row { char *name, *title; ui_kind kind; int64_t size, mtime; bool shadow,
              bool open_hatch;   /* hatched while open, over the open icon too */
              float cellh;   /* its icon's cell with the whole title (0: not measured yet) */
              float cellw;   /* ... its width in the free layout (measured with cellh) */
+             float freeh, freeh2;   /* (0.12) ... its height in the free layout: the whole title, two lines at most */
              char *noext;   /* its title without the extension (Show file extensions off), made when shown */
              bool shredder; /* (0.10) a Shredder, or a shadow of one: drops on it are deleted for good */ };
 struct page { int state; bool requested; struct row rows[PAGE]; };
