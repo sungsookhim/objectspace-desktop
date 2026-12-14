@@ -266,13 +266,16 @@ TEST(fonts)
 static bool page_is(pvproc *p, int page, unsigned colour)
 {
     double end = now() + 5;
+    bool shown = false;
     while (now() < end && !p->failed) {
         int got = wait_for(p, PV_FRAME | PV_STATE, 0.5);
         if ((got & PV_FRAME) || p->frame) {
-            bool ok = pixel(p, p->w / 2, p->h / 2) == colour;
+            shown = pixel(p, p->w / 2, p->h / 2) == colour;
             pvproc_ack(p);
-            if (ok && p->pos == page) return true;
         }
+        /* (the page's picture and its state come apart, and the state of
+         * the page before may come after this one was asked for) */
+        if (shown && p->pos == page) return true;
     }
     return false;
 }
@@ -332,13 +335,16 @@ static bool near(unsigned c, unsigned want)
 static bool doc_page_is(pvproc *p, int page, unsigned colour)
 {
     double end = now() + 10;
+    bool shown = false;
     while (now() < end && !p->failed) {
         int got = wait_for(p, PV_FRAME | PV_STATE, 0.5);
         if ((got & PV_FRAME) || p->frame) {
-            bool ok = near(pixel(p, p->w / 2, p->h / 2), colour);
+            shown = near(pixel(p, p->w / 2, p->h / 2), colour);
             pvproc_ack(p);
-            if (ok && p->pos == page) return true;
         }
+        /* (the page's picture and its state come apart, and the state of
+         * the page before may come after this one was asked for) */
+        if (shown && p->pos == page) return true;
     }
     return false;
 }
