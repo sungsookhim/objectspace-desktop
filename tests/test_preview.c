@@ -24,7 +24,7 @@
 #include "osd_previews.h"
 #include "preview_proc.h"
 
-static char dir[256], host[512], tso[512], gso[512], fso[512];
+static char dir[256], host[512], tso[512], gso[512], fso[512], dso[512];
 
 static double now(void)
 {
@@ -261,6 +261,115 @@ TEST(fonts)
     pvproc_stop(&p);
 }
 
+/* (0.12 step 6) pages: the tests' plug-in's three (green, blue, yellow):
+ * the first at open, the others as asked; nothing plays */
+static bool page_is(pvproc *p, int page, unsigned colour)
+{
+    double end = now() + 5;
+    while (now() < end && !p->failed) {
+        int got = wait_for(p, PV_FRAME | PV_STATE, 0.5);
+        if ((got & PV_FRAME) || p->frame) {
+            bool ok = pixel(p, p->w / 2, p->h / 2) == colour;
+            pvproc_ack(p);
+            if (ok && p->pos == page) return true;
+        }
+    }
+    return false;
+}
+
+TEST(pages)
+{
+    char f[512], data[600];
+    touch("pages.test", f, sizeof f);
+    snprintf(data, sizeof data, "%s/data/tpreview", dir);
+    pvproc p;
+    CHECK(pvproc_start(&p, host, tso, f, data, 100, 100));
+    CHECK(page_is(&p, 0, 0x20c020));
+    CHECK(p.pages == 3 && !p.playing && !strcmp(p.length, "3 pages"));
+    pvproc_seek(&p, 1);
+    CHECK(page_is(&p, 1, 0x2040e0));
+    pvproc_seek(&p, 2);
+    CHECK(page_is(&p, 2, 0xe0e020));
+    /* two asked for at once: the last one is the one shown */
+    pvproc_seek(&p, 1);
+    pvproc_seek(&p, 0);
+    CHECK(page_is(&p, 0, 0x20c020));
+    CHECK(!p.failed);
+    pvproc_stop(&p);
+}
+
+/* a PDF of three pages, 200 x 100 points, each filled with one colour
+ * (red, green, blue) */
+static void make_pdf(const char *path)
+{
+    static const char *fill[3] = { "1 0 0", "0 1 0", "0 0 1" };
+    FILE *f = fopen(path, "w");
+    long off[9];
+    fputs("%PDF-1.4\n", f);
+    off[1] = ftell(f); fputs("1 0 obj\n<< /Type /Catalog /Pages 2 0 R >>\nendobj\n", f);
+    off[2] = ftell(f); fputs("2 0 obj\n<< /Type /Pages /Kids [3 0 R 5 0 R 7 0 R] /Count 3 >>\nendobj\n", f);
+    for (int i = 0; i < 3; i++) {
+        char s[64];
+        snprintf(s, sizeof s, "%s rg 0 0 200 100 re f\n", fill[i]);
+        off[3 + 2 * i] = ftell(f);
+        fprintf(f, "%d 0 obj\n<< /Type /Page /Parent 2 0 R /MediaBox [0 0 200 100] /Contents %d 0 R >>\nendobj\n", 3 + 2 * i, 4 + 2 * i);
+        off[4 + 2 * i] = ftell(f);
+        fprintf(f, "%d 0 obj\n<< /Length %zu >>\nstream\n%sendstream\nendobj\n", 4 + 2 * i, strlen(s), s);
+    }
+    long xref = ftell(f);
+    fputs("xref\n0 9\n0000000000 65535 f \n", f);
+    for (int i = 1; i < 9; i++) fprintf(f, "%010ld 00000 n \n", off[i]);
+    fprintf(f, "trailer\n<< /Size 9 /Root 1 0 R >>\nstartxref\n%ld\n%%%%EOF\n", xref);
+    fclose(f);
+}
+
+static bool near(unsigned c, unsigned want)
+{
+    for (int sh = 0; sh < 24; sh += 8) if (abs((int)((c >> sh) & 0xff) - (int)((want >> sh) & 0xff)) > 24) return false;
+    return true;
+}
+
+static bool doc_page_is(pvproc *p, int page, unsigned colour)
+{
+    double end = now() + 10;
+    while (now() < end && !p->failed) {
+        int got = wait_for(p, PV_FRAME | PV_STATE, 0.5);
+        if ((got & PV_FRAME) || p->frame) {
+            bool ok = near(pixel(p, p->w / 2, p->h / 2), colour);
+            pvproc_ack(p);
+            if (ok && p->pos == page) return true;
+        }
+    }
+    return false;
+}
+
+/* (0.12 step 6) the documents plug-in: a PDF's first page, as large as the
+ * room; the next, the last; "3 pages"; a file that is no PDF: told */
+TEST(documents)
+{
+    if (access(dso, R_OK) != 0) { printf("  (skipped: no documents plug-in)\n"); return; }
+    char f[512], data[600];
+    snprintf(f, sizeof f, "%s/three.pdf", dir);
+    make_pdf(f);
+    snprintf(data, sizeof data, "%s/data/osd-documents", dir);
+    pvproc p;
+    CHECK(pvproc_start(&p, host, dso, f, data, 300, 300));
+    CHECK(doc_page_is(&p, 0, 0xff0000));
+    CHECK(p.w == 300 && p.h == 150);
+    CHECK(p.pages == 3 && !p.playing && !strcmp(p.length, "3 pages"));
+    pvproc_seek(&p, 1);
+    CHECK(doc_page_is(&p, 1, 0x00ff00));
+    pvproc_seek(&p, 2);
+    CHECK(doc_page_is(&p, 2, 0x0000ff));
+    CHECK(!p.failed);
+    pvproc_stop(&p);
+    touch("broken.pdf", f, sizeof f);
+    CHECK(pvproc_start(&p, host, dso, f, data, 300, 300));
+    CHECK(wait_for(&p, PV_FAILED, 10) & PV_FAILED);
+    CHECK(p.failed && strstr(p.why, "not a document") != NULL);
+    pvproc_stop(&p);
+}
+
 TEST(chosen_per_type)
 {
     char cfg[512];
@@ -288,12 +397,13 @@ TEST(chosen_per_type)
 
 int main(int argc, char **argv)
 {
-    /* argv: osd-plughost, the test plug-in, the GStreamer plug-in, the fonts plug-in */
-    if (argc != 5) { fprintf(stderr, "usage: test_preview HOST TPREVIEW.so GST.so FONTS.so\n"); return 2; }
+    /* argv: osd-plughost, the test plug-in, the GStreamer, fonts and documents plug-ins */
+    if (argc != 6) { fprintf(stderr, "usage: test_preview HOST TPREVIEW.so GST.so FONTS.so DOCUMENTS.so\n"); return 2; }
     snprintf(host, sizeof host, "%s", argv[1]);
     snprintf(tso, sizeof tso, "%s", argv[2]);
     snprintf(gso, sizeof gso, "%s", argv[3]);
     snprintf(fso, sizeof fso, "%s", argv[4]);
+    snprintf(dso, sizeof dso, "%s", argv[5]);
     snprintf(dir, sizeof dir, "/tmp/osd-test-preview-%d", (int)getpid());
     mkdir(dir, 0755);
     char dirs[1200];
@@ -305,6 +415,8 @@ int main(int argc, char **argv)
     RUN(crash_told);
     RUN(gstreamer_video_and_sound);
     RUN(fonts);
+    RUN(pages);
+    RUN(documents);
     RUN(chosen_per_type);
     char cmd[400];
     snprintf(cmd, sizeof cmd, "rm -r -- '%s'", dir);

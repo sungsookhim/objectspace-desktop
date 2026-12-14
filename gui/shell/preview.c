@@ -30,6 +30,7 @@ struct pvs {
     int watched;             /* its fd, watched (-1: not) */
     cairo_surface_t *img;    /* its last picture */
     ui_rect pic, bar, btn, track;   /* where drawn last (pic.w 0: not yet) */
+    ui_rect prev, next;             /* (0.12) a document's page bar: the page before, the next (w 0: none) */
     bool drag;
     int64_t drag_pos;
     double last_seek;
@@ -61,10 +62,12 @@ static void stop(struct pvs *s)
     s->watched = -1;
 }
 
-/* its picture copied (the plug-in's memory is its own again: acked) */
-static void take_frame(struct pvs *s)
+/* its picture copied (the plug-in's memory is its own again: acked); true:
+ * of another size than the last (or the first) */
+static bool take_frame(struct pvs *s)
 {
     pvproc *p = &s->p;
+    bool resized = !s->img || cairo_image_surface_get_width(s->img) != p->w || cairo_image_surface_get_height(s->img) != p->h;
     if (!s->img || cairo_image_surface_get_width(s->img) != p->w || cairo_image_surface_get_height(s->img) != p->h) {
         if (s->img) cairo_surface_destroy(s->img);
         s->img = cairo_image_surface_create(CAIRO_FORMAT_RGB24, p->w, p->h);
@@ -75,6 +78,7 @@ static void take_frame(struct pvs *s)
     for (int y = 0; d && y < p->h; y++) memcpy(d + (size_t)y * (size_t)ds, p->shm + (size_t)y * (size_t)p->stride, (size_t)p->w * 4);
     cairo_surface_mark_dirty(s->img);
     pvproc_ack(p);
+    return resized;
 }
 
 static void readable(void *arg, int fd, short rev)
@@ -83,9 +87,12 @@ static void readable(void *arg, int fd, short rev)
     (void)rev;
     int got = pvproc_read(&s->p);
     if (s->p.fd < 0) { ui_app_unwatch_fd(app, fd); s->watched = -1; }
-    if (got & PV_FRAME) take_frame(s);
+    /* (0.12) a first picture, or one of another size, moves the lines
+     * beneath it: the whole window drawn again, not its own place alone
+     * (a picture that came after its facts left the old lines standing) */
+    bool resized = (got & PV_FRAME) && take_frame(s);
     if (got & PV_FAILED) fprintf(stderr, "osd-shell: preview of %s: %s\n", s->path, s->p.why);
-    if (got & PV_INFO) ui_surface_damage_all(s->f->win);   /* (its length among the details) */
+    if ((got & PV_INFO) || resized) ui_surface_damage_all(s->f->win);   /* (its length among the details) */
     else if (got) damage(s);
 }
 
@@ -216,7 +223,39 @@ void preview_bar(struct folder *f, cairo_t *cr, ui_rect bar)
         s->btn = s->track = (ui_rect){ 0 };
         return;
     }
-    if (s->p.pages) { s->btn = s->track = (ui_rect){ 0 }; return; }   /* (0.12: pages; one page: no bar) */
+    s->prev = s->next = (ui_rect){ 0 };
+    if (s->p.pages) {   /* (0.12) pages: the page before, "3 of 12", the next; one page: no bar */
+        s->btn = s->track = (ui_rect){ 0 };
+        if (s->p.pages < 2) return;
+        int page = (int)(s->p.pos < 0 ? 0 : s->p.pos >= s->p.pages ? s->p.pages - 1 : s->p.pos);
+        char t[48], widest[48];
+        snprintf(t, sizeof t, "%d of %d", page + 1, s->p.pages);
+        snprintf(widest, sizeof widest, "%d of %d", s->p.pages, s->p.pages);   /* (the buttons stay where they are) */
+        double bh = bar.h - 4, bw = bh + 6, tw = ui_text_width(UI_FONT_REGULAR, widest) + 20;
+        double x0 = floor(bar.x + (bar.w - (2 * bw + tw)) / 2), cy = bar.y + 2 + bh / 2, g = bh * 0.28;
+        s->prev = (ui_rect){ x0, bar.y + 2, bw, bh };
+        s->next = (ui_rect){ x0 + bw + tw, bar.y + 2, bw, bh };
+        ui_draw_button(cr, s->prev, false, false);
+        ui_draw_button(cr, s->next, false, false);
+        ui_set_color(cr, page > 0 ? k->text : k->shadow);   /* (none before the first: greyed) */
+        double cx = s->prev.x + bw / 2;
+        cairo_move_to(cr, cx + g * 0.6, cy - g);
+        cairo_line_to(cr, cx + g * 0.6, cy + g);
+        cairo_line_to(cr, cx - g * 0.9, cy);
+        cairo_close_path(cr);
+        cairo_fill(cr);
+        ui_set_color(cr, page < s->p.pages - 1 ? k->text : k->shadow);
+        cx = s->next.x + bw / 2;
+        cairo_move_to(cr, cx - g * 0.6, cy - g);
+        cairo_line_to(cr, cx - g * 0.6, cy + g);
+        cairo_line_to(cr, cx + g * 0.9, cy);
+        cairo_close_path(cr);
+        cairo_fill(cr);
+        ui_set_color(cr, k->text);
+        double w = ui_text_width(UI_FONT_REGULAR, t);
+        ui_text_draw(cr, UI_FONT_REGULAR, x0 + bw + (tw - w) / 2, bar.y + (bar.h - ui_font_line_h(UI_FONT_REGULAR)) / 2 + ui_text_ascent(), t, w + 1);
+        return;
+    }
     /* play or pause */
     double bh = bar.h - 4, bw = bh + 6;
     s->btn = (ui_rect){ bar.x, bar.y + 2, bw, bh };
@@ -290,6 +329,13 @@ bool preview_pointer(struct folder *f, const ui_pointer_event *e)
         return true;
     }
     if (e->kind != UI_PRESS || e->button != UI_BTN1) return false;
+    if (s->p.pages) {   /* (0.12) a document: the page before, the next */
+        bool back = s->prev.w > 0 && ui_rect_has(s->prev, e->x, e->y), on = s->next.w > 0 && ui_rect_has(s->next, e->x, e->y);
+        if (!back && !on) return false;
+        int64_t to = s->p.pos + (on ? 1 : -1);
+        if (to >= 0 && to < s->p.pages) { pvproc_seek(&s->p, to); damage(s); }
+        return true;
+    }
     if (ui_rect_has(s->btn, e->x, e->y) || (s->img && ui_rect_has(s->pic, e->x, e->y))) { toggle(s); return true; }
     if (s->track.w > 0 && ui_rect_has(s->track, e->x, e->y)) {
         s->drag = true;

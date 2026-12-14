@@ -5,7 +5,8 @@
  * the position going on 100 ms at a time of 10 s. A file whose name has
  * "crash" in it: the plug-in crashes when played. Its sandbox: a file
  * outside it cannot be read ("sandbox-probe": it tries /etc/hostname and
- * says what it found in its info). */
+ * says what it found in its info). A file whose name has "pages" in it
+ * (0.12): three pages, green, blue, yellow; seek() is given the page. */
 #include <pthread.h>
 #include <sys/socket.h>
 #include <sys/un.h>
@@ -16,7 +17,8 @@
 
 #include "osd_preview.h"
 
-struct tp { osd_preview_host *h; int w, hgt; int64_t pos; volatile int playing, stop; pthread_t th; int crash; };
+struct tp { osd_preview_host *h; int w, hgt; int64_t pos; volatile int playing, stop; pthread_t th; int crash, pages; };
+static const unsigned page_colour[3] = { 0xff20c020, 0xff2040e0, 0xffe0e020 };
 
 static void paint(struct tp *t, unsigned colour)
 {
@@ -48,6 +50,15 @@ static void *tp_open(osd_preview_host *h, const char *path, int mw, int mh)
     if (t->w > mw) { t->hgt = t->hgt * mw / t->w; t->w = mw; }
     if (t->hgt > mh) { t->w = t->w * mh / t->hgt; t->hgt = mh; }
     t->crash = strstr(path, "crash") != NULL;
+    if (strstr(path, "pages")) {
+        t->pages = 3;
+        osd_preview_info(h, "pages", "3");
+        osd_preview_info(h, "length", "3 pages");
+        paint(t, page_colour[0]);
+        osd_preview_state(h, 0, 0, 3);
+        pthread_create(&t->th, NULL, run, t);
+        return t;
+    }
     osd_preview_info(h, "length", "0:10, 160 x 90");
     if (strstr(path, "sandbox-probe")) {   /* one info: "outside ..., own ..., socket ..." */
         FILE *f = fopen("/etc/hostname", "r"), *g = fopen(path, "r");
@@ -78,7 +89,18 @@ static void tp_play(void *s)
     osd_preview_state(t->h, 1, t->pos, 10000);
 }
 static void tp_pause(void *s) { struct tp *t = s; t->playing = 0; osd_preview_state(t->h, 0, t->pos, 10000); }
-static void tp_seek(void *s, int64_t ms) { struct tp *t = s; t->pos = ms; osd_preview_state(t->h, t->playing, t->pos, 10000); }
+static void tp_seek(void *s, int64_t ms)
+{
+    struct tp *t = s;
+    if (t->pages) {
+        t->pos = ms < 0 ? 0 : ms > 2 ? 2 : ms;
+        paint(t, page_colour[t->pos]);
+        osd_preview_state(t->h, 0, t->pos, 3);
+        return;
+    }
+    t->pos = ms;
+    osd_preview_state(t->h, t->playing, t->pos, 10000);
+}
 static void tp_close(void *s) { struct tp *t = s; t->stop = 1; pthread_join(t->th, NULL); free(t); }
 
 const osd_preview_plugin osd_preview_v1 = { OSD_PREVIEW_ABI, tp_open, tp_play, tp_pause, tp_seek, tp_close };

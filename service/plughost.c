@@ -133,7 +133,9 @@ static void sandbox(const char *plugin, const char *data, const char *const *ext
     int rs = (int)syscall(SYS_landlock_create_ruleset, &ra, sizeof ra, 0);
     if (rs < 0) { fs_mode = "unrestricted (ruleset refused)"; return; }
     /* System libraries and the plug-in's own folder: read and execute. */
-    static const char *ro[] = { "/usr", "/lib", "/lib64", "/etc/ld.so.cache", "/proc/self", "/dev/urandom", NULL };
+    /* (0.12: and the fonts' settings and the system's font cache, read: a
+     * document's letters in fonts it does not carry) */
+    static const char *ro[] = { "/usr", "/lib", "/lib64", "/etc/ld.so.cache", "/proc/self", "/dev/urandom", "/etc/fonts", "/var/cache/fontconfig", NULL };
     for (int i = 0; ro[i]; i++) landlock_allow(rs, ro[i], read);
     char dir[4096];
     snprintf(dir, sizeof dir, "%s", plugin);
@@ -343,6 +345,8 @@ struct osd_preview_host {
     int maxw, maxh;
     unsigned char *shm;
     bool busy;               /* a frame sent, not yet drawn (ack) */
+    unsigned char *pend;     /* (0.12) the last picture sent meanwhile: shown at the ack (a page asked for is never lost) */
+    int pend_w, pend_h;
     bool failed;
 };
 static osd_preview_host phost = { .lock = PTHREAD_MUTEX_INITIALIZER };
@@ -356,7 +360,7 @@ void osd_preview_frame(osd_preview_host *h, int w, int h_, int stride, const voi
 {
     if (!h || !pixels || w <= 0 || h_ <= 0 || stride < w * 4) return;
     pthread_mutex_lock(&h->lock);
-    if (!h->busy && h->shm) {
+    if (h->shm) {
         /* larger than asked: scaled down (the nearest pixel) */
         double s = 1;
         if (w > h->maxw) s = (double)h->maxw / w;
@@ -365,16 +369,26 @@ void osd_preview_frame(osd_preview_host *h, int w, int h_, int stride, const voi
         if (ow < 1) ow = 1;
         if (oh < 1) oh = 1;
         const unsigned char *src = pixels;
+        unsigned char *dst = h->shm;
+        if (h->busy) {   /* (the one before not yet drawn: this one waits for its ack) */
+            if (!h->pend) h->pend = malloc((size_t)h->maxw * (size_t)h->maxh * 4);
+            dst = h->pend;
+        }
+        if (!dst) { pthread_mutex_unlock(&h->lock); return; }
         for (int y = 0; y < oh; y++) {
             const unsigned char *row = src + (size_t)(s == 1 ? y : (int)(y / s)) * (size_t)stride;
-            uint32_t *out = (uint32_t *)(h->shm + (size_t)y * (size_t)ow * 4);
+            uint32_t *out = (uint32_t *)(dst + (size_t)y * (size_t)ow * 4);
             if (s == 1) memcpy(out, row, (size_t)ow * 4);
             else for (int x = 0; x < ow; x++) memcpy(out + x, row + (size_t)(int)(x / s) * 4, 4);
         }
-        char m[64];
-        snprintf(m, sizeof m, "frame %d %d %d", ow, oh, ow * 4);
-        h->busy = true;
-        psend(m);
+        if (dst == h->pend) { h->pend_w = ow; h->pend_h = oh; }
+        else {
+            char m[64];
+            snprintf(m, sizeof m, "frame %d %d %d", ow, oh, ow * 4);
+            h->busy = true;
+            h->pend_w = 0;
+            psend(m);
+        }
     }
     pthread_mutex_unlock(&h->lock);
 }
@@ -466,6 +480,14 @@ static int preview_main(char **argv)
         if (!strcmp(buf, "ack")) {
             pthread_mutex_lock(&phost.lock);
             phost.busy = false;
+            if (phost.pend && phost.pend_w > 0) {   /* (0.12) one sent meanwhile: now */
+                char fm[64];
+                memcpy(phost.shm, phost.pend, (size_t)phost.pend_w * (size_t)phost.pend_h * 4);
+                snprintf(fm, sizeof fm, "frame %d %d %d", phost.pend_w, phost.pend_h, phost.pend_w * 4);
+                phost.pend_w = 0;
+                phost.busy = true;
+                psend(fm);
+            }
             pthread_mutex_unlock(&phost.lock);
         } else if (!strcmp(buf, "play")) { if (pl->play) pl->play(self); }
         else if (!strcmp(buf, "pause")) { if (pl->pause) pl->pause(self); }

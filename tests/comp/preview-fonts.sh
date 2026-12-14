@@ -21,7 +21,10 @@ print(sum(1 for x in range($2, $4, 2) for y in range($3, $5, 2) if all(abs(a - c
 same() { python3 -c "
 from PIL import Image, ImageChops
 a = Image.open('$1').convert('RGB').crop((550, 165, 950, 600)); b = Image.open('$2').convert('RGB').crop((550, 165, 950, 600))
-print(0 if ImageChops.difference(a, b).getbbox() else 1)"; }
+d = ImageChops.difference(a, b).getbbox()
+import sys
+if d: sys.stderr.write('differs in %s (from 550,165)\\n' % (d,))
+print(0 if d else 1)"; }
 # the page's grey rule under the font's name: the longest run of its grey in
 # a row of the area (any grey: a page scaled to a small window has it
 # lighter; the pane itself is white: white says nothing)

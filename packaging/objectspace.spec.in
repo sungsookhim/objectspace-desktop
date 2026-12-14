@@ -53,6 +53,7 @@ BuildRequires:  pkgconfig(gstreamer-1.0)
 BuildRequires:  pkgconfig(gstreamer-app-1.0)
 BuildRequires:  pkgconfig(gstreamer-video-1.0)
 BuildRequires:  pkgconfig(gstreamer-pbutils-1.0)
+BuildRequires:  pkgconfig(poppler-glib)
 
 # The session: X11 programs, drives, settings shared with GNOME, icons
 # made from SVGs, file types and the icon theme; input methods when installed.
@@ -180,6 +181,8 @@ echo "enable osdd.service" > %{buildroot}%{_userpresetdir}/80-objectspace.preset
 %{_libdir}/objectspace/plugins/preview/osd-gstreamer.preview
 %{_libdir}/objectspace/plugins/preview/osd-fonts.so
 %{_libdir}/objectspace/plugins/preview/osd-fonts.preview
+%{_libdir}/objectspace/plugins/preview/osd-documents.so
+%{_libdir}/objectspace/plugins/preview/osd-documents.preview
 %{_userunitdir}/osdd.service
 %{_userpresetdir}/80-objectspace.preset
 %{_unitdir}/osd-watchd.service
