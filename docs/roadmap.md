@@ -111,6 +111,7 @@ Still open after 0.11 (updated 2026-12-05), by area; the version each goes into 
 
 ### Windows, session and the compositor
 
+- **To-do: a task switcher in TheBar** (the owner's, 2026-12-13): TheBar has much empty room after the tray; to the right of the tray, the open windows as buttons, as Windows' taskbar shows the running programs' windows. By default every window has its own button, with its icon; a click brings that window forward. As an option, **Group by program**: one button for all of a program's windows (all folders together, all terminals together); a click on a group opens a vertical box listing its windows, to choose the one wanted.
 - **D** **A headless session** for a login from afar (0.10 shares the running session only); the VNC limits are in [open-issues.md](open-issues.md).
 - **GTK 4 / libadwaita programs keep their own title bars** (decided: their header bars hold their buttons and menus).
 - **Inside GNOME:** float on top and Super for the menu are the Objectspace session's only; without the extension the desktop is an ordinary window; a second `osd-shell` does not hand over to the first; Mutter holds frame callbacks for a scroll layer that covers a surface.
