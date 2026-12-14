@@ -6,6 +6,7 @@
  * control characters but whitespace) is text/plain. Used by the service
  * (OsdDataFile) and the GUI (mime.c) alike, for names that say nothing. */
 #define _GNU_SOURCE
+#include <pthread.h>
 #include "osd_magic.h"
 
 #include <fcntl.h>
@@ -31,11 +32,13 @@ struct section {
 };
 static struct section *sections;
 static size_t nsections;
-static bool loaded;
+/* Loaded once, whichever thread asks first (0.12: the service's listing
+ * and object threads sniff far more files since an ending of two types is
+ * decided by contents; two loading at once crashed osdd at login). */
+static pthread_once_t loaded = PTHREAD_ONCE_INIT;
 
 static void load(const char *path)
 {
-    loaded = true;
     FILE *f = fopen(path ? path : "/usr/share/mime/magic", "rb");
     if (!f) return;
     char head[12];
@@ -122,9 +125,11 @@ static bool rules_match(const struct section *s, size_t *i, int indent, const un
     return any;
 }
 
+static void load_once(void) { load(getenv("OSD_MIME_MAGIC")); }
+
 const char *osd_magic_type(const unsigned char *buf, size_t n)
 {
-    if (!loaded) load(getenv("OSD_MIME_MAGIC"));
+    pthread_once(&loaded, load_once);
     const char *best = NULL;
     int bestp = -1;
     for (size_t s = 0; s < nsections; s++) {
