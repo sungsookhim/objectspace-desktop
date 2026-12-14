@@ -27,7 +27,7 @@ OS/2 and Workplace Shell are trademarks of IBM. Objectspace is not affiliated wi
 - **Find that knows objects:** by name or title, by kind, by a setting and its value, from an index of the home folder kept in the background.
 - **Frame styles and schemes.** Seven frame styles (Warp 4's Raised, Etched, Ridge, Double, Flat, and the rounded Pipe and Slim pipe), chosen per scheme or for all, for every program's windows; dialogs in OS/2's layout; five sets of title-bar buttons; a Modern scheme beside Classic, Dark and High contrast.
 - **Schemes of your own.** The Scheme Editor makes them from three colours or from any scheme, with a live preview and contrast warnings, and writes them to `.osdscheme` files to share.
-- **Previews that play.** Sounds and videos play in place of their pictures in the Column and Gallery views, through preview plug-ins (GStreamer's first) run sandboxed.
+- **Previews that play.** Sounds and videos play in place of their pictures in the Column and Gallery views, fonts show a sample page and PDF documents their pages, through preview plug-ins run sandboxed.
 - **The desktop's own objects.** My System (System Setup: schemes, fonts, sounds, the mouse, icon themes), the Trash Can, Drives, Programs (the installed programs), Startup, Templates, the Colour and Font Palettes, Messages, a Command Prompt, the Shredder, and helper programs of its own: an Icon Editor, a Text Editor and a Scheme Editor.
 - **The session shared by VNC.** The Remote Desktop object turns on wayvnc for the running session, with a password, TLS, view only, and the address to connect to; TheBar says who is connected.
 - **Input methods per window.** Each window keeps its own layout or IBus engine, and candidate lists (Hanja, kanji) open at the text being typed.
@@ -60,7 +60,7 @@ title_buttons=thin lines
 
 ## Status
 
-Version **0.11** is the current version (0.5 was the first public one). It runs on **Fedora 45 (x86_64)**, which is where it is built and tested (RPMs for 64-bit ARM, aarch64, are offered too, as experimental); other distributions with wlroots 0.20 may work but are not tried. It is young software, used daily by its author, with known gaps listed in [docs/open-issues.md](docs/open-issues.md) and plans in [docs/roadmap.md](docs/roadmap.md).
+Version **0.12** is the current version (0.5 was the first public one). It runs on **Fedora 45 (x86_64)**, which is where it is built and tested (RPMs for 64-bit ARM, aarch64, are offered too, as experimental); other distributions with wlroots 0.20 may work but are not tried. It is young software, used daily by its author, with known gaps listed in [docs/open-issues.md](docs/open-issues.md) and plans in [docs/roadmap.md](docs/roadmap.md).
 
 ## Installing
 
@@ -88,7 +88,7 @@ sudo dnf install gcc make git-core python3 python3-pillow sqlite-devel cairo-dev
     freetype-devel fontconfig-devel wayland-devel wayland-protocols-devel libxkbcommon-devel \
     pipewire-devel systemd-devel wlroots-devel pixman-devel libdrm-devel libxcb-devel \
     libsndfile-devel librsvg2-devel libvterm-devel zlib-devel pam-devel \
-    gstreamer1-devel gstreamer1-plugins-base-devel gstreamer1-plugins-good \
+    gstreamer1-devel gstreamer1-plugins-base-devel gstreamer1-plugins-good poppler-glib-devel \
     xorg-x11-server-Xwayland glycin-thumbnailer xdg-user-dirs libasan libubsan
 ```
 
@@ -126,6 +126,7 @@ make visual-baseline && make visual-check   # screenshots in each scheme, compar
 | [docs/cli-design.md](docs/cli-design.md) | Objectspace Terminal and the `osd` command |
 | [docs/roadmap.md](docs/roadmap.md) | What is open, deferred or not yet designed, and the order proposed for it |
 | [docs/open-issues.md](docs/open-issues.md) | Known problems and gaps |
+| [docs/release-notes-0.12.md](docs/release-notes-0.12.md) | What 0.12 brings: the input method's own mode shown (한 \| EN), font and PDF previews, the Text Editor and the Icon Editor in My System, sort by size and two layout fixes |
 | [docs/release-notes-0.11.md](docs/release-notes-0.11.md) | What 0.11 brings: the Scheme Editor (a live preview, contrast warnings, a quick start from three colours, `.osdscheme` files), title-bar buttons per scheme, Objectspace's programs in the Programs folder |
 | [docs/release-notes-0.10.md](docs/release-notes-0.10.md) | What 0.10 brings: the session shared by VNC (the Remote Desktop object), input sources per window, candidate lists at the text, the Shredder, a box over TheBar's tray icons |
 | [docs/release-notes-0.9.md](docs/release-notes-0.9.md) | What 0.9 brings: frame styles (the Pipes) and the Modern scheme, the window's icon, dialogs, notebooks and progress redrawn, a share that stops answering, the Icon Editor and the Text Editor, preview plug-ins for sound and video |
@@ -139,7 +140,7 @@ make visual-baseline && make visual-check   # screenshots in each scheme, compar
 | [docs/v0.9-design.md](docs/v0.9-design.md), [docs/v0.9-plan.md](docs/v0.9-plan.md) | 0.9's design and plan, step by step |
 | [docs/v0.10-design.md](docs/v0.10-design.md), [docs/v0.10-plan.md](docs/v0.10-plan.md) | 0.10's design and plan, step by step |
 | [docs/v0.11-design.md](docs/v0.11-design.md), [docs/v0.11-plan.md](docs/v0.11-plan.md) | 0.11's design and plan, step by step |
-| [docs/v0.12-design.md](docs/v0.12-design.md), [docs/v0.12-plan.md](docs/v0.12-plan.md) | 0.12 in the works: the input method's mode shown, the helper programs in My System, font and document previews |
+| [docs/v0.12-design.md](docs/v0.12-design.md), [docs/v0.12-plan.md](docs/v0.12-plan.md) | 0.12's design and plan, step by step |
 | [docs/HISTORY.md](docs/HISTORY.md) | The project's history, its old name, and the old names next to today's |
 | `docs/v0.*-design.md`, `docs/v0.*-plan.md`, `docs/release-notes-*.md` | Each version's design, plan and release notes |
 | [sdk/README.md](sdk/README.md) | Writing plug-ins |

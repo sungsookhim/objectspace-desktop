@@ -72,15 +72,15 @@ The **Scheme Editor** (the owner's, 2026-12-04): a program for making schemes of
 - **Done** (2026-12-04, a0df204; the owner checked it on the VM): the Hangul syllable being composed is shown in Objectspace Terminal (ㄱ, 가, 간 as typed). The toolkit drew again only the cursor's cell, and a syllable is two cells wide. `tests/comp/ime-terminal.sh`.
 - **Title-bar buttons per scheme** (the owner's to-do of 2026-11-30; VERIFIED by the owner 2026-12-04). Five glyph sets, drawn as a sheet and chosen by the owner: **Warp 4** (today's: a dot, a window, an X), **little windows**, **arrows**, **thin lines**, **heavy**. Each scheme has **Title-bar buttons** on its Sizes page, beside its frame style; the button round the glyph stays the frame style's (a beveled square, a round one in the Pipes). The defaults, the owner's: Classic and Dark Warp 4, High contrast heavy, Modern thin lines. Existing High contrast and Modern schemes get theirs once at the first start after the upgrade, and a choice made after that is kept. Other programs' frames (drawn by the compositor) follow. `tests/comp/title-buttons.sh`.
 
-## Version 0.12 (in progress)
+## Version 0.12 (released 2026-12-14)
 
-Started 2026-12-06 ([v0.12-design.md](v0.12-design.md), [v0.12-plan.md](v0.12-plan.md)), the owner's four parts: the input method's own mode shown (ibus-hangul's Hangul or English: TheBar's button, and a tag at the text when it changes), the Text Editor and the Icon Editor in My System beside Command Prompt, preview plug-ins for fonts and documents' pages (PDF), and three small fixes (sort by size, a notebook's Dialogs font, free rows' height).
+The input method's own mode shown (ibus-hangul's 한 or EN: TheBar's two-part button, and a tag at the text when it changes), the Text Editor and the Icon Editor in My System beside Command Prompt, preview plug-ins for fonts and for documents' pages (PDF, through Poppler; the page bar), and three small fixes (sort by size, a notebook's size when the Dialogs font changes, free rows of one-line titles shorter); the steps of [v0.12-plan.md](v0.12-plan.md) ([v0.12-design.md](v0.12-design.md)), each checked by the owner. Tagged `v0.12.0`, the RPMs attached to its GitHub release and built in COPR, aarch64 experimental; what it holds is in the [release notes](release-notes-0.12.md).
 
 ## Open and deferred work
 
-Still open after 0.11 (updated 2026-12-05), by area; the version each goes into is in **Proposed order** below. Smaller known problems are in [open-issues.md](open-issues.md). **D** marks something the owner deferred; **?** a choice still to make.
+Still open after 0.12 (updated 2026-12-14), by area; the version each goes into is in **Proposed order** below. Smaller known problems are in [open-issues.md](open-issues.md). **D** marks something the owner deferred; **?** a choice still to make.
 
-**Done since 0.4** (and taken off this list): pictures in place of their icons, the menu bar, the Column and Gallery views, suspend after idle (0.6); more than one screen, sharp X11 programs (0.7); file types from `user.mime_type`, network shares as objects, undo, disk full and quota, central objects' clean-up, Find by title, kind and setting with an index, the Terminal's own settings (0.8); window borders and frame styles, the title bar's own icon, the selection rectangle, TheBar re-spaced, preview plug-ins for sound and video (0.9); the session shared by VNC, input sources per window, the candidate window at the text, the Shredder (0.10); title-bar buttons per scheme, the Scheme Editor (0.11).
+**Done since 0.4** (and taken off this list): pictures in place of their icons, the menu bar, the Column and Gallery views, suspend after idle (0.6); more than one screen, sharp X11 programs (0.7); file types from `user.mime_type`, network shares as objects, undo, disk full and quota, central objects' clean-up, Find by title, kind and setting with an index, the Terminal's own settings (0.8); window borders and frame styles, the title bar's own icon, the selection rectangle, TheBar re-spaced, preview plug-ins for sound and video (0.9); the session shared by VNC, input sources per window, the candidate window at the text, the Shredder (0.10); title-bar buttons per scheme, the Scheme Editor (0.11); the input method's mode shown, font and document previews, sort by size, a notebook's size with the Dialogs font, free rows' height (0.12).
 
 ### Choices for the owner
 
@@ -95,19 +95,18 @@ Still open after 0.11 (updated 2026-12-05), by area; the version each goes into 
 
 ### Folder windows
 
-- **Sort by size** (0.12): folders and shadows sort by their own stored size (folders first would be tidier).
+- **Sort by size:** folders sort by name, not by the size of what is in them (no index keeps those sizes).
+- In lists an `.otf` file shows the plain file icon (a listing's icon goes by the name alone; its type and preview go by its contents since 0.12).
 - **Big folders:** a batch of changes costs time in proportion to the folder; the selection survives a change by name only up to 256 items.
 
 ### Objects and programs
 
 - **Programs that hand the file to a running instance** (most GNOME apps, Firefox, Ptyxis) show it in use only for a moment, and do not join a work area's group.
-- **More preview plug-ins:** fonts and documents' pages in 0.12; 3D models and Office documents later (sound and video are there since 0.9).
+- **More preview plug-ins:** 3D models and Office documents (sound and video are there since 0.9, fonts and PDF pages since 0.12); keys to turn a document's pages.
 
 ### Palettes and fonts
 
 - Other programs' title bars take only the font for all title bars, not a folder's (by design: they are not folders).
-- A notebook open while the Dialogs font changes keeps its size until opened again (0.12).
-- Free rows keep a two-line title's room (rows of one-line titles could be shorter) (0.12).
 
 ### Windows, session and the compositor
 
@@ -371,6 +370,6 @@ A to do, after 0.2 (with network file systems below).
    - **To-do (the owner's, 2026-12-02):** TheBar's tray icons: under the pointer, a box over the icon like the one over the Desktop button and the tray's name button.
 9. **0.10 Remote, input and the Shredder** (released 2026-12-04; started 2026-12-03, [v0.10-design.md](v0.10-design.md), [v0.10-plan.md](v0.10-plan.md)): the session shared by VNC; TheBar's tray icons' box; input sources per window, the candidate window at the text; the Shredder.
 10. **0.11 The Scheme Editor** (released 2026-12-05; started 2026-12-04, [v0.11-design.md](v0.11-design.md), [v0.11-plan.md](v0.11-plan.md)): schemes of one's own from three colours, a live preview, contrast warnings, `.osdscheme` files; title-bar buttons per scheme.
-11. **0.12 Input modes, helper programs, previews** (started 2026-12-06, [v0.12-design.md](v0.12-design.md), [v0.12-plan.md](v0.12-plan.md)): the input method's own mode shown; the Text Editor and the Icon Editor in My System; font and document previews; sort by size and two font fixes.
+11. **0.12 Input modes, helper programs, previews** (released 2026-12-14; started 2026-12-06, [v0.12-design.md](v0.12-design.md), [v0.12-plan.md](v0.12-plan.md)): the input method's own mode shown; the Text Editor and the Icon Editor in My System; font and document previews; sort by size and two font fixes.
 12. **0.13 TheBar's task switcher** (the owner's, 2026-12-13; not started): the open windows as buttons to the right of the tray, each with its icon; as an option grouped by program, a group's click opening a vertical box of its windows. A sheet for the owner's choices first (the button with or without a title, what happens when the room runs out, minimized windows, where the option is).
 13. **1.0 Release:** accessibility beyond focus (exposed contents, the Action interface, tried with Orca); input methods (the candidate window at the text, composing kept across focus, bidirectional text); a first-run tour; the deferred tests; COPR and publishing beyond Fedora; plug-ins proven by a third-party one.
