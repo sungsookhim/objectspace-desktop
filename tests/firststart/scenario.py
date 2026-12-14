@@ -96,6 +96,32 @@ def titled(folder, title):
     return [it for it in items(folder) if it.get("title") == title and not it.get("shadow")]
 
 
+if PART in ("own", "own2"):
+    # (0.12) Objectspace's own programs in My System: shadows of the Text
+    # Editor's and the Icon Editor's desktop entries, made once by osdd at
+    # its start (run.sh starts it twice: "own", then "own2")
+    def own(title):
+        return [it for it in items(SYS) if it.get("shadow") and it.get("title") == title
+                and os.path.basename(it.get("target_path") or "") == "io.github.sungsookhim.Objectspace.%s.desktop" % title.replace(" ", "")]
+
+    if PART == "own":
+        check("the Text Editor is in My System, a shadow of its entry", wait(lambda: len(own("Text Editor")) == 1), items(SYS))
+        check("the Icon Editor too", wait(lambda: len(own("Icon Editor")) == 1), items(SYS))
+        check("the Scheme Editor is not (System Setup's)", not own("Scheme Editor"), items(SYS))
+        check("... there, once", wait(lambda: len([it for it in items(SYS + "/System Setup")
+                                                   if it.get("shadow") and it.get("title") == "Scheme Editor"]) == 1), items(SYS + "/System Setup"))
+        r = c.request(op="open", target=own("Text Editor")[0]["name"][1:])
+        check("opened: the program started", r.get("ok") and wait(lambda: os.path.exists(T + "/started-TextEditor")), r)
+        r = c.request(op="vdelete", target=own("Text Editor")[0]["name"][1:])
+        check("the Text Editor's shadow can be deleted", r.get("ok") and wait(lambda: not own("Text Editor")), r)
+        time.sleep(0.5)
+    else:
+        time.sleep(1.5)
+        check("the next start: the deleted one is not made again", not own("Text Editor"), items(SYS))
+        check("... and the Icon Editor is still one", len(own("Icon Editor")) == 1, items(SYS))
+    print("%d failed" % fails)
+    sys.exit(1 if fails else 0)
+
 if PART == "restore":
     # (after "new": the desktop's defaults made; a second start notes them)
     PROG, TRASH = T + "/xdg/data/objectspace/Programs", T + "/xdg/data/Trash/files"

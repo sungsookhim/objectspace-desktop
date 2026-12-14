@@ -486,21 +486,36 @@ static const struct { const char *title, *values; } builtin_schemes[] = {
 };
 static char schemes_vol[OSD_VOLID_MAX], schemes_fid[OSD_ID_LEN + 1];   /* set once, by the worker */
 
-/* (0.11) The Scheme Editor's desktop entry: a build's (beside osdd), else
- * the first in XDG_DATA_DIRS'. "" if none. */
-#define EDITOR_ENTRY "io.github.sungsookhim.Objectspace.SchemeEditor.desktop"
-static char editor_entry[PATH_MAX], editor_folder[PATH_MAX], editor_vol[OSD_VOLID_MAX], editor_loc[OSD_ID_LEN + 16];
+/* Objectspace's own programs shown as shadows of their desktop entries,
+ * each made once: (0.11) the Scheme Editor in System Setup; (0.12) the Text
+ * Editor and the Icon Editor in the System folder (My System), beside
+ * Command Prompt. An entry is a build's (beside osdd), else the first in
+ * XDG_DATA_DIRS'. */
+#define OWN_ENTRY "io.github.sungsookhim.Objectspace."
+static const struct { const char *entry, *marker, *what; bool in_system; } own_shadows[] = {
+    { OWN_ENTRY "SchemeEditor.desktop", "scheme_editor_shadow", "Scheme Editor", false },
+    { OWN_ENTRY "TextEditor.desktop", "text_editor_shadow", "Text Editor", true },
+    { OWN_ENTRY "IconEditor.desktop", "icon_editor_shadow", "Icon Editor", true },
+};
+#define N_OWN (sizeof own_shadows / sizeof *own_shadows)
+static char own_entry[N_OWN][PATH_MAX], own_folder[N_OWN][PATH_MAX], editor_vol[OSD_VOLID_MAX], editor_loc[OSD_ID_LEN + 16];
 
-static void editor_entry_find(char *out, size_t n)
+static void own_entry_find(const char *entry, char *out, size_t n)
 {
     out[0] = 0;
+    const char *own = getenv("OSD_OWN_ENTRIES_DIR");   /* (tests: theirs, not a build's programs) */
+    if (own && *own) {
+        snprintf(out, n, "%s/%s", own, entry);
+        if (access(out, R_OK) != 0) out[0] = 0;
+        return;
+    }
     char exe[PATH_MAX];
     ssize_t xl = readlink("/proc/self/exe", exe, sizeof exe - 1);
     exe[xl > 0 ? xl : 0] = 0;
     char *sl = strrchr(exe, '/');
     if (sl) {
         *sl = 0;
-        snprintf(out, n, "%s/share/applications/%s", exe, EDITOR_ENTRY);
+        snprintf(out, n, "%s/share/applications/%s", exe, entry);
         if (access(out, R_OK) == 0) return;
     }
     const char *dd = getenv("XDG_DATA_DIRS");
@@ -508,7 +523,7 @@ static void editor_entry_find(char *out, size_t n)
     snprintf(buf, sizeof buf, "%s", dd && *dd ? dd : "/usr/local/share:/usr/share");
     char *save = NULL;
     for (char *t = strtok_r(buf, ":", &save); t; t = strtok_r(NULL, ":", &save)) {
-        snprintf(out, n, "%s/applications/%s", t, EDITOR_ENTRY);
+        snprintf(out, n, "%s/applications/%s", t, entry);
         if (access(out, R_OK) == 0) return;
     }
     out[0] = 0;
@@ -516,20 +531,22 @@ static void editor_entry_find(char *out, size_t n)
 
 static void editor_shadow_made(void *arg, const char *link, const char *error)
 {
-    (void)arg;
-    if (!link) { fprintf(stderr, "osdd: no shadow of the Scheme Editor: %s\n", error ? error : "?"); return; }
+    size_t i = (size_t)(uintptr_t)arg;
+    if (!link) { fprintf(stderr, "osdd: no shadow of the %s: %s\n", own_shadows[i].what, error ? error : "?"); return; }
     char key[512];
     unsigned char one[8] = { 1 };
-    osd_db_key(key, sizeof key, editor_loc, "Objectspace", "scheme_editor_shadow");
+    osd_db_key(key, sizeof key, editor_loc, "Objectspace", own_shadows[i].marker);
     osd_db_put(db, editor_vol, key, 'i', one, 8);
 }
 
 /* (loop thread, once the settings objects are made) */
 static void editor_shadow_make(void)
 {
-    if (!editor_entry[0] || !editor_folder[0]) return;
-    osd_shadow_create(editor_entry, editor_folder, editor_shadow_made, NULL);
-    editor_entry[0] = 0;
+    for (size_t i = 0; i < N_OWN; i++) {
+        if (!own_entry[i][0] || !own_folder[i][0]) continue;
+        osd_shadow_create(own_entry[i], own_folder[i], editor_shadow_made, (void *)(uintptr_t)i);
+        own_entry[i][0] = 0;
+    }
 }
 
 static void schemes_work(void)
@@ -586,16 +603,21 @@ static void schemes_work(void)
         osd_db_key(key, sizeof key, sloc, "Objectspace", "title_buttons_given");
         osd_db_put(db, fl.vol, key, 'i', one, 8);
     }
+    /* Objectspace's own programs' shadows (own_shadows), each made once on
+     * the loop thread (editor_shadow_make): titled and drawn as in the
+     * Programs folder; deleted by the user, not again. Not installed (and
+     * not a build's): asked again next start. */
+    snprintf(editor_vol, sizeof editor_vol, "%s", fl.vol);
+    snprintf(editor_loc, sizeof editor_loc, "%s", sloc);
+    for (size_t i = 0; i < N_OWN; i++) {
+        int64_t made = 0;
+        if (osd_props_int(&known, own_shadows[i].marker, &made) && made) continue;
+        own_entry_find(own_shadows[i].entry, own_entry[i], sizeof own_entry[i]);
+        if (own_shadows[i].in_system) system_dir(own_folder[i], sizeof own_folder[i]);
+        else snprintf(own_folder[i], sizeof own_folder[i], "%s", sd);
+    }
     int64_t ed = 0;
     if (!(osd_props_int(&known, "scheme_editor_shadow", &ed) && ed)) {
-        /* (0.11) the Scheme Editor in System Setup: a shadow of its desktop
-         * entry (titled and drawn as in the Programs folder), made once on
-         * the loop thread (editor_shadow_make); deleted by the user, not
-         * again. Not installed (and not a build's): asked again next start. */
-        editor_entry_find(editor_entry, sizeof editor_entry);
-        snprintf(editor_folder, sizeof editor_folder, "%s", sd);
-        snprintf(editor_vol, sizeof editor_vol, "%s", fl.vol);
-        snprintf(editor_loc, sizeof editor_loc, "%s", sloc);
         /* (the first 0.11 builds wrote a program file of their own: gone,
          * if it is still that one, unchanged) */
         char old[PATH_MAX + 32];
